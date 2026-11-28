@@ -761,3 +761,50 @@ register(
         tags=("documents", "privacy"),
     )
 )
+
+
+class OfficeChecks(BaseModel):
+    """How strict the Word and PowerPoint checks are (ADR 0025). They find patterns; these numbers say how many make a finding."""
+
+    min_font_size_pt: int = Field(
+        12,
+        ge=6,
+        le=36,
+        description="Slide text smaller than this many points is reported (PowerPoint)",
+    )
+    long_document_words: int = Field(
+        250,
+        ge=50,
+        le=5000,
+        description="A Word document with more words than this and no headings is reported",
+    )
+    fake_list_min_lines: int = Field(
+        3,
+        ge=2,
+        le=20,
+        description="This many lines in a row that start with a typed bullet or number are reported as a hand-made list",
+    )
+    empty_paragraph_run: int = Field(
+        3,
+        ge=2,
+        le=20,
+        description="This many empty lines in a row are reported as spacing made with the Enter key",
+    )
+    words_per_page: int = Field(
+        400,
+        ge=100,
+        le=2000,
+        description="Used to estimate a Word document's pages (and so its quota use) from its text",
+    )
+
+
+register(
+    SettingDef(
+        key="documents.office_checks",
+        model=OfficeChecks,
+        default=OfficeChecks(),
+        description="Thresholds for the Word and PowerPoint accessibility checks. Override per plan or organisation.",
+        scopes=frozenset({Scope.GLOBAL, Scope.PLAN, Scope.ORG}),
+        tags=("documents",),
+    )
+)

@@ -111,7 +111,7 @@ def inspect_pdf(
 
 
 def inspect_zip_document(
-    data: bytes, kind: str, *, max_pages: int, reject_active: bool
+    data: bytes, kind: str, *, max_pages: int, reject_active: bool, words_per_page: int = 400
 ) -> Inspection:
     try:
         zf = zipfile.ZipFile(io.BytesIO(data))
@@ -142,11 +142,34 @@ def inspect_zip_document(
                 "too_many_pages",
                 f"That presentation has {pages} slides, and the limit for your account is {max_pages}.",
             )
-    return Inspection(pages, {"macros": bool(macros), "embedded_objects": len(embeddings)})
+    facts = {"macros": bool(macros), "embedded_objects": len(embeddings)}
+    if kind == "docx":
+        # Word does not store a reliable page count, so the quota uses an estimate from the text. Only the count Word itself
+        # recorded can refuse a file for length, because a wrong estimate must never turn a customer's file away.
+        from .docx_audit import estimate_pages  # noqa: PLC0415
+        from .pdf_audit import AuditError  # noqa: PLC0415
+
+        try:
+            pages, declared = estimate_pages(data, words_per_page)
+        except AuditError:
+            raise Refusal("corrupt", "That file is damaged and could not be opened.") from None
+        facts["pages_are_estimated"] = True
+        if declared > max_pages:
+            raise Refusal(
+                "too_many_pages",
+                f"That document has {declared} pages, and the limit for your account is {max_pages}. Split it and upload the parts.",
+            )
+    return Inspection(pages, facts)
 
 
 def inspect_document(
-    data: bytes, kind: str, *, max_pages: int, reject_encrypted: bool, reject_active: bool
+    data: bytes,
+    kind: str,
+    *,
+    max_pages: int,
+    reject_encrypted: bool,
+    reject_active: bool,
+    words_per_page: int = 400,
 ) -> Inspection:
     if kind == "pdf":
         return inspect_pdf(
@@ -155,4 +178,6 @@ def inspect_document(
             reject_encrypted=reject_encrypted,
             reject_active=reject_active,
         )
-    return inspect_zip_document(data, kind, max_pages=max_pages, reject_active=reject_active)
+    return inspect_zip_document(
+        data, kind, max_pages=max_pages, reject_active=reject_active, words_per_page=words_per_page
+    )

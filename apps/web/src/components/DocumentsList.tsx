@@ -89,7 +89,7 @@ export function DocumentsList({ refreshKey }: { refreshKey: number }) {
                   <td className="px-4 py-3">{formatDate(d.created_at)}<span className="block text-sm text-fg-muted">Deleted on {formatDate(d.expires_at)}</span></td>
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap gap-2">
-                      {d.ready && d.kind === "pdf" && !auditActive(d.latest_audit?.status) && (
+                      {d.ready && (d.kind === "pdf" || d.kind === "docx" || d.kind === "pptx") && !auditActive(d.latest_audit?.status) && (
                         <Button variant="secondary" onPress={() => void check(d)}>
                           {d.latest_audit ? "Check again" : "Check accessibility"}<span className="a11y-sr-only"> {d.filename}</span>
                         </Button>

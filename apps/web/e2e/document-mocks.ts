@@ -51,6 +51,31 @@ export const FIX_READY = {
   },
 };
 
+const officeFinding = (id: string, severity: string, title: string, rule: string, extra: Record<string, unknown> = {}) => ({
+  id, rule_id: rule, source: "direct", severity, title, explanation: "A screen reader user cannot tell what a picture shows unless it has a text description.",
+  how_to_fix: "Right-click the image and choose View Alt Text, then say in a sentence what it shows.", wcag: ["1.1.1"], needs_human: false, count: 1, pages: [], pages_total: 0,
+  examples: [{ where: "Image 2 (near “Revenue grew”)", message: "" }], explained: true, ...extra,
+});
+const officeAudit = (kind: "docx" | "pptx", filename: string, facts: Record<string, unknown>, findings: unknown[]) => ({
+  ...AUDIT_DONE, pages: kind === "docx" ? 3 : 12, status: "SUCCEEDED", document: { id: kind === "docx" ? "d4" : "d5", filename, kind, page_count: kind === "docx" ? 3 : 12 },
+  summary: {
+    standard: kind === "docx" ? "Word accessibility checks" : "PowerPoint accessibility checks", verdict: "problems_found", findings: findings.length,
+    by_severity: { critical: 0, serious: 2, moderate: 1, minor: 0 }, needs_a_person: 1, rules_passed: 9, rules_failed: findings.length, facts,
+    caveat: "Automated checks find only part of what makes a document accessible. They cannot judge whether alternative text is meaningful, so a person still needs to review the file.",
+  },
+  findings,
+});
+export const DOCX_DETAIL = officeAudit("docx", "minutes.docx", { pages: 3, pages_are_estimated: true, title: false, language: "en-GB", headings: 4, images: 2, tables: 1, words: 1180 }, [
+  officeFinding("o1", "serious", "Images have no alternative text", "docx:image-no-alt", { needs_human: true }),
+  officeFinding("o2", "serious", "The document has no title", "docx:no-title", { wcag: ["2.4.2"], examples: [{ where: "No title in the file's properties", message: "" }], explanation: "A screen reader announces the title when the file opens." }),
+  officeFinding("o3", "moderate", "Heading levels are skipped", "docx:heading-skip", { wcag: ["1.3.1", "2.4.6"], examples: [{ where: "“Next steps”: Heading 3 comes after Heading 1", message: "" }] }),
+]);
+export const PPTX_DETAIL = officeAudit("pptx", "deck.pptx", { pages: 12, slides: 12, slides_without_title: 2, hidden_slides: 0, title: true, language: "en-US", images: 5, tables: 1, charts: 1, media: 0 }, [
+  officeFinding("o4", "serious", "Slides have no title", "pptx:slide-no-title", { wcag: ["2.4.2", "1.3.1"], count: 2, pages: [3, 4], pages_total: 2, examples: [{ where: "Slide 3", message: "" }, { where: "Slide 4", message: "" }], explanation: "Screen reader users navigate a presentation by its slide titles." }),
+  officeFinding("o5", "serious", "Charts and diagrams have no alternative text", "pptx:chart-no-alt", { needs_human: true, pages: [7], pages_total: 1, examples: [{ where: "Slide 7: Chart 4", message: "" }] }),
+  officeFinding("o6", "moderate", "Some text is very small", "pptx:small-text", { wcag: [], count: 3, pages: [9], pages_total: 1, examples: [{ where: "Slide 9: “Footnote” is 8 pt", message: "" }] }),
+]);
+
 export const docState = {
   fixState: FIX_STATE as Record<string, unknown>,
   fixSaved: [] as Record<string, unknown>[],
@@ -72,6 +97,8 @@ export function resetDocs() {
   docState.docs = [
     doc("d1", "annual-report.pdf", "CLEAN"),
     doc("d2", "scan-copy.pdf", "REJECTED", { reject_detail: "That PDF is password-protected. Remove the password and upload it again." }),
+    doc("d4", "minutes.docx", "CLEAN", { page_count: 3 }),
+    doc("d5", "deck.pptx", "CLEAN", { page_count: 12 }),
     doc("d3", "board-pack.docx", "FAILED", { reject_detail: "We could not finish checking this file because of a problem on our side. Nothing was charged. Please try again later." }),
   ];
   docState.uploads = [];

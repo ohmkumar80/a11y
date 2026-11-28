@@ -14,13 +14,33 @@ import { SEVERITY_ICON, SEVERITY_LABEL } from "@/lib/scans";
 
 const ORDER = ["critical", "serious", "moderate", "minor"] as const;
 
-function pagesText(f: DocFinding) {
+function pagesText(f: DocFinding, kind: string) {
   if (f.pages.length === 0) return null;
   const more = f.pages_total > f.pages.length ? ` and ${f.pages_total - f.pages.length} more` : "";
-  return `${f.pages_total === 1 ? "Page" : "Pages"} ${f.pages.join(", ")}${more}`;
+  const unit = kind === "pptx" ? "Slide" : "Page";
+  return `${unit}${f.pages_total === 1 ? "" : "s"} ${f.pages.join(", ")}${more}`;
 }
 
-function Finding({ f }: { f: DocFinding }) {
+const STANDARD: Record<string, string> = { pdf: "PDF/UA-1, the accessible PDF standard", docx: "accessibility checks for Word documents, based on WCAG", pptx: "accessibility checks for PowerPoint presentations, based on WCAG" };
+const APP: Record<string, string> = { docx: "Word", pptx: "PowerPoint" };
+const yn = (v: unknown) => (v ? "Yes" : "No");
+
+/** The few facts worth showing about a file, in words, chosen by what kind of file it is. */
+function Facts({ kind, facts }: { kind: string; facts: Record<string, string | number | boolean | null | undefined> }) {
+  const rows: [string, string][] =
+    kind === "pdf"
+      ? [["Tagged for assistive technology", yn(facts.tagged)], ["Document language", String(facts.language ?? "Not set")], ["Document title", facts.has_title ? "Set" : "Not set"], ["Bookmarks", yn(facts.has_bookmarks)], ["Pages that are only pictures", String(facts.image_only_pages ?? 0)]]
+      : kind === "docx"
+        ? [["Title in the file's properties", facts.title ? "Set" : "Not set"], ["Language", String(facts.language ?? "Not set")], ["Headings", String(facts.headings ?? 0)], ["Images", String(facts.images ?? 0)], ["Tables", String(facts.tables ?? 0)], ["Words", `${facts.words ?? 0} (about ${facts.pages ?? 1} page${facts.pages === 1 ? "" : "s"}, estimated from the text)`]]
+        : [["Slides", String(facts.slides ?? 0)], ["Slides with no title", String(facts.slides_without_title ?? 0)], ["Title in the file's properties", facts.title ? "Set" : "Not set"], ["Language", String(facts.language ?? "Not set")], ["Pictures", String(facts.images ?? 0)], ["Charts", String(facts.charts ?? 0)], ["Tables", String(facts.tables ?? 0)]];
+  return (
+    <dl className="grid max-w-md grid-cols-[1fr_max-content] gap-x-6 gap-y-1 text-sm">
+      {rows.map(([k, v]) => <div key={k} className="contents"><dt>{k}</dt><dd className="font-semibold">{v}</dd></div>)}
+    </dl>
+  );
+}
+
+function Finding({ f, kind }: { f: DocFinding; kind: string }) {
   return (
     <article aria-labelledby={`f-${f.id}`} className="flex flex-col gap-2 border border-border p-4">
       <h3 id={`f-${f.id}`} className="text-lg font-bold">
@@ -30,14 +50,14 @@ function Finding({ f }: { f: DocFinding }) {
         {SEVERITY_LABEL[f.severity]}
         {f.needs_human ? " · Needs a person to judge or write" : ""}
         {f.count > 1 ? ` · ${f.count} places` : ""}
-        {pagesText(f) ? ` · ${pagesText(f)}` : ""}
+        {pagesText(f, kind) ? ` · ${pagesText(f, kind)}` : ""}
       </p>
       <p>{f.explanation}</p>
       <p><strong>How to fix it:</strong> {f.how_to_fix}</p>
       {f.wcag.length > 0 && <p className="text-sm">Relates to WCAG {f.wcag.join(", ")}.</p>}
       {f.examples.length > 0 && (
         <details>
-          <summary className="cursor-pointer font-semibold">Technical details<span className="a11y-sr-only"> for {f.title}</span></summary>
+          <summary className="cursor-pointer font-semibold">{f.source === "verapdf" ? "Technical details" : "Where it was found"}<span className="a11y-sr-only"> for {f.title}</span></summary>
           <p className="text-sm text-fg-muted">Check {f.rule_id}{f.source === "verapdf" ? " (veraPDF, PDF/UA-1)" : " (our own check)"}.</p>
           <ul className="mt-1 flex flex-col gap-1 text-sm [overflow-wrap:anywhere]">
             {f.examples.map((e, i) => <li key={i}><code>{e.where}</code>{e.message ? `: ${e.message}` : ""}</li>)}
@@ -77,7 +97,7 @@ function Results({ doc, audit }: { doc: string; audit: string }) {
       <p role="status" className="a11y-sr-only">{announce}</p>
       <div>
         <p className="[overflow-wrap:anywhere]"><span className="font-semibold">File:</span> {a.document.filename}</p>
-        <p><span className="font-semibold">Checked against:</span> PDF/UA-1, the accessible PDF standard · {a.pages} page{a.pages === 1 ? "" : "s"} · {formatDate(a.created_at)}</p>
+        <p><span className="font-semibold">Checked against:</span> {STANDARD[a.document.kind] ?? "accessibility checks"} · {a.pages} {a.document.kind === "pptx" ? "slide" : "page"}{a.pages === 1 ? "" : "s"}{a.document.kind === "docx" ? " (estimated from the text)" : ""} · {formatDate(a.created_at)}</p>
       </div>
 
       {auditActive(a.status) && <p role="status">The check is running. This usually takes under a minute; the page updates by itself.</p>}
@@ -97,15 +117,7 @@ function Results({ doc, audit }: { doc: string; audit: string }) {
             )}
             {(sm.needs_a_person ?? 0) > 0 && <p>{sm.needs_a_person} of these need a person: a tool cannot judge what an image shows or whether the reading order makes sense.</p>}
             <p><strong>Not a guarantee.</strong> {sm.caveat}</p>
-            {sm.facts && (
-              <dl className="grid max-w-md grid-cols-[1fr_max-content] gap-x-6 gap-y-1 text-sm">
-                <div className="contents"><dt>Tagged for assistive technology</dt><dd className="font-semibold">{sm.facts.tagged ? "Yes" : "No"}</dd></div>
-                <div className="contents"><dt>Document language</dt><dd className="font-semibold">{sm.facts.language ?? "Not set"}</dd></div>
-                <div className="contents"><dt>Document title</dt><dd className="font-semibold">{sm.facts.has_title ? "Set" : "Not set"}</dd></div>
-                <div className="contents"><dt>Bookmarks</dt><dd className="font-semibold">{sm.facts.has_bookmarks ? "Yes" : "No"}</dd></div>
-                <div className="contents"><dt>Pages that are only pictures</dt><dd className="font-semibold">{sm.facts.image_only_pages}</dd></div>
-              </dl>
-            )}
+            {sm.facts && <Facts kind={a.document.kind} facts={sm.facts} />}
           </section>
 
           {ORDER.map((s) => {
@@ -114,10 +126,15 @@ function Results({ doc, audit }: { doc: string; audit: string }) {
             return (
               <section key={s} aria-labelledby={`sev-${s}`} className="flex max-w-3xl flex-col gap-3">
                 <h2 id={`sev-${s}`} className="text-xl font-bold">{SEVERITY_LABEL[s]} ({items.length})</h2>
-                {items.map((f) => <Finding key={f.id} f={f} />)}
+                {items.map((f) => <Finding key={f.id} f={f} kind={a.document.kind} />)}
               </section>
             );
           })}
+          {(a.document.kind === "docx" || a.document.kind === "pptx") && (
+            <p className="max-w-3xl">
+              <strong>To fix these:</strong> open the file in {APP[a.document.kind]} and follow the steps under each problem. {APP[a.document.kind]}&apos;s own Accessibility Checker (on the Review tab) is a good second look. Fixing {APP[a.document.kind]} files here is not available yet.
+            </p>
+          )}
           {a.document.kind === "pdf" && (sm.facts?.tagged || sm.findings) ? (
             <p className="max-w-3xl"><NextLink href={`/workspace/documents/fix?doc=${a.document.id}`} className="inline-flex min-h-11 items-center font-semibold underline">Fix problems in this document</NextLink>: set the title and language, describe images and correct heading levels in a copy.</p>
           ) : null}

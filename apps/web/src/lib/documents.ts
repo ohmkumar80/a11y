@@ -25,7 +25,8 @@ export interface AuditSummary {
   rules_passed: number;
   rules_failed: number;
   caveat: string;
-  facts: { pages: number; tagged: boolean; has_structure: boolean; language: string | null; has_title: boolean; has_bookmarks: boolean; image_only_pages: number };
+  /** What we learned about the file. The keys depend on its kind (PDF, Word or PowerPoint), so read them by kind. */
+  facts: Record<string, string | number | boolean | null | undefined>;
 }
 
 export interface AuditRow {

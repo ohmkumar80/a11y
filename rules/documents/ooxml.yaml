@@ -1,0 +1,246 @@
+# Plain-language text for the Word (.docx) and PowerPoint (.pptx) checks we make by reading the file's own XML.
+# Keyed "<kind>:<check>". The how-to-fix steps name the menus in Microsoft Word and PowerPoint (Windows and Mac are close
+# enough that one wording serves both; where they differ the step says so).
+# status: draft = written by us, waiting for an accessibility specialist to review (same policy as rules/content).
+status: draft
+rules:
+  "docx:no-title":
+    severity: serious
+    title: The document has no title
+    why: >-
+      A screen reader announces the title when the file opens, and it is what appears in the window, in search results and
+      when the file is shared. Without one, the file is announced by its file name.
+    fix: >-
+      In Word, choose File, then Info, then Properties, then Advanced Properties, and fill in Title. On a Mac, choose File,
+      then Properties, then Summary.
+    wcag: ["2.4.2"]
+  "docx:no-language":
+    severity: serious
+    title: The document language is not set
+    why: >-
+      A screen reader picks its voice and pronunciation from the language of the text. With no language set it reads in
+      whichever language it was last using, which can make the text unintelligible.
+    fix: >-
+      Select all the text (Ctrl+A, or Command+A on a Mac). On the Review tab choose Language, then Set Proofing Language,
+      pick the language, and make sure “Do not check spelling or grammar” is off.
+    wcag: ["3.1.1"]
+  "docx:image-no-alt":
+    severity: serious
+    needs_human: true
+    title: Images have no alternative text
+    why: >-
+      A screen reader user cannot tell what a picture shows unless it has a text description. A chart or diagram with no
+      description hides its information completely.
+    fix: >-
+      Right-click the image and choose View Alt Text (Edit Alt Text on a Mac), then say in a sentence what it shows or what it
+      is for. If it is purely decorative, tick Mark as decorative instead. A person has to write the text: it depends on why
+      the picture is there.
+    wcag: ["1.1.1"]
+  "docx:image-filename-alt":
+    severity: serious
+    needs_human: true
+    title: An image's alternative text is only a file name or a generic label
+    why: >-
+      Text such as “image1.png” or “Picture 3” tells a screen reader user nothing about the picture. It is read out, and it is
+      no better than having no description at all.
+    fix: >-
+      Right-click the image, choose View Alt Text (Edit Alt Text on a Mac), delete the generated text and write a sentence
+      that says what the image shows or what it is for.
+    wcag: ["1.1.1"]
+  "docx:table-no-header":
+    severity: serious
+    title: Tables have no header row
+    why: >-
+      A screen reader announces the column heading as it moves from cell to cell. If no row is marked as the header, the
+      reader hears a stream of values with nothing to say what each one means.
+    fix: >-
+      Click inside the table. On the Table Design tab, tick Header Row. Then on the Layout tab choose Properties, open the
+      Row tab and tick “Repeat as header row at the top of each page”.
+    wcag: ["1.3.1"]
+  "docx:table-merged":
+    severity: moderate
+    needs_human: true
+    title: Tables use merged or split cells
+    why: >-
+      Merged and split cells break the grid that assistive technology relies on to tell which heading belongs to which cell, so
+      a table can be read out in the wrong order or without its headings.
+    fix: >-
+      Where you can, rebuild the table as a simple grid with one value in each cell and a single header row. If a complex
+      layout is unavoidable, add a short written summary before the table.
+    wcag: ["1.3.1"]
+  "docx:no-headings":
+    severity: moderate
+    title: A long document has no headings
+    why: >-
+      Screen reader users move through a document by its headings, like a table of contents. Text that is only bold or large
+      is not a heading to them, so a long document without real headings has to be read from start to end.
+    fix: >-
+      Use the Styles gallery on the Home tab (Heading 1, Heading 2 and so on) for each section title, instead of making text
+      bold or bigger by hand.
+    wcag: ["1.3.1", "2.4.6"]
+  "docx:heading-skip":
+    severity: moderate
+    title: Heading levels are skipped
+    why: >-
+      A jump from Heading 1 straight to Heading 3 suggests a missing section and makes the outline confusing to someone moving
+      by heading level.
+    fix: >-
+      Use the heading levels in order: 1, then 2, then 3. Change the level with the Styles gallery on the Home tab.
+    wcag: ["1.3.1", "2.4.6"]
+  "docx:link-text":
+    severity: moderate
+    title: Links say “click here” or show a raw web address
+    why: >-
+      Screen reader users often pull up a list of all the links on a page. A list of “here”, “click here” and long web
+      addresses says nothing about where each one goes.
+    fix: >-
+      Right-click the link, choose Edit Hyperlink, and change Text to display to words that say where it goes, for example
+      “2026 annual report”.
+    wcag: ["2.4.4"]
+  "docx:fake-list":
+    severity: moderate
+    title: Lists are typed by hand instead of using list formatting
+    why: >-
+      Lines that begin with a typed dash, bullet or number are plain paragraphs to a screen reader, which cannot tell it is a list
+      or say how many items it has.
+    fix: >-
+      Select the lines, delete the typed markers, and use the Bullets or Numbering buttons on the Home tab.
+    wcag: ["1.3.1"]
+  "docx:empty-paragraphs":
+    severity: minor
+    title: Blank lines are used for spacing
+    why: >-
+      Each empty paragraph is announced as “blank” by a screen reader, and pressing Enter several times to move text down is
+      easily lost when the document changes.
+    fix: >-
+      Remove the extra blank lines and set the spacing under Layout, then Spacing, or insert a page break (Ctrl+Enter) to start a
+      new page.
+    wcag: ["1.3.1"]
+  "docx:floating-content":
+    severity: moderate
+    needs_human: true
+    title: Text boxes or floating pictures are used
+    why: >-
+      Text boxes and pictures that float over the page are not part of the main reading order. A screen reader may skip them or
+      read them at an unexpected moment, and they are hard to reach with a keyboard.
+    fix: >-
+      Move the text out of the text box into the main text. For a floating picture, right-click it, choose Wrap Text, then In Line
+      with Text.
+    wcag: ["1.3.2"]
+  "pptx:no-title":
+    severity: moderate
+    title: The presentation has no title in its properties
+    why: >-
+      The presentation title is announced when the file opens and shown in search results and file lists.
+    fix: >-
+      In PowerPoint choose File, then Info, then Properties, then Advanced Properties, and fill in Title. On a Mac, choose File,
+      then Properties, then Summary.
+    wcag: ["2.4.2"]
+  "pptx:slide-no-title":
+    severity: serious
+    title: Slides have no title
+    why: >-
+      Screen reader users and people moving with a keyboard navigate a presentation by its slide titles, as if they were a table
+      of contents. A slide with no title cannot be found in that list and is announced only as “slide 4”.
+    fix: >-
+      Give every slide a title. On the Home tab choose Layout and pick one with a title. If you want a slide to look untitled,
+      keep the title and move it off the slide rather than deleting it. In View, Outline View lists the slides that have none.
+    wcag: ["2.4.2", "1.3.1"]
+  "pptx:duplicate-titles":
+    severity: minor
+    title: Several slides have the same title
+    why: >-
+      When slides share a title, a person moving through the slide list cannot tell them apart.
+    fix: >-
+      Give each slide a title that says what is on that slide, for example “Results: first quarter” and “Results: second quarter”.
+    wcag: ["2.4.6"]
+  "pptx:image-no-alt":
+    severity: serious
+    needs_human: true
+    title: Pictures have no alternative text
+    why: >-
+      A screen reader user cannot tell what a picture shows unless it has a text description.
+    fix: >-
+      Right-click the picture and choose View Alt Text (Edit Alt Text on a Mac), then say in a sentence what it shows or what it
+      is for. If it is purely decorative, tick Mark as decorative. A person has to write the text.
+    wcag: ["1.1.1"]
+  "pptx:image-filename-alt":
+    severity: serious
+    needs_human: true
+    title: A picture's alternative text is only a file name or a generic label
+    why: >-
+      PowerPoint fills the description with the picture's file name when you insert it. Text such as “photo123.jpg” is read out
+      and tells a screen reader user nothing.
+    fix: >-
+      Right-click the picture, choose View Alt Text (Edit Alt Text on a Mac), delete the generated text and write a sentence that
+      says what the picture shows or what it is for.
+    wcag: ["1.1.1"]
+  "pptx:chart-no-alt":
+    severity: serious
+    needs_human: true
+    title: Charts and diagrams have no alternative text
+    why: >-
+      A chart carries information that is not in the surrounding text. Without a description it is invisible to a screen reader.
+    fix: >-
+      Right-click the chart and choose View Alt Text (Edit Alt Text on a Mac). Describe the main point of the chart, for example
+      “Sales rose from 2 million in 2024 to 3 million in 2026”, and put the underlying numbers in a table or the notes.
+    wcag: ["1.1.1"]
+  "pptx:table-no-header":
+    severity: serious
+    title: Tables have no header row
+    why: >-
+      A screen reader announces the column heading as it moves from cell to cell. If no row is marked as the header, the reader
+      hears values with nothing to say what they mean.
+    fix: >-
+      Click inside the table. On the Table Design tab, tick Header Row.
+    wcag: ["1.3.1"]
+  "pptx:title-not-first":
+    severity: moderate
+    needs_human: true
+    title: The title is not read first on some slides
+    why: >-
+      Screen readers read the shapes on a slide in the order of the Selection Pane, from the bottom of the list to the top. If
+      the title is not first, the slide is read out in a confusing order.
+    fix: >-
+      On the Home tab choose Arrange, then Selection Pane. The item at the bottom of the list is read first, so move the title to
+      the bottom, then put the rest in the order you want them read.
+    wcag: ["1.3.2"]
+  "pptx:no-language":
+    severity: serious
+    title: The text language is not set
+    why: >-
+      A screen reader picks its voice and pronunciation from the language of the text. With no language set it may read in the
+      wrong one.
+    fix: >-
+      Select all the text on a slide in Outline View (Ctrl+A). On the Review tab choose Language, then Set Proofing Language, and
+      pick the language.
+    wcag: ["3.1.1"]
+  "pptx:small-text":
+    severity: moderate
+    title: Some text is very small
+    why: >-
+      Small text is hard to read on a screen or in a room, especially for people with low vision. It is also what is lost first when
+      a slide is shown on a smaller device.
+    fix: >-
+      Make body text at least 18 points and nothing smaller than the minimum your organisation sets. Shorten the text rather than
+      shrinking it.
+    wcag: []
+  "pptx:link-text":
+    severity: moderate
+    title: Links say “click here” or show a raw web address
+    why: >-
+      Screen reader users often pull up a list of all the links. A list of “here” and long web addresses says nothing about where
+      each one goes.
+    fix: >-
+      Right-click the link, choose Edit Link, and change Text to display to words that say where it goes.
+    wcag: ["2.4.4"]
+  "pptx:media":
+    severity: moderate
+    needs_human: true
+    title: The presentation contains audio or video
+    why: >-
+      People who are deaf or hard of hearing need captions for recorded audio and video, and people who are blind need the
+      important visual content described. We cannot tell from the file whether captions exist.
+    fix: >-
+      Add captions: select the video, open the Playback tab and choose Insert Captions. Provide a transcript for audio.
+    wcag: ["1.2.1", "1.2.2"]

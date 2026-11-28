@@ -5,6 +5,7 @@ import base64
 import io
 import struct
 import uuid
+import zipfile
 import zlib
 from pathlib import Path
 
@@ -333,9 +334,13 @@ async def test_refusals_are_clear_and_isolated_between_organisations(client):
     org, user, _ = await make_org(plan="GROWTH")
     other, ouser, _ = await make_org(plan="GROWTH")
     h = auth(org, user)
-    word = await uploaded(client, org, user, "a.docx", office_zip())
-    assert await scan(org, word) == "CLEAN"
-    r = await client.post(f"/documents/{word}/audits", headers=h)
+    book = io.BytesIO()
+    with zipfile.ZipFile(book, "w") as z:  # an EPUB: accepted for upload, but not audited yet
+        z.writestr("mimetype", "application/epub+zip")
+        z.writestr("META-INF/container.xml", "<c/>")
+    epub = await uploaded(client, org, user, "a.epub", book.getvalue())
+    assert await scan(org, epub) == "CLEAN"
+    r = await client.post(f"/documents/{epub}/audits", headers=h)
     assert r.status_code == 422 and r.json()["code"] == "unsupported_kind"
     waiting = await uploaded(client, org, user)  # not scanned yet
     r = await client.post(f"/documents/{waiting}/audits", headers=h)

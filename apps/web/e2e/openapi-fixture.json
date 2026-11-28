@@ -1501,8 +1501,8 @@
     "tags": [
      "Documents"
     ],
-    "summary": "Check a PDF for accessibility",
-    "description": "Checks a `CLEAN` PDF against PDF/UA-1. The document's pages are reserved from the plan's monthly allowance when you ask (a plan limit is reported as `quota_exceeded`), and given back if the check fails because of a problem on our side. Poll the audit until `SUCCEEDED`, then read its findings. A clean result means the automated checks found nothing; it is never a statement of conformance.\n\n**Required scope:** `documents:write`.",
+    "summary": "Check a document for accessibility",
+    "description": "Checks a `CLEAN` PDF (against PDF/UA-1), Word (.docx) or PowerPoint (.pptx) file. For Word files the pages are estimated from the text; for PowerPoint they are slides. The document's pages are reserved from the plan's monthly allowance when you ask (a plan limit is reported as `quota_exceeded`), and given back if the check fails because of a problem on our side. Poll the audit until `SUCCEEDED`, then read its findings. A clean result means the automated checks found nothing; it is never a statement of conformance.\n\n**Required scope:** `documents:write`.",
     "operationId": "start_document_audit_v1_documents__document_id__audits_post",
     "parameters": [
      {
@@ -1978,7 +1978,7 @@
      "standard": {
       "type": "string",
       "title": "Standard",
-      "description": "`PDF_UA_1`"
+      "description": "`PDF_UA_1`, `DOCX_A11Y` or `PPTX_A11Y`"
      },
      "status": {
       "type": "string",
@@ -2160,7 +2160,7 @@
      "standard": {
       "type": "string",
       "title": "Standard",
-      "description": "`PDF_UA_1`"
+      "description": "`PDF_UA_1`, `DOCX_A11Y` or `PPTX_A11Y`"
      },
      "status": {
       "type": "string",
