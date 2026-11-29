@@ -43,7 +43,7 @@ upload_bundle() { # <dir containing the extracted commit>
   cp "$d/infra/postgres/01-roles.sh" "$s/infra/postgres/"
   cp "$d/infra/s3-init.sh" "$s/infra/"
   remote 'mkdir -p ~/a11y'
-  tar -C "$s" -cf - . | remote 'tar -C ~/a11y -xf - && chmod +x ~/a11y/*.sh'
+  COPYFILE_DISABLE=1 tar -C "$s" -cf - . | remote 'tar -C ~/a11y -xf - && chmod +x ~/a11y/*.sh'
   rm -rf "$s"
 }
 
