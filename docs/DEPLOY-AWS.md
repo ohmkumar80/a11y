@@ -33,12 +33,13 @@ Other deliberate differences from the dev stack: no demo seed (the dev seed crea
 |---|---|
 | Region | `ap-south-2` (Hyderabad), AWS CLI profile `EC2` |
 | Instance | `a11y`, t3.small, Ubuntu 24.04 LTS (amd64) |
-| Instance ID | _filled in after creation_ |
-| Volume ID | _filled in after creation_ (30 GB gp3, tags `Name=a11y`, `Backup=daily`) |
-| Elastic IP | _filled in after creation_ |
-| Security group | `a11y-web`: 80 and 443 from anywhere, 22 only from the operator's IP /32 |
+| Instance ID | `i-050bb960e5ab4cc7f` (AZ `ap-south-2b`) |
+| Volume ID | `vol-09e97c29c43354936` (30 GB gp3, tags `Name=a11y`, `Backup=daily`, deleted with the instance) |
+| Elastic IP | `18.60.230.237` (`eipalloc-09a2e0c3ac9637dbb`) |
+| Security group | `a11y-web` (`sg-010f0ef3e7472f283`): 80 and 443 from anywhere, 22 only from the operator's IP /32 |
 | SSH | `ssh -i ~/Downloads/9D-POC.pem ubuntu@<elastic-ip>` (key pair `9D-POC`) |
 | Domain | `a11y.9th-direction.com`: DNS **A** record to the Elastic IP, no AAAA, "DNS only" if the DNS host is Cloudflare so Caddy can get the certificate |
+| CPU credits | `standard` (throttled, never billed for surplus) |
 | IMDS | IMDSv2 required, hop limit 1 (containers cannot reach the instance metadata service) |
 
 If your home or office IP changes, port 22 stops working until the security group rule is updated.
