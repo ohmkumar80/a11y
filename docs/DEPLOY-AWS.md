@@ -132,6 +132,17 @@ All containers use `restart: unless-stopped`, and Docker starts on boot, so the 
 - These copies sit on the same disk, so they protect against mistakes, not against losing the instance. The volume is tagged `Backup=daily` so an EBS snapshot policy (Data Lifecycle Manager) can target it. **The snapshot policy has not been created**; it is a separate step.
 - Restore the database: `./compose.sh exec -T postgres sh -c 'pg_restore -U postgres -d "$POSTGRES_DB" --clean --if-exists' < backups/pg-<stamp>.dump` (stop `api worker beat web-worker docs-worker` first).
 
+## Verified state (2026-11-29, release `b7eed18ae7`)
+
+- All 11 long-running containers up; `migrate` and `s3-init` exited 0 (bucket `a11y-demo` created).
+- `https://a11y.9th-direction.com` returns 200 with a Let's Encrypt certificate (valid to 2027-02-27); http redirects to https; `/api/health/ready` reports Postgres and Redis ok.
+- From the internet only 80, 443 (and 22 from the operator IP) answer; 5432, 6379, 9000, 8025, 3000 and 8000 are closed.
+- `docker restart` of every container: stack healthy again in under 15 s, site and API respond.
+- Manual `backup.sh` run produced a `pg_dump` and an `s3` tarball.
+- Idle memory (`free -m`): 1905 MB total, 1158 MB used, **747 MB available**, swap 3 MB of 2047 MB used. Largest containers idle: docs-worker 131 MB, worker 112 MB, web-worker 103 MB.
+- Disk: 12 GB of 29 GB used, of which the 10 images are 7.6 GB.
+- Not yet exercised: a real website scan and a PDF report (needs a first admin login), a full instance reboot, restoring from a backup.
+
 ## Known limits of this setup
 
 - One user at a time. A second concurrent scan or report waits in the queue.
