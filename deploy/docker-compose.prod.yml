@@ -1,0 +1,213 @@
+# Production-style stack for ONE small EC2 box (t3.small, 2 GiB). Installed on the server as ~/a11y/docker-compose.yml.
+# Differences from the dev docker-compose.yml at the repo root:
+#   - only Caddy publishes ports (80/443); Postgres, Redis and S3 are internal; Mailpit is localhost-only
+#   - persistent data is bind-mounted under ./data (backed up by backup.sh)
+#   - no ClamAV (needs 1-1.5 GB): set documents.safety -> malware_scan = off in /admin after first login
+#   - migrations only; the demo seed (known passwords) is NOT run
+#   - images come from `docker load` (tagged with the git commit), never pulled; each service has a memory ceiling
+# Always run through ./compose.sh, which sets IMAGE_TAG from .release/current.
+name: a11y
+
+x-app-env: &app-env
+  POSTGRES_HOST: postgres
+  POSTGRES_DB: ${POSTGRES_DB:-a11y}
+  A11Y_OWNER_PASSWORD: ${A11Y_OWNER_PASSWORD:?set it in .env}
+  A11Y_APP_PASSWORD: ${A11Y_APP_PASSWORD:?set it in .env}
+  A11Y_ADMIN_PASSWORD: ${A11Y_ADMIN_PASSWORD:?set it in .env}
+  REDIS_URL: redis://redis:6379/0
+  JWT_SECRET: ${JWT_SECRET:?set it in .env}
+  A11Y_MASTER_KEYS: ${A11Y_MASTER_KEYS:?set it in .env}
+  ENV: ${ENV:-development}
+  MFA_SUPER_ADMIN_DEFAULT: ${MFA_SUPER_ADMIN_DEFAULT:-optional}
+  MFA_ORG_ADMIN_DEFAULT: ${MFA_ORG_ADMIN_DEFAULT:-optional}
+  COOKIE_SECURE: "true"
+  PUBLIC_WEB_URL: https://${DOMAIN:?set DOMAIN in .env}
+  PUBLIC_API_URL: https://${DOMAIN}/api
+  CORS_ORIGINS: https://${DOMAIN}
+  S3_ENDPOINT_URL: http://s3:9000
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set it in .env}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:?set it in .env}
+  S3_BUCKET: ${S3_BUCKET:-a11y-demo}
+  CLAMD_HOST: clamav  # no ClamAV service in this stack; unused while malware_scan is off
+  SMTP_HOST: mailpit
+  SMTP_PORT: "1025"
+  MAIL_FROM: ${MAIL_FROM:-no-reply@a11y.local}
+
+x-restart: &restart
+  restart: unless-stopped
+
+services:
+  caddy:
+    <<: *restart
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./data/caddy/data:/data
+      - ./data/caddy/config:/config
+    depends_on: [web]
+    mem_limit: 64m
+
+  web:
+    <<: *restart
+    image: a11y-web:${IMAGE_TAG:?run through ./compose.sh}
+    pull_policy: never
+    environment:
+      API_INTERNAL_URL: http://api:8000
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    mem_limit: 384m
+
+  api:
+    <<: *restart
+    image: a11y-api:${IMAGE_TAG:?run through ./compose.sh}
+    pull_policy: never
+    environment: *app-env
+    command: uvicorn a11y_api.main:app --host 0.0.0.0 --port 8000
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health/ready')"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    mem_limit: 384m
+
+  # General Celery worker (system, media, AI queues). One job at a time: this box is small.
+  worker:
+    <<: *restart
+    image: a11y-api:${IMAGE_TAG:?run through ./compose.sh}
+    pull_policy: never
+    environment: *app-env
+    command: celery -A a11y_core.celery_app worker -Q system,media,ai --concurrency=1 --loglevel=INFO
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    mem_limit: 400m
+
+  # Exactly one scheduler. Never scale above 1.
+  beat:
+    <<: *restart
+    image: a11y-api:${IMAGE_TAG:?run through ./compose.sh}
+    pull_policy: never
+    environment: *app-env
+    command: celery -A a11y_core.celery_app beat --loglevel=INFO --schedule=/tmp/celerybeat-schedule
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    mem_limit: 160m
+
+  # Browser scanner for customer URLs (Chromium). One scan at a time. See ADR 0007: the egress proxy is the
+  # main control keeping it away from internal addresses; the instance also requires IMDSv2 with hop limit 1.
+  web-worker:
+    <<: *restart
+    image: a11y-web-worker:${IMAGE_TAG:?run through ./compose.sh}
+    pull_policy: never
+    environment: *app-env
+    init: true
+    ipc: host
+    command: celery -A a11y_core.celery_app worker -Q web --concurrency=1 --loglevel=INFO
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    mem_limit: 1100m
+
+  # Report rendering (WeasyPrint) and the veraPDF check (Java). One job at a time, Java heap capped.
+  docs-worker:
+    <<: *restart
+    image: a11y-docs-worker:${IMAGE_TAG:?run through ./compose.sh}
+    pull_policy: never
+    environment:
+      <<: *app-env
+      JAVA_TOOL_OPTIONS: -Xmx384m
+    command: celery -A a11y_core.celery_app worker -Q docs --concurrency=1 --loglevel=INFO
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    mem_limit: 800m
+
+  # Runs on every release. Migrations only: the demo seed (public demo passwords) is deliberately not run.
+  migrate:
+    image: a11y-api:${IMAGE_TAG:?run through ./compose.sh}
+    pull_policy: never
+    environment: *app-env
+    command: sh -c "cd /app/apps/api && alembic upgrade head"
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  postgres:
+    <<: *restart
+    image: postgres:16
+    command: postgres -c shared_buffers=128MB -c max_connections=60 -c work_mem=4MB -c effective_cache_size=512MB
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?set it in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-a11y}
+      A11Y_OWNER_PASSWORD: ${A11Y_OWNER_PASSWORD}
+      A11Y_APP_PASSWORD: ${A11Y_APP_PASSWORD}
+      A11Y_ADMIN_PASSWORD: ${A11Y_ADMIN_PASSWORD}
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+      - ./infra/postgres/01-roles.sh:/docker-entrypoint-initdb.d/01-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ${POSTGRES_DB:-a11y}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 384m
+
+  redis:
+    <<: *restart
+    image: redis:7-alpine
+    command: redis-server --maxmemory 64mb --maxmemory-policy noeviction --appendonly yes
+    volumes:
+      - ./data/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 96m
+
+  # S3-compatible object storage for customer files (same image as dev; data dir must be owned by uid 10001).
+  s3:
+    <<: *restart
+    image: rustfs/rustfs:latest
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY}
+    volumes:
+      - ./data/s3:/data
+    mem_limit: 256m
+
+  s3-init:
+    image: amazon/aws-cli:latest
+    depends_on: [s3]
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+      AWS_DEFAULT_REGION: us-east-1
+      S3_BUCKET: ${S3_BUCKET:-a11y-demo}
+    volumes: ["./infra/s3-init.sh:/s3-init.sh:ro"]
+    entrypoint: ["/bin/sh", "/s3-init.sh"]
+    restart: "no"
+
+  # All outgoing email lands here. Reach it through an SSH tunnel: ssh -L 8025:localhost:8025 ubuntu@<host>
+  mailpit:
+    <<: *restart
+    image: axllent/mailpit:latest
+    ports: ["127.0.0.1:8025:8025"]
+    environment:
+      MP_MAX_MESSAGES: "500"
+    mem_limit: 64m
