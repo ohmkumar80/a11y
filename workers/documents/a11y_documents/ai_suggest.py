@@ -424,29 +424,38 @@ async def _pictures(run: _Run, kind: str, data: bytes, st: dict, cfg: DocumentAI
     ]
     if not needing:
         return
-    chosen, rest = needing[: cfg.max_images], needing[cfg.max_images :]
-    for f in rest:
-        run.out.skipped.append(
-            {
-                "id": f["id"],
-                "why": f"Only {cfg.max_images} images are described in one run. Run it again for the rest.",
-            }
-        )
     if kind == "pdf":
         try:
             with PdfPictures(data) as pics:
+                real: list[dict] = []
+                tiny = 0
+                for f in needing:  # a figure only a few points across is a line, dot or decoration: not worth a model call
+                    if await asyncio.to_thread(pics.too_small, f["id"], f.get("page")):
+                        tiny += 1
+                    else:
+                        real.append(f)
+                if tiny:
+                    run.out.skipped.append(
+                        {
+                            "id": "images",
+                            "why": f"{tiny} small shape{'s' if tiny != 1 else ''} (lines, dots, decoration) were not described. If they are only decoration, they need no description.",
+                        }
+                    )
+                chosen = _limit(run, real, cfg)
                 for f in chosen:  # the page's own text is the best a text-only model has to go on
                     page_text = await asyncio.to_thread(pics.page_text, f.get("page"), 700)
                     if page_text:
                         f["context"] = " ".join(
                             x for x in (f.get("context"), f"Text on this page: {page_text}") if x
                         )
-                await _run_pictures(
-                    run,
-                    chosen,
-                    lambda f, mb: pics.picture(f["id"], f.get("page"), max_bytes=mb),
-                    cfg,
-                )
+
+                def get(f, mb):
+                    # a bitmap inside the figure if it has one, else the figure's area cropped from the rendered page
+                    return pics.picture(f["id"], f.get("page"), max_bytes=mb) or pics.rendering(
+                        f["id"], f.get("page"), max_bytes=mb
+                    )
+
+                await _run_pictures(run, chosen, get, cfg)
         except AIBlocked:
             raise
         except Exception:  # noqa: BLE001  (a PDF we cannot open again: nothing to describe)
@@ -455,10 +464,24 @@ async def _pictures(run: _Run, kind: str, data: bytes, st: dict, cfg: DocumentAI
                 {"id": "images", "why": "The pictures in this PDF could not be read."}
             )
         return
+    chosen = _limit(run, needing, cfg)
     zf = open_zip(data)
     await _run_pictures(
         run, chosen, lambda f, mb: image_for_model(zf, kind, f["id"], max_bytes=mb), cfg
     )
+
+
+def _limit(run: _Run, figures: list[dict], cfg: DocumentAIFix) -> list[dict]:
+    """The first `max_images` figures; the rest are listed as skipped, once, not one line each."""
+    chosen, rest = figures[: cfg.max_images], figures[cfg.max_images :]
+    if rest:
+        run.out.skipped.append(
+            {
+                "id": "images",
+                "why": f"Only {cfg.max_images} images are described in one run: {len(rest)} more are left. Run it again for the rest.",
+            }
+        )
+    return chosen
 
 
 async def _run_pictures(run: _Run, chosen: list[dict], get_picture, cfg: DocumentAIFix) -> None:

@@ -38,8 +38,12 @@ PowerPoint, and an optional "Suggest fixes with AI" step drafts the form so peop
   nearby text either, the image is listed as "describe it yourself". A model that calls an image decorative is not obeyed: the image
   is listed for the person, with how to mark it decorative in Office. Charts are described from their context only. **PDF:** a tagged Figure is tied to marked content on a page (its MCID); `pdf_images.py`
   finds the bitmap drawn inside it, decodes it ourselves, shrinks it to 1024 px and re-encodes it as PNG/JPEG, so the model never gets the PDF's
-  own bytes. Pixel count is checked before decoding. A figure drawn as vector graphics (a chart made of lines) has no bitmap: it falls back to
-  the page number and the headings on that page, which is weaker, and the draft says it was written without seeing the picture.
+  own bytes. Pixel count is checked before decoding. A figure drawn as vector graphics (icons, shapes, a chart made of lines) has no bitmap: we track the page's
+  transformations through its drawing commands to find where the figure is drawn, render that page with pdfium (pypdfium2) and crop the area, so
+  the model still sees it. A figure only a few points across (a rule, a dot) is reported as too small, once, and not sent. Rotated pages and
+  figures that only contain text cannot be placed: they fall back to the page's text and headings, and the draft says it was written without
+  seeing the picture. pdfium parses an untrusted file, in the documents worker's unprivileged container, as veraPDF and WeasyPrint already do.
+  A PDF full of vector figures costs one model call each (up to the per-run limit), so a 150-figure file is 150 calls.
 - **Gateway and policy.** `Message` can carry images; the OpenAI-format and Anthropic adapters send them. Every call is made with
   `data_class="customer_document"` and `doc_fix_suggest` is in `DOCUMENT_TASKS`, so the organisation's data policy (ADR 0024) decides
   which provider may receive the content, fail-closed, whatever the caller does. The start endpoint also refuses early with the
@@ -54,7 +58,7 @@ PowerPoint, and an optional "Suggest fixes with AI" step drafts the form so peop
   cannot use for Office files yet).
 
 ## Not built yet (honest list)
-- AI descriptions for PDF figures that are vector drawings or untagged files (only tagged figures that contain a bitmap are seen); marking an image decorative; colour contrast; text-in-image detection.
+- AI descriptions for untagged PDFs, for rotated pages and for figures that are only text; marking a PDF figure as an artifact (decorative) so it leaves the reading order, which is what most decoration needs; marking an image decorative; colour contrast; text-in-image detection.
 - A per-plan allowance for AI drafts: today a run is limited by the organisation's AI budget on the route (`monthly_budget_usd`) and
   the per-run caps above, and is metered in `ai_usage`, but there is no plan entitlement like the code-fix credits (ADR 0019).
 - A model route for `doc_fix_suggest` and `alt_text` must be configured by an administrator; until then the page says drafting is not

@@ -467,7 +467,8 @@ async def test_at_most_the_configured_number_of_images_is_sent_and_the_rest_are_
         "docx", data, st, DocumentAIFix(max_images=2), uuid.uuid4(), None, gw
     )
     assert len(out.alt) == 2 and out.pictures_sent == 2
-    assert sum(1 for s in out.skipped if "Only 2 images" in s["why"]) == 3
+    left = [s for s in out.skipped if "Only 2 images" in s["why"]]
+    assert len(left) == 1 and "3 more are left" in left[0]["why"]  # one line, not one per image
 
 
 async def test_powerpoint_slides_without_a_title_get_one_each_and_untitled_empty_slides_are_listed():
@@ -548,6 +549,50 @@ def test_the_text_of_a_pdf_page_can_be_read_for_context():
         text = pics.page_text(1)
         assert "Report" in text and "Intro" in text
         assert pics.page_text(9) == "" and pics.page_text(None) == ""
+
+
+def vector_pdf() -> tuple[bytes, list[str]]:
+    """One page, 300 x 300 pt, tagged: a figure drawn as a red rectangle (no bitmap) moved by `cm`, and a 2 pt dot."""
+    pdf = pikepdf.new()
+    pg = pdf.add_blank_page(page_size=(300, 300))
+    pg.Contents = pdf.make_stream(
+        b"/Figure <</MCID 0>> BDC 1 0 0 rg q 1 0 0 1 50 100 cm 0 0 100 80 re f Q EMC "
+        b"/Figure <</MCID 1>> BDC 0 0 0 rg 200 200 2 2 re f EMC"
+    )
+    kids = [
+        pdf.make_indirect(pikepdf.Dictionary(S=pikepdf.Name.Figure, K=i, Pg=pg.obj)) for i in (0, 1)
+    ]
+    pdf.Root.StructTreeRoot = pdf.make_indirect(
+        pikepdf.Dictionary(Type=pikepdf.Name.StructTreeRoot, K=pikepdf.Array(kids))
+    )
+    b = io.BytesIO()
+    pdf.save(b)
+    data = b.getvalue()  # object numbers change on save, so read the ids back from the saved file
+    return data, [f["id"] for f in inspect_pdf(data).figures]
+
+
+def test_a_figure_drawn_with_vector_graphics_is_found_on_the_page_and_rendered():
+    data, (big, dot) = vector_pdf()
+    with PdfPictures(data) as pics:
+        box = pics.drawn_box(big, 1)
+        assert [round(v) for v in box] == [50, 100, 150, 180]  # the cm that moves it is applied
+        assert pics.picture(big, 1, max_bytes=1_000_000) is None  # no bitmap inside
+        media, blob = pics.rendering(big, 1, max_bytes=1_000_000)
+        im = Image.open(io.BytesIO(blob)).convert("RGB")
+        assert media in ("image/png", "image/jpeg") and im.width > 100 and im.height > 80
+        r, g, b = im.getpixel((im.width // 2, im.height // 2))
+        assert r > 200 and g < 60 and b < 60  # the crop really is the red rectangle
+        assert not pics.too_small(big, 1) and pics.too_small(dot, 1)
+
+
+async def test_vector_figures_are_shown_to_the_model_and_tiny_shapes_are_not_sent():
+    data, (big, dot) = vector_pdf()
+    st = inspect_pdf(data).as_dict()
+    gw = Stub(vision_answer)
+    out = await build_suggestions("pdf", data, st, CFG, uuid.uuid4(), None, gw)
+    assert out.alt[big]["source"] == "picture" and dot not in out.alt
+    assert out.pictures_sent == 1  # the dot was not sent
+    assert any("small shape" in s["why"] for s in out.skipped)
 
 
 def test_a_large_picture_is_shrunk_before_it_is_sent():
