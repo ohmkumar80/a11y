@@ -2,12 +2,14 @@
 """Guided fixes for Word and PowerPoint, and AI-drafted suggestions (ADR 0026): the engine on real files, the AI step with a
 stubbed model (including hostile model output), the data policy, and the whole flow through the API."""
 
+import base64
 import io
 import json
 import re
 import uuid
 import zipfile
 
+import pikepdf
 import pytest
 from a11y_core.ai import get_gateway
 from a11y_core.ai.adapters import FakeAdapter
@@ -30,9 +32,12 @@ from a11y_documents.docx_audit import audit_docx
 from a11y_documents.office_fix import apply_office_plan
 from a11y_documents.office_structure import image_for_model, inspect_office
 from a11y_documents.pdf_fix import FixError
+from a11y_documents.pdf_images import PdfPictures
+from a11y_documents.pdf_structure import inspect_structure as inspect_pdf
 from a11y_documents.pptx_audit import audit_pptx
 from docx import Document
 from docx.shared import Inches
+from PIL import Image
 from pptx import Presentation
 from pptx.util import Inches as PI
 
@@ -473,25 +478,88 @@ async def test_powerpoint_slides_without_a_title_get_one_each_and_untitled_empty
     assert out.alt["img:1"]["source"] == "picture"
 
 
-async def test_a_pdf_gets_title_language_and_heading_levels_but_says_images_are_not_described():
-    st = {
-        "has_structure": True,
-        "title": "",
-        "language": None,
-        "figures": [{"id": "5-0", "editable": True, "alt": "", "page": 1}],
-        "headings": [
-            {
-                "id": "1-0",
-                "level": 1,
-                "text": "Annual report on the state of the region",
-                "editable": True,
-            },
-            {"id": "2-0", "level": 4, "text": "Details", "editable": True},
-        ],
+async def test_a_pdf_figure_is_described_from_the_picture_inside_the_file():
+    from .test_document_audits import defective_pdf
+
+    data = defective_pdf()
+    st = inspect_pdf(data).as_dict()
+    assert (
+        st["figures"][0]["context"].startswith("Page 1.")
+        and "Report" in st["figures"][0]["context"]
+    )
+    gw = Stub(vision_answer)
+    out = await build_suggestions("pdf", data, st, CFG, uuid.uuid4(), None, gw)
+    fid = st["figures"][0]["id"]
+    assert out.alt[fid] == {
+        "text": "A red block that marks this quarter's revenue",
+        "source": "picture",
     }
-    out = await build_suggestions("pdf", b"", st, CFG, uuid.uuid4(), None, Stub(vision_answer))
-    assert out.title and out.heading_levels == {"2-0": 2}
-    assert any("images inside PDF files" in s["why"] for s in out.skipped)
+    assert (
+        out.pictures_sent == 1 and out.heading_levels
+    )  # the skipped heading level is brought back too
+    sent = next(r for r in gw.requests if r.task == "alt_text").messages[1].images[0]
+    assert sent[0] in ("image/png", "image/jpeg") and base64.b64decode(sent[1])[:2] in (
+        b"\x89P",
+        b"\xff\xd8",
+    )
+
+
+async def test_a_pdf_figure_with_no_bitmap_falls_back_to_the_words_around_it():
+    from .test_document_audits import defective_pdf
+
+    data = defective_pdf()
+    st = inspect_pdf(data).as_dict()
+
+    def handler(req):
+        if req.task == "alt_text":
+            raise AssertionError("there is no picture to show a model")
+        return vision_answer(req)
+
+    # a model call must not happen for a picture that cannot be extracted: simulate by asking for another id
+    st["figures"][0]["id"] = "999-0"
+    out = await build_suggestions("pdf", data, st, CFG, uuid.uuid4(), None, Stub(handler))
+    assert out.alt["999-0"]["source"] == "text" and out.pictures_sent == 0
+
+
+def test_the_picture_behind_a_pdf_figure_is_extracted_decoded_and_bounded():
+    from .test_document_audits import defective_pdf
+
+    data = defective_pdf()
+    fig = inspect_pdf(data).figures[0]
+    with PdfPictures(data) as pics:
+        media, blob = pics.picture(fig["id"], fig["page"], max_bytes=1_000_000)
+        assert media in ("image/png", "image/jpeg") and Image.open(io.BytesIO(blob)).size[0] > 0
+        assert pics.picture(fig["id"], fig["page"], max_bytes=10) is None  # too large to send
+        assert pics.picture(fig["id"], None, max_bytes=1_000_000) is None
+        assert pics.picture("1-0", fig["page"], max_bytes=1_000_000) is None  # not a figure
+        assert pics.picture("not an id", fig["page"], max_bytes=1_000_000) is None
+
+
+def test_a_large_picture_is_shrunk_before_it_is_sent():
+    pdf = pikepdf.new()
+    pg = pdf.add_blank_page(page_size=(300, 300))
+    big = pdf.make_stream(
+        b"\x80" * (3000 * 3000 * 3),
+        Type=pikepdf.Name.XObject,
+        Subtype=pikepdf.Name.Image,
+        Width=3000,
+        Height=3000,
+        ColorSpace=pikepdf.Name.DeviceRGB,
+        BitsPerComponent=8,
+    )
+    pg.Resources = pikepdf.Dictionary(XObject=pikepdf.Dictionary(Im0=big))
+    pg.Contents = pdf.make_stream(b"/Figure <</MCID 0>> BDC q 300 0 0 300 0 0 cm /Im0 Do Q EMC")
+    fig = pikepdf.Dictionary(S=pikepdf.Name.Figure, K=0, Pg=pg.obj)
+    pdf.Root.StructTreeRoot = pdf.make_indirect(
+        pikepdf.Dictionary(Type=pikepdf.Name.StructTreeRoot, K=pdf.make_indirect(fig))
+    )
+    b = io.BytesIO()
+    pdf.save(b)
+    st = inspect_pdf(b.getvalue())
+    assert len(st.figures) == 1
+    with PdfPictures(b.getvalue()) as pics:
+        media, blob = pics.picture(st.figures[0]["id"], 1, max_bytes=5_000_000)
+    assert max(Image.open(io.BytesIO(blob)).size) <= 1024
 
 
 def test_headings_are_brought_back_in_order_without_changing_the_first():

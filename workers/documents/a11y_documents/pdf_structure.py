@@ -181,4 +181,15 @@ def inspect_structure(data: bytes) -> Structure:
             t = " ".join(texts.get(pg or 0, {}).get(i, "") for i in mc).strip()
             h["text"] = re.sub(r"\s+", " ", t)[:MAX_TEXT]
             s.headings.append(h)
+        # What a model is told about where a figure is: its page and the headings on it (page text is not read further).
+        for f in s.figures:
+            near = [h["text"] for h in s.headings if h.get("page") == f["page"] and h.get("text")][
+                :4
+            ]
+            f["context"] = (
+                f"Page {f['page']}."
+                + (" Headings on this page: " + "; ".join(near) + "." if near else "")
+                if f.get("page")
+                else ""
+            )
     return s

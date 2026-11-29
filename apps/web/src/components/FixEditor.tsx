@@ -219,7 +219,7 @@ export function FixEditor({ load: loadState, base, variant, downloadCopy, onStat
       {customerAi && !reviewer && (
         <section aria-labelledby="ai-fix" className="flex max-w-3xl flex-col gap-3 border border-border p-4">
           <h2 id="ai-fix" className="text-xl font-bold">Fix with AI</h2>
-          <p>AI reads your document and drafts a title and language, a description for each image{st.kind === "pptx" ? ", and a title for each untitled slide" : ""}. It also offers to put skipped heading levels back in order and to give tables a header row. Every draft appears in the form below, marked “AI draft”.</p>
+          <p>AI reads your document and drafts a title and language, a description for each image{st.kind === "pptx" ? ", and a title for each untitled slide" : ""}. It describes a picture by looking at it when a model that can see is set up; otherwise it uses the words around it. It also offers to put skipped heading levels back in order and to give tables a header row. Every draft appears in the form below, marked “AI draft”.</p>
           <p><strong>You stay in charge.</strong> Nothing changes in your file until you build the fixed copy, you can change or clear any draft, and drafts can be wrong, so read each one. Drafting uses none of your document pages.</p>
           {!customerAi.available && <p>{customerAi.why}</p>}
           {customerAi.available && (
@@ -239,7 +239,7 @@ export function FixEditor({ load: loadState, base, variant, downloadCopy, onStat
               <h3 className="font-semibold">Things AI could not do</h3>
               <ul className="list-disc pl-6">
                 {(aiUsed.notes ?? []).map((n) => <li key={n}>{n}</li>)}
-                {(aiUsed.skipped ?? []).map((k, i) => <li key={`${k.id}-${i}`}>{fig(k.id)?.where ? `${fig(k.id)!.where}: ` : ""}{k.why}</li>)}
+                {(aiUsed.skipped ?? []).map((k, i) => { const f = fig(k.id); const label = f?.where ?? (f?.page ? `Image on page ${f.page}` : ""); return <li key={`${k.id}-${i}`}>{label ? `${label}: ` : ""}{k.why}</li>; })}
               </ul>
             </div>
           )}

@@ -36,8 +36,10 @@ PowerPoint, and an optional "Suggest fixes with AI" step drafts the form so peop
 - **Pictures.** When a model that can see is set up for the `alt_text` task, the picture is sent with the words around it. Otherwise
   the words around it go to `doc_fix_suggest` (text) and the draft says it was written without seeing the picture; when there is no
   nearby text either, the image is listed as "describe it yourself". A model that calls an image decorative is not obeyed: the image
-  is listed for the person, with how to mark it decorative in Office. Charts are described from their context only. Images inside PDFs
-  are not described by AI yet (the file has no easy way to get the picture; the page says so).
+  is listed for the person, with how to mark it decorative in Office. Charts are described from their context only. **PDF:** a tagged Figure is tied to marked content on a page (its MCID); `pdf_images.py`
+  finds the bitmap drawn inside it, decodes it ourselves, shrinks it to 1024 px and re-encodes it as PNG/JPEG, so the model never gets the PDF's
+  own bytes. Pixel count is checked before decoding. A figure drawn as vector graphics (a chart made of lines) has no bitmap: it falls back to
+  the page number and the headings on that page, which is weaker, and the draft says it was written without seeing the picture.
 - **Gateway and policy.** `Message` can carry images; the OpenAI-format and Anthropic adapters send them. Every call is made with
   `data_class="customer_document"` and `doc_fix_suggest` is in `DOCUMENT_TASKS`, so the organisation's data policy (ADR 0024) decides
   which provider may receive the content, fail-closed, whatever the caller does. The start endpoint also refuses early with the
@@ -52,7 +54,7 @@ PowerPoint, and an optional "Suggest fixes with AI" step drafts the form so peop
   cannot use for Office files yet).
 
 ## Not built yet (honest list)
-- AI descriptions for images inside PDFs; marking an image decorative; colour contrast; text-in-image detection.
+- AI descriptions for PDF figures that are vector drawings or untagged files (only tagged figures that contain a bitmap are seen); marking an image decorative; colour contrast; text-in-image detection.
 - A per-plan allowance for AI drafts: today a run is limited by the organisation's AI budget on the route (`monthly_budget_usd`) and
   the per-run caps above, and is metered in `ai_usage`, but there is no plan entitlement like the code-fix credits (ADR 0019).
 - A model route for `doc_fix_suggest` and `alt_text` must be configured by an administrator; until then the page says drafting is not
