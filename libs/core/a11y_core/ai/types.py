@@ -10,6 +10,9 @@ from ..config.definitions import AIModel, AIProvider
 class Message:
     role: Literal["system", "user", "assistant"]
     content: str
+    # Pictures that go with the text: (media type, base64 data). Only a user message may carry them, and only a task that
+    # needs the "vision" capability should (the gateway then sends it only to a model that has it).
+    images: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)

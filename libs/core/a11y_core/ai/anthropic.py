@@ -16,6 +16,17 @@ DEFAULT_VERSION = "2023-06-01"
 JSON_NOTE = "\n\nReply with one valid JSON object and nothing else: no prose and no code fences."
 
 
+def _message(m: Message) -> dict:
+    if not m.images:
+        return {"role": m.role, "content": m.content}
+    blocks: list[dict] = [
+        {"type": "image", "source": {"type": "base64", "media_type": media, "data": data}}
+        for media, data in m.images
+    ]
+    blocks.append({"type": "text", "text": m.content})
+    return {"role": m.role, "content": blocks}
+
+
 def build_body(model: AIModel, params: CallParams, req: LLMRequest) -> dict:
     system = "\n\n".join(m.content for m in req.messages if m.role == "system")
     if req.json_mode:
@@ -24,9 +35,7 @@ def build_body(model: AIModel, params: CallParams, req: LLMRequest) -> dict:
         "model": model.model_name,
         "max_tokens": params.max_tokens,
         "temperature": params.temperature,
-        "messages": [
-            {"role": m.role, "content": m.content} for m in req.messages if m.role != "system"
-        ],
+        "messages": [_message(m) for m in req.messages if m.role != "system"],
     }
     if system.strip():
         body["system"] = system.strip()

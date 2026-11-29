@@ -130,13 +130,12 @@ function Results({ doc, audit }: { doc: string; audit: string }) {
               </section>
             );
           })}
-          {(a.document.kind === "docx" || a.document.kind === "pptx") && (
-            <p className="max-w-3xl">
-              <strong>To fix these:</strong> open the file in {APP[a.document.kind]} and follow the steps under each problem. {APP[a.document.kind]}&apos;s own Accessibility Checker (on the Review tab) is a good second look. Fixing {APP[a.document.kind]} files here is not available yet.
-            </p>
-          )}
-          {a.document.kind === "pdf" && (sm.facts?.tagged || sm.findings) ? (
-            <p className="max-w-3xl"><NextLink href={`/workspace/documents/fix?doc=${a.document.id}`} className="inline-flex min-h-11 items-center font-semibold underline">Fix problems in this document</NextLink>: set the title and language, describe images and correct heading levels in a copy.</p>
+          {(a.document.kind === "pdf" ? (sm.facts?.tagged || sm.findings) : sm.findings) ? (
+            <section aria-labelledby="fix-here" className="flex max-w-3xl flex-col gap-2 border border-border p-4">
+              <h2 id="fix-here" className="text-xl font-bold">Fix these problems</h2>
+              <p><NextLink href={`/workspace/documents/fix?doc=${a.document.id}`} className="inline-flex min-h-11 items-center font-semibold underline">Fix problems in this document</NextLink>: {a.document.kind === "pdf" ? "set the title and language, describe images and correct heading levels" : a.document.kind === "pptx" ? "set the title and language, describe pictures, title slides and give tables a header row" : "set the title and language, describe images, correct heading levels and give tables a header row"} in a copy. You can ask AI to draft the fixes for you, then check them before anything is built.</p>
+              {(a.document.kind === "docx" || a.document.kind === "pptx") && <p>Prefer to do it yourself? Open the file in {APP[a.document.kind]} and follow the steps under each problem. {APP[a.document.kind]}&apos;s own Accessibility Checker (on the Review tab) is a good second look.</p>}
+            </section>
           ) : null}
           {a.document.kind === "pdf" && a.status === "SUCCEEDED" && <ReviewPanel docId={a.document.id} />}
           <p className="max-w-3xl">Fixed the file? Upload the new version on the <NextLink href="/workspace/documents" className="underline">documents page</NextLink> and check it again.</p>
@@ -157,7 +156,7 @@ export default function AuditPage() {
   return (
     <RequireAuth>
       {() => (
-        <Page title="Document check results" intro="Problems found in your PDF, in plain language, with how to fix each one.">
+        <Page title="Document check results" intro="Problems found in your document, in plain language, with how to fix each one.">
           <p><NextLink href="/workspace/documents" className="underline">Back to your documents</NextLink></p>
           <Suspense><Content /></Suspense>
         </Page>

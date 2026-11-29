@@ -31,8 +31,7 @@
   endpoints as PDFs. The audit records which standard it used (`PDF_UA_1`, `DOCX_A11Y`, `PPTX_A11Y`).
 
 ## Not built yet (honest list)
-- No fixing of Word or PowerPoint files here, and no human review for them: those paths are PDF-only (ADR 0022, 0023) and say so. The
-  steps under each finding let the customer fix the file in Office.
+- Fixing Word and PowerPoint files is ADR 0026. A person's review for them is still PDF-only (ADR 0023) and says so.
 - No colour-contrast check (a real check needs the effective colours after themes and styles are resolved), no check of reading order
   inside Word (it follows the document), no embedded-image text-in-image detection, no EPUB.
 - Charts are recognised by their XML type; SmartArt and unusual embedded objects are only partly recognised.

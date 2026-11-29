@@ -544,13 +544,12 @@ async def test_the_thresholds_are_admin_settings_per_organisation(client):
     assert "pptx:small-text" in {x["rule_id"] for x in strict["findings"]}
 
 
-async def test_fixes_and_reviews_stay_pdf_only_and_say_so(client):
+async def test_word_files_can_be_fixed_but_a_persons_review_stays_pdf_only(client):
     org, user, _ = await make_org(plan="GROWTH")
     did, _, _ = await audit_via_api(client, org, user, "a.docx", save(good_docx()))
     h = auth(org, user)
-    assert (await client.get(f"/documents/{did}/fix", headers=h)).json()[
-        "code"
-    ] == "unsupported_kind"
+    r = await client.get(f"/documents/{did}/fix", headers=h)
+    assert r.status_code == 200 and r.json()["structure"]["kind"] == "docx"  # ADR 0026
     r = await client.post(f"/documents/{did}/reviews", headers=h, json={"consent": True})
     assert r.status_code == 422 and r.json()["code"] == "unsupported_kind"
 

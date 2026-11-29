@@ -24,8 +24,9 @@ from a11y_core.storage import StorageError, object_key, seal_bytes, store_for
 from a11y_core.upload_checks import sanitize_filename
 from sqlalchemy import select
 
-from .audit_task import _structure, write_result
-from .pdf_audit import AuditError, audit_pdf
+from .audit_task import audit_bytes, write_result
+from .office_fix import apply_office_plan
+from .pdf_audit import AuditError
 from .pdf_fix import FixError, apply_plan
 
 log = logging.getLogger(__name__)
@@ -33,9 +34,9 @@ SYSTEM_FAULT = "We could not finish this because of a problem on our side. Your 
 SERIOUS = ("critical", "serious")
 
 
-def fixed_name(name: str) -> str:
-    stem = re.sub(r"\.pdf$", "", name, flags=re.I)
-    return sanitize_filename(f"{stem} (fixed).pdf")
+def fixed_name(name: str, kind: str = "pdf") -> str:
+    stem = re.sub(rf"\.{kind}$", "", name, flags=re.I)
+    return sanitize_filename(f"{stem} (fixed).{kind}")
 
 
 def _brief(findings) -> list[dict]:
@@ -75,6 +76,7 @@ async def run_fix(org_id: uuid.UUID, fix_id: uuid.UUID) -> str:
                 ).scalars()
             ]
         data, source_name, source_id, source_region = None, "", None, "default"
+        kind = doc.kind if doc is not None else "pdf"
         if doc is not None and doc.status == DocumentStatus.CLEAN:
             source_name, source_id, source_region = doc.filename, doc.id, doc.region
             try:
@@ -90,9 +92,11 @@ async def run_fix(org_id: uuid.UUID, fix_id: uuid.UUID) -> str:
         return await _fail(org_id, fix_id, "system_fault", SYSTEM_FAULT)
     try:
         plan = FixPlan(**plan_raw)
-        out = await asyncio.to_thread(apply_plan, data, plan)
-        result = await asyncio.to_thread(audit_pdf, out, page_count=pages)
-        structure = await asyncio.to_thread(_structure, out)
+        if kind == "pdf":
+            out = await asyncio.to_thread(apply_plan, data, plan)
+        else:
+            out = await asyncio.to_thread(apply_office_plan, data, kind, plan)
+        result, structure = await audit_bytes(kind, out, org_id, pages)
     except FixError as e:
         return await _fail(
             org_id,
@@ -110,11 +114,9 @@ async def run_fix(org_id: uuid.UUID, fix_id: uuid.UUID) -> str:
     before_ids = {x["rule_id"] for x in before_findings}
     after_ids = {x["rule_id"] for x in after}
     new = [x for x in after if x["rule_id"] not in before_ids]
-    if (
-        result.summary["facts"]["pages"] != pages
-        and pages != 1
-        or any(x["severity"] in SERIOUS for x in new)
-    ):
+    # A PDF keeps its page count exactly. A Word file has no fixed page count (it is estimated from the text), so it is not compared.
+    page_changed = kind == "pdf" and result.summary["facts"]["pages"] != pages and pages != 1
+    if page_changed or any(x["severity"] in SERIOUS for x in new):
         return await _fail(
             org_id,
             fix_id,
@@ -150,8 +152,8 @@ async def run_fix(org_id: uuid.UUID, fix_id: uuid.UUID) -> str:
                 Document(
                     id=new_id,
                     organization_id=org_id,
-                    filename=fixed_name(source_name),
-                    kind="pdf",
+                    filename=fixed_name(source_name, kind),
+                    kind=kind,
                     size_bytes=len(out),
                     sha256=hashlib.sha256(out).hexdigest(),
                     storage_key=key,

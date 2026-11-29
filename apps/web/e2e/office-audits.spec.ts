@@ -40,10 +40,10 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(alt).toContainText("How to fix it: Right-click the image and choose View Alt Text");
     await alt.getByText("Where it was found").click();
     await expect(alt.getByText("Image 2 (near “Revenue grew”)")).toBeVisible();
-    await expect(page.getByText(/open the file in Word and follow the steps under each problem/)).toBeVisible();
-    await expect(page.getByText(/Fixing Word files here is not available yet/)).toBeVisible();
-    // a PDF-only action is not offered for a Word file
-    await expect(page.getByRole("link", { name: "Fix problems in this document" })).toHaveCount(0);
+    await expect(page.getByText(/Open the file in Word and follow the steps under each problem/)).toBeVisible();
+    // Word files can be fixed here (ADR 0026); a person's review is still PDF-only
+    await expect(page.getByRole("link", { name: "Fix problems in this document" })).toHaveAttribute("href", "/workspace/documents/fix?doc=d4");
+    await expect(page.getByText(/You can ask AI to draft the fixes for you/)).toBeVisible();
     await expect(page.getByRole("heading", { name: "Ask a person to check this" })).toHaveCount(0);
     await audit(page, "word results");
   });

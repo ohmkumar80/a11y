@@ -20,6 +20,7 @@ from a11y_core.models import DocumentAudit, DocumentFinding, DocumentStatus
 from a11y_core.storage import StorageError
 
 from .docx_audit import audit_docx
+from .office_structure import inspect_office
 from .pdf_audit import AuditError, AuditResult, audit_pdf
 from .pdf_structure import inspect_structure
 from .pptx_audit import audit_pptx
@@ -76,6 +77,33 @@ async def _fail(org_id, audit_id, code: str, detail: str, *, charge: bool) -> st
     return "FAILED"
 
 
+def _office_structure(data: bytes, kind: str) -> dict:
+    """What a person can edit in a Word or PowerPoint file. Never fails the audit."""
+    try:
+        return inspect_office(data, kind).as_dict()
+    except Exception:  # noqa: BLE001
+        log.warning("could not read the structure of an Office file", exc_info=True)
+        return {}
+
+
+async def audit_bytes(
+    kind: str, data: bytes, org_id: uuid.UUID, pages: int
+) -> tuple[AuditResult, dict]:
+    """Run the checks for one kind of file. Returns the result and the structure the fix page edits. Raises AuditError."""
+    if kind == "pdf":
+        result = await asyncio.to_thread(audit_pdf, data, page_count=pages)
+        return result, await asyncio.to_thread(_structure, data)
+    engine = {"docx": audit_docx, "pptx": audit_pptx}.get(kind)
+    if engine is None:
+        raise AuditError("unsupported_kind", "That kind of file cannot be checked yet.")
+    plan_id = await data_policy.plan_of(org_id)
+    cfg = (
+        await get_config().effective("documents.office_checks", org_id=org_id, plan_id=plan_id)
+    ).value
+    result = await asyncio.to_thread(engine, data, cfg)
+    return result, await asyncio.to_thread(_office_structure, data, kind)
+
+
 async def run_audit(org_id: uuid.UUID, audit_id: uuid.UUID) -> str:
     async with tenant_session(org_id) as db:
         a = await db.get(DocumentAudit, audit_id)
@@ -103,28 +131,8 @@ async def run_audit(org_id: uuid.UUID, audit_id: uuid.UUID) -> str:
         )
     if data == b"":
         return await _fail(org_id, audit_id, "system_fault", SYSTEM_FAULT, charge=False)
-    structure: dict = {}
     try:
-        if kind == "pdf":
-            result = await asyncio.to_thread(audit_pdf, data, page_count=pages)
-            structure = await asyncio.to_thread(_structure, data)
-        else:
-            plan_id = await data_policy.plan_of(org_id)
-            cfg = (
-                await get_config().effective(
-                    "documents.office_checks", org_id=org_id, plan_id=plan_id
-                )
-            ).value
-            engine = {"docx": audit_docx, "pptx": audit_pptx}.get(kind)
-            if engine is None:
-                return await _fail(
-                    org_id,
-                    audit_id,
-                    "unsupported_kind",
-                    "That kind of file cannot be checked yet.",
-                    charge=False,
-                )
-            result = await asyncio.to_thread(engine, data, cfg)
+        result, structure = await audit_bytes(kind, data, org_id, pages)
     except AuditError as e:
         return await _fail(
             org_id,

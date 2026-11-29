@@ -33,6 +33,7 @@ if importlib.util.find_spec("a11y_documents"):
     _include.append("a11y_documents.scan_upload")
     _include.append("a11y_documents.audit_task")
     _include.append("a11y_documents.fix_task")
+    _include.append("a11y_documents.suggest_task")
 
 celery_app = Celery("a11y", broker=get_settings().redis_url, include=_include)
 celery_app.conf.update(

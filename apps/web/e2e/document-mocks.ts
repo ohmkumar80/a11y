@@ -51,6 +51,51 @@ export const FIX_READY = {
   },
 };
 
+const OFFICE_AI = { available: true, why: "" };
+export const WORD_FIX_STATE = {
+  document: { id: "d4", filename: "minutes.docx", page_count: 3, kind: "docx" },
+  audit_id: "a1",
+  structure: {
+    kind: "docx", has_structure: true, title: "", language: null, truncated: false,
+    figures: [
+      { id: "img:1", kind: "image", where: "Image 1", page: null, alt: "", state: "missing", context: "Before the image: Revenue grew. After the image: Figure: revenue by region.", editable: true },
+      { id: "img:2", kind: "image", where: "Image 2", page: null, alt: "Picture 3", state: "filename", context: "", editable: true },
+    ],
+    headings: [{ id: "p:1", editable: true, page: null, level: 1, text: "Annual report" }, { id: "p:5", editable: true, page: null, level: 3, text: "Next steps" }],
+    tables: [{ id: "tbl:1", where: "Table 1, starting “Region”", page: null, has_header: false, rows: 3, editable: true }],
+    slides: [],
+  },
+  fix: null as null | Record<string, unknown>,
+  ai: OFFICE_AI,
+};
+export const PPTX_FIX_STATE = {
+  document: { id: "d5", filename: "deck.pptx", page_count: 12, kind: "pptx" },
+  audit_id: "a1",
+  structure: {
+    kind: "pptx", has_structure: true, title: "Deck", language: "en-US", truncated: false,
+    figures: [{ id: "img:1", kind: "image", where: "Slide 3: Picture 2", page: 3, alt: "", state: "missing", context: "Quarterly revenue by region", editable: true }],
+    headings: [],
+    tables: [],
+    slides: [
+      { id: "sl:3", number: 3, title: "", text: "Quarterly revenue by region", editable: true },
+      { id: "sl:4", number: 4, title: "", text: "", editable: true },
+      { id: "sl:5", number: 5, title: "Outlook", text: "Outlook", editable: false },
+    ],
+  },
+  fix: null as null | Record<string, unknown>,
+  ai: OFFICE_AI,
+};
+export const AI_READY = {
+  id: "ai1", status: "READY", error_code: null, error_detail: null,
+  result: {
+    title: "Minutes of the board meeting", language: "en-GB",
+    alt: { "img:1": { text: "A bar chart of revenue by region", source: "picture" } },
+    heading_levels: { "p:5": 2 }, table_headers: ["tbl:1"], slide_titles: {},
+    skipped: [{ id: "img:2", why: "The words around this image do not say what it shows. Describe it yourself." }],
+    notes: [], pictures_sent: 1, ai_calls: 2,
+  },
+};
+
 const officeFinding = (id: string, severity: string, title: string, rule: string, extra: Record<string, unknown> = {}) => ({
   id, rule_id: rule, source: "direct", severity, title, explanation: "A screen reader user cannot tell what a picture shows unless it has a text description.",
   how_to_fix: "Right-click the image and choose View Alt Text, then say in a sentence what it shows.", wcag: ["1.1.1"], needs_human: false, count: 1, pages: [], pages_total: 0,
@@ -77,6 +122,11 @@ export const PPTX_DETAIL = officeAudit("pptx", "deck.pptx", { pages: 12, slides:
 ]);
 
 export const docState = {
+  aiAvailability: { available: true, why: "" } as Record<string, unknown>,
+  aiRun: null as null | Record<string, unknown>,
+  aiReady: null as null | Record<string, unknown>, // what a finished run says; the default is AI_READY
+  aiStarts: 0,
+  aiStartError: null as null | { status: number; json: Record<string, unknown> },
   fixState: FIX_STATE as Record<string, unknown>,
   fixSaved: [] as Record<string, unknown>[],
   fixBuilds: 0,
@@ -110,6 +160,11 @@ export function resetDocs() {
   docState.fixBuilds = 0;
   docState.fixBuildError = null;
   docState.fixLoadError = null;
+  docState.aiAvailability = { available: true, why: "" };
+  docState.aiRun = null;
+  docState.aiReady = null;
+  docState.aiStarts = 0;
+  docState.aiStartError = null;
   docState.auditsStarted = [];
   docState.auditError = null;
   docState.auditDetail = AUDIT_DETAIL;
@@ -132,6 +187,19 @@ export async function mockDocumentApi(page: Page) {
     if (fx?.status === "QUEUED") docState.fixState = { ...docState.fixState, fix: { ...fx, status: "RUNNING" } };
     else if (fx?.status === "RUNNING") docState.fixState = { ...docState.fixState, fix: { ...FIX_READY, plan: (fx as { plan?: unknown }).plan } };
     return r.fulfill({ json: docState.fixState });
+  });
+  await page.route(/\/api\/documents\/[^/?]+\/fix\/ai$/, (r) => {
+    if (r.request().method() === "POST") {
+      if (docState.aiStartError) return r.fulfill({ status: docState.aiStartError.status, json: docState.aiStartError.json });
+      docState.aiStarts += 1;
+      docState.aiRun = { id: "ai1", status: "QUEUED", result: {}, error_code: null, error_detail: null };
+      return r.fulfill({ status: 202, json: docState.aiRun });
+    }
+    // a queued run moves to running and then ready as the page polls, like the real worker
+    const run = docState.aiRun as { status: string } | null;
+    if (run?.status === "QUEUED") docState.aiRun = { ...run, status: "RUNNING" };
+    else if (run?.status === "RUNNING") docState.aiRun = docState.aiReady ?? AI_READY;
+    return r.fulfill({ json: { availability: docState.aiAvailability, run: docState.aiRun } });
   });
   await page.route(/\/api\/documents\/[^/?]+\/fix\/build$/, (r) => {
     if (docState.fixBuildError) return r.fulfill({ status: docState.fixBuildError.status, json: docState.fixBuildError.json });

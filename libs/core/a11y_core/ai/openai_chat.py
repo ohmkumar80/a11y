@@ -50,9 +50,20 @@ def build_headers(provider: AIProvider) -> dict[str, str]:
     return h
 
 
+def _message(m) -> dict:
+    if not m.images:
+        return {"role": m.role, "content": m.content}
+    parts: list[dict] = [{"type": "text", "text": m.content}]
+    parts += [
+        {"type": "image_url", "image_url": {"url": f"data:{media};base64,{data}"}}
+        for media, data in m.images
+    ]
+    return {"role": m.role, "content": parts}
+
+
 def build_body(provider: AIProvider, model: AIModel, params: CallParams, req: LLMRequest) -> dict:
     body: dict = {
-        "messages": [{"role": m.role, "content": m.content} for m in req.messages],
+        "messages": [_message(m) for m in req.messages],
         "stream": False,
     }
     if provider.type != "azure_openai":

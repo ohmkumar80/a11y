@@ -951,6 +951,44 @@ class DocumentFinding(Base):
     explained: Mapped[bool] = mapped_column(server_default=text("true"))
 
 
+class DocumentAIRun(Base):
+    """One run of AI-drafted fix suggestions for a document (ADR 0026). The result is only suggestions: nothing in the file
+    changes until a person builds a fix from them."""
+
+    __tablename__ = "document_ai_runs"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('QUEUED', 'RUNNING', 'READY', 'FAILED')", name="ck_document_ai_run_status"
+        ),
+        Index("ix_document_ai_runs_doc", "document_id", "created_at"),
+        # One run at a time per document.
+        Index(
+            "uq_document_ai_run_active",
+            "document_id",
+            unique=True,
+            postgresql_where=text("status IN ('QUEUED', 'RUNNING')"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), index=True
+    )
+    document_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"))
+    audit_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("document_audits.id", ondelete="SET NULL")
+    )
+    status: Mapped[str] = mapped_column(String(10), server_default="QUEUED")
+    result: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    error_code: Mapped[str | None] = mapped_column(String(40))
+    error_detail: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class DocumentFix(Base):
     """A guided fix of one PDF: the plan a person is editing, then the build that produces a fixed copy (ADR 0022)."""
 
