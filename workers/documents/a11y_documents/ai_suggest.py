@@ -45,7 +45,7 @@ from .ooxml import alt_problem, open_zip, q
 
 log = logging.getLogger(__name__)
 
-CONCURRENCY = 3
+CONCURRENCY = 4
 SLIDES_PER_CALL = 15
 SLIDE_TEXT_CHARS = 400
 _LEAD = re.compile(

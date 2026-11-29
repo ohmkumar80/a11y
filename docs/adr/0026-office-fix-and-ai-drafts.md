@@ -26,7 +26,7 @@ PowerPoint, and an optional "Suggest fixes with AI" step drafts the form so peop
   (a test asserts this). Parsing forbids DTDs and entities and the part-size cap applies. Parts we do not change are copied byte for
   byte (a test asserts this too). A file with no properties part gets one, with its content-type and relationship entries.
 - **AI drafts, a person decides.** A run is a background job on the documents worker (`docs.suggest_fixes`, table
-  `document_ai_runs`, one active run per document, a run that never finished is shown as failed after ten minutes). It stores only
+  `document_ai_runs`, one active run per document, a run that never finished is shown as failed after thirty minutes). It stores only
   *suggestions*. The fix page puts them in the form only where the person has not written anything, marks each as an "AI draft" in
   words (never colour alone) and says how it was made, and typing over a draft takes it over. Nothing changes in the file until the
   person builds a copy. Drafting uses no document pages.
@@ -46,7 +46,7 @@ PowerPoint, and an optional "Suggest fixes with AI" step drafts the form so peop
 - **A document is untrusted input.** Its text goes in tags, and the model is told it is data. The reply is never followed: it is parsed
   as JSON and every field is validated before it can be a suggestion (title length, a language must match the BCP 47 pattern, ids must
   exist, descriptions are cleaned of "image of", file names and over-long text). A test feeds it injected and malformed replies.
-- **Limits are admin settings** (`documents.ai_fix`, global, plan or organisation): on or off, most images per run (12), largest
+- **Limits are admin settings** (`documents.ai_fix`, global, plan or organisation): on or off, most images per run (200), largest
   image sent (4 MB), most text per request, longest description, and whether pictures may be shown to a model at all.
 - **Human review stays PDF-only** and now refuses Word and PowerPoint with a clear message (it shares the fix editor, which a reviewer
   cannot use for Office files yet).

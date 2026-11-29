@@ -561,9 +561,9 @@ async def test_the_suggestion_task_is_always_under_the_data_policy_whatever_the_
 
 
 def test_the_admin_limits_have_safe_bounds():
-    assert DocumentAIFix().enabled and DocumentAIFix().max_images == 12
+    assert DocumentAIFix().enabled and DocumentAIFix().max_images == 200
     with pytest.raises(ValueError):
-        DocumentAIFix(max_images=1000)
+        DocumentAIFix(max_images=5000)
 
 
 # --- the whole flow through the API ----------------------------------------------------------------------------------------------

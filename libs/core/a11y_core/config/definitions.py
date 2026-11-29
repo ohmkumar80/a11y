@@ -809,10 +809,10 @@ class DocumentAIFix(BaseModel):
         description="Offer 'Suggest fixes with AI' on the fix page (still subject to the organisation's data policy)",
     )
     max_images: int = Field(
-        12,
+        200,
         ge=0,
-        le=60,
-        description="Most images described in one run (the rest are listed as skipped)",
+        le=1000,
+        description="Most images described in one run (the rest are listed as skipped; run again for them)",
     )
     max_image_mb: int = Field(
         4, ge=1, le=20, description="An image larger than this is not sent to a model"

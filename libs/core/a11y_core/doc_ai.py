@@ -20,7 +20,7 @@ from .db import tenant_session
 from .models import DocumentAIRun
 
 log = logging.getLogger(__name__)
-STALE = timedelta(minutes=10)
+STALE = timedelta(minutes=30)  # a long document can take a while: 200 images at a few seconds each
 
 
 class AIRunRefused(Exception):
