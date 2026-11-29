@@ -517,8 +517,14 @@ async def test_a_pdf_figure_with_no_bitmap_falls_back_to_the_words_around_it():
 
     # a model call must not happen for a picture that cannot be extracted: simulate by asking for another id
     st["figures"][0]["id"] = "999-0"
-    out = await build_suggestions("pdf", data, st, CFG, uuid.uuid4(), None, Stub(handler))
+    gw = Stub(handler)
+    out = await build_suggestions("pdf", data, st, CFG, uuid.uuid4(), None, gw)
     assert out.alt["999-0"]["source"] == "text" and out.pictures_sent == 0
+    # the model is given the page's own words, not just its headings
+    asked = next(r for r in gw.requests if "Position:" in r.messages[1].content)
+    assert (
+        "Text on this page:" in asked.messages[1].content and "Intro" in asked.messages[1].content
+    )
 
 
 def test_the_picture_behind_a_pdf_figure_is_extracted_decoded_and_bounded():
@@ -533,6 +539,15 @@ def test_the_picture_behind_a_pdf_figure_is_extracted_decoded_and_bounded():
         assert pics.picture(fig["id"], None, max_bytes=1_000_000) is None
         assert pics.picture("1-0", fig["page"], max_bytes=1_000_000) is None  # not a figure
         assert pics.picture("not an id", fig["page"], max_bytes=1_000_000) is None
+
+
+def test_the_text_of_a_pdf_page_can_be_read_for_context():
+    from .test_document_audits import defective_pdf
+
+    with PdfPictures(defective_pdf()) as pics:
+        text = pics.page_text(1)
+        assert "Report" in text and "Intro" in text
+        assert pics.page_text(9) == "" and pics.page_text(None) == ""
 
 
 def test_a_large_picture_is_shrunk_before_it_is_sent():

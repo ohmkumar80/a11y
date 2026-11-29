@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import json
 import logging
 import re
@@ -236,10 +237,13 @@ def excerpt(kind: str, data: bytes, structure: dict, limit: int) -> str:
             tree = root.find(f"{q('p', 'cSld')}/{q('p', 'spTree')}")
             if tree is not None and not take(f"Slide {n}: {slide_text(tree)}"):
                 break
-    else:  # a PDF: the headings we could read
+    else:  # a PDF: the headings we could read, else the text of the first page
         for h in structure.get("headings", []):
             if not take(h.get("text") or ""):
                 break
+        if not parts:
+            with contextlib.suppress(Exception), PdfPictures(data) as pics:
+                take(pics.page_text(1, limit))
     return "\n".join(parts)[:limit]
 
 
@@ -431,6 +435,12 @@ async def _pictures(run: _Run, kind: str, data: bytes, st: dict, cfg: DocumentAI
     if kind == "pdf":
         try:
             with PdfPictures(data) as pics:
+                for f in chosen:  # the page's own text is the best a text-only model has to go on
+                    page_text = await asyncio.to_thread(pics.page_text, f.get("page"), 700)
+                    if page_text:
+                        f["context"] = " ".join(
+                            x for x in (f.get("context"), f"Text on this page: {page_text}") if x
+                        )
                 await _run_pictures(
                     run,
                     chosen,

@@ -124,6 +124,18 @@ class PdfPictures:
                         out.setdefault(mcid, []).extend(found)
         return out
 
+    def page_text(self, page_no: int | None, limit: int = 600) -> str:
+        """The readable text of one page (tagged text, in marked-content order), cut at `limit` characters. Best effort."""
+        from .pdf_text import mcid_text  # noqa: PLC0415
+
+        if not page_no or not 1 <= page_no <= len(self._pdf.pages):
+            return ""
+        with self._lock, contextlib.suppress(Exception):
+            by_id = mcid_text(self._pdf, self._pdf.pages[page_no - 1], set(range(4000)))
+            text = " ".join(" ".join(by_id[k].split()) for k in sorted(by_id) if by_id[k].strip())
+            return text[:limit]
+        return ""
+
     def picture(
         self, fig_id: str, page_no: int | None, *, max_bytes: int
     ) -> tuple[str, bytes] | None:
