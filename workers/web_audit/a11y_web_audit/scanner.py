@@ -48,6 +48,9 @@ class ScanOptions:
     screenshot: bool = False
     screenshot_quality: int = 60
     screenshot_max_height: int = 5000
+    # Scroll through the page before auditing so content that only appears on scroll (lazy images, reveal animations) is
+    # there to be audited and photographed. 0 switches it off.
+    reveal_max_ms: int = 8000
     ports: tuple[int, ...] = (80, 443, 8080, 8443)
 
 
@@ -103,6 +106,8 @@ async def _prepare_page(browser: Browser, guard: _Guard):
         java_script_enabled=True,
         accept_downloads=False,
         service_workers="block",
+        # Sites that respect this setting skip their reveal-on-scroll animations, so their content is simply there.
+        reduced_motion="reduce",
     )
 
     async def route(r):
@@ -113,6 +118,51 @@ async def _prepare_page(browser: Browser, guard: _Guard):
 
     await ctx.route("**/*", route)
     return ctx, await ctx.new_page()
+
+
+# Many sites hold content back until it scrolls into view (lazy images, "reveal on scroll" animations). A scanner that never scrolls
+# audits and photographs a page whose lower sections are still invisible: blank areas in the screenshot, and findings missed or
+# wrong because the element had zero opacity. So we walk down the page one screen at a time, let things appear, then come back up.
+REVEAL_JS = """
+async ({ maxMs, cap }) => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const height = () => Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0);
+  const style = document.createElement('style');
+  style.textContent = 'html,body{scroll-behavior:auto !important}';  // smooth scrolling would turn each step into an animation
+  document.head.appendChild(style);
+  for (const img of document.images) { if (img.loading === 'lazy') img.loading = 'eager'; }
+  const t0 = performance.now();
+  const step = Math.max(300, Math.floor(window.innerHeight * 0.8));
+  let y = 0;
+  while (y < Math.min(height(), cap) && performance.now() - t0 < maxMs) {
+    window.scrollTo(0, y);
+    await sleep(110);
+    y += step;
+  }
+  window.scrollTo(0, Math.min(height(), cap));
+  await sleep(250);
+  window.scrollTo(0, 0);
+  await sleep(250);
+  return { scrolled: Math.min(y, cap), height: height() };
+}
+"""
+
+
+async def _reveal(page, opts: ScanOptions) -> None:
+    """Best effort. A page that fights back (infinite scroll, a script error) must never fail the scan."""
+    if opts.reveal_max_ms <= 0:
+        return
+    try:
+        await asyncio.wait_for(
+            page.evaluate(REVEAL_JS, {"maxMs": opts.reveal_max_ms, "cap": 60000}),
+            timeout=opts.reveal_max_ms / 1000 + 5,
+        )
+        try:  # images that were just revealed need a moment to arrive
+            await page.wait_for_load_state("networkidle", timeout=3000)
+        except PlaywrightError:
+            pass
+    except (PlaywrightError, TimeoutError) as e:
+        log.warning("reveal failed url=%s: %s", page.url, str(e)[:160])
 
 
 async def _capture(page, res: PageResult, opts: ScanOptions) -> None:
@@ -222,6 +272,7 @@ async def scan_page(
         except PlaywrightError:
             pass
         await page.wait_for_timeout(opts.settle_ms)
+        await _reveal(page, opts)
 
         sources, versions = load_bundles()
         for eng in opts.engines:

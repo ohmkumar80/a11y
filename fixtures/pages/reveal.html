@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Reveal on scroll</title>
+<style>
+  body { margin: 0; font: 18px sans-serif; background: #fff; }
+  section { height: 900px; box-sizing: border-box; padding: 40px; background: #0b1020; color: #fff; opacity: 0; transition: opacity 0.2s; }
+  section.in { opacity: 1; }
+  /* low contrast on purpose: only an audit that SEES this section can report it */
+  section.pale { background: #fff; color: #cccccc; }
+</style></head>
+<body>
+<main>
+<h1>Reveal on scroll</h1>
+<p>The sections below stay invisible until they scroll into view, like many modern sites.</p>
+<section id="s1"><h2>First section</h2><p>Revealed on scroll.</p></section>
+<section id="s2"><h2>Second section</h2><p>Revealed on scroll.</p></section>
+<section id="s3" class="pale"><h2>Third section</h2><p id="faint">Faint text that is hard to read.</p></section>
+</main>
+<script>
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
+  }, { threshold: 0.1 });
+  document.querySelectorAll("section").forEach((s) => io.observe(s));
+</script>
+</body>
+</html>
