@@ -1,6 +1,7 @@
 # Project Plan: Omni-Channel AI Accessibility Platform
 
-**Status:** Draft v4 · 2026-11-27. v2 added model tiering and validation, templates-first reporting and notifications, the self-healing Ops Agent and Razorpay billing (3.13 to 3.16). v3 added the Phase 1 staging (1a and 1b) around work already built, the public API and enterprise integrations (3.17), and positioning, unit economics and trust (3.18). v4 adds subscription, discount and coupon management (3.19), the accessibility knowledge base with AI-assisted article authoring (3.20), and refunds and support tickets in the admin area (3.21). All v4 additions are additive and do not change Phase 1 work in progress. v6 adds AI cost and usage visibility for organisation admins and the platform admin, including prices for customers' own models (3.24). v5 (2026-12-01) adds Enterprise security settings, own cloud storage (S3 first) and own AI models by input kind (3.22), and makes that the first priority of Phase 2.
+**Status:** Draft v4 · 2026-11-27. v2 added model tiering and validation, templates-first reporting and notifications, the self-healing Ops Agent and Razorpay billing (3.13 to 3.16). v3 added the Phase 1 staging (1a and 1b) around work already built, the public API and enterprise integrations (3.17), and positioning, unit economics and trust (3.18). v4 adds subscription, discount and coupon management (3.19), the accessibility knowledge base with AI-assisted article authoring (3.20), and refunds and support tickets in the admin area (3.21). All v4 additions are additive and do not change Phase 1 work in progress. v5 (2026-12-01) adds Enterprise security settings, own cloud storage (S3 first) and own AI models by input kind (3.22), and makes that the first priority of Phase 2.
+**Progress snapshot (2026-12-01):** see "Overall progress" at the start of section 4. Phase 3 is paused with a numbered backlog (`P3-nn`) so the remaining items can be picked up later.
 **Inputs:** [MASTER_BUILD_PROMPT.md](MASTER_BUILD_PROMPT.md) (product spec) · [ARCHITECTURE.md](ARCHITECTURE.md) (blueprint)
 
 This plan sets out the build order and the changes recommended to the spec. It also commits us to making our own product accessible: an accessibility vendor whose app fails WCAG will not win enterprise or government deals.
@@ -29,7 +30,6 @@ This plan sets out the build order and the changes recommended to the spec. It a
 18. **Publish accessibility articles, drafted by AI and published by people.** A knowledge base at `/learn`, with a Content Agent that plans, drafts, validates (our own scanner checks every code sample) and refreshes articles, and never publishes without a named human reviewer. See [section 3.20](#320-accessibility-knowledge-base-article-management-and-ai-authoring).
 19. **Keep refunds and support in the admin area, small and auditable.** A policy-driven refund workflow with approvals and credit notes, and a lightweight built-in ticket system with SLA timers, both on the existing template, notification and audit systems. See [section 3.21](#321-refunds-and-support-tickets-admin-area).
 20. **Let Enterprise customers keep their data and their AI in their own accounts.** A `/org/security` hub with their own S3 bucket (no silent fallback to our storage) and their own model endpoints and keys for text, image, audio and video. It is the first priority of Phase 2, for an enterprise demo. See [section 3.22](#322-enterprise-security-settings-own-storage-and-own-models).
-21. **Show AI cost and usage to the people who pay for it.** Organisation admins see tokens, calls, latency, errors and estimated cost model by model; customers with their own models enter their own prices; the platform admin sees the whole platform by organisation and by model, with unpriced usage flagged so cost is never silently zero. See [section 3.24](#324-ai-cost-and-usage-visibility).
 
 ---
 
@@ -312,7 +312,6 @@ AIUsage         org_id, job_id, task_key, model_id, tokens_in/out, cost, latency
 | **Feature flags** | Global, per plan, per tenant, percentage rollout, kill switches | 1 |
 | **Payment gateway and tax** | Razorpay account (mode, keys, webhook secret), plan sync, GST settings, invoice series, dunning and grace periods (3.16) | 1 (payment links), 2 (subscriptions) |
 | **Enterprise own storage and own models** | Per organisation: connected S3 bucket (mode, bucket, region, endpoint, write-only credentials), own model slots for text, image, audio and video (provider type, endpoint, write-only key, model name), allowed tasks, platform fallback; platform side: entitlements `byo_storage` and `byok_ai`, per-organisation kill switches (3.22) | 2 (priority track) |
-| **AI cost visibility** | Whether organisations see a cost figure for platform AI (`finops.org_view` per plan), display currency and exchange rate, usage retention, budgets and alert thresholds, anomaly sensitivity (3.24) | 2 (slice 1 in the priority track) |
 | **Auth and security policy** | SSO providers per tenant, MFA enforcement, session length, password policy, IP allow-lists | 1 (admin MFA), 2 (the rest) |
 | **White-label defaults** | Allowed customisations per plan, report branding | 2 |
 | **Data retention** | Retention period per plan and asset type, deletion schedules | 2 |
@@ -882,12 +881,12 @@ The existing own-key page lets an organisation add providers and models and orde
 | **Audio** (speech to text, optionally text to speech) | Transcripts and captions, audio description voices | Phase 4 |
 | **Video** | Video understanding, if the customer has such a model; otherwise key frames go to the image slot | Phase 4 |
 
-Each slot needs only: **provider type, endpoint (when the provider needs one), API key (write-only) and model name**. Details such as the context size are optional. **Prices are optional but encouraged:** the customer pays its own provider, and entering its prices lets the cost screens show an estimated cost for its own usage (3.24). Not every customer fills every slot.
+Each slot needs only: **provider type, endpoint (when the provider needs one), API key (write-only) and model name**. Details such as the context size and cost are optional, because the customer pays its own provider. Not every customer fills every slot.
 - **Provider types for own models:** OpenAI, Azure OpenAI, DeepSeek (existing), plus **Anthropic** and **OpenAI-compatible with a custom endpoint** (vLLM, a company gateway, a self-hosted model). AWS Bedrock follows with the deferred Bedrock adapter. Everything else stays a platform-admin choice.
 - **Endpoint rules:** public HTTPS only, SSRF-guarded, no credentials in the URL, a size limit on responses, and a request timeout. Azure keeps its fixed-host check.
 - **Test each slot:** a one-line sample call per slot (a short text prompt, a tiny test image, a short audio clip) with the result and the cost shown. Audio and video slots can be saved and tested before the features that use them exist, so the customer sees them in the page now.
 - **Routing:** the gateway resolves a task to a slot by the kind of input, then tries the organisation's model first. `only_tasks` limits which tasks use the customer's models, and `fallback_to_platform` (off by default) decides whether the platform's models are used if the customer's fail. For customers who require that no data leaves their own accounts, "own models only" refuses the platform fallback and the AI step is skipped with a message.
-- **Metering:** calls are counted as the customer's own spend and never against platform budgets (existing behaviour). Tokens, errors and, when the customer has entered prices, estimated cost show per model and per slot (3.24).
+- **Metering:** calls are counted as the customer's own spend and never against platform budgets (existing behaviour). Tokens and errors per slot show on the page.
 - **Gating:** the existing `byok_ai` entitlement. A customer with both own storage and own models keeps its data and its AI inside its own accounts, which is the point of this section.
 
 **C. The security hub and its controls**
@@ -914,7 +913,7 @@ Each slot needs only: **provider type, endpoint (when the provider needs one), A
 
 **Why.** The client's current application has a panel of ten AI tools (assessments, images, text, translations, content editing, standards alignment, video, accessibility service, audio, Promptly). The Enterprise offer needs the same breadth, and part of it should also be available on the Growth ("Pro") plan, set by an administrator.
 
-**What.** A hub reached from the side navigation after sign-in, one page per tool, on the same AI gateway as every other feature. Which plans get which tool, and the monthly limits, are one admin setting (`tools.catalog`) edited as a matrix in the admin "AI tools" tab, with per-organisation overrides. Each tool is one AI task, so each can have its own model, and an Enterprise organisation's own models (3.22) serve them. Output is checked: assessments must be well-formed, standards codes must be in the administrator's catalogue or are marked unchecked. ADR 0028.
+**What.** A hub reached from the side navigation after sign-in, one page per tool, on the same AI gateway as every other feature. Which plans get which tool, and the monthly limits, are one admin setting (`tools.catalog`) edited as a matrix in the admin "AI tools" tab, with per-organisation overrides. Each tool is one AI task, so each can have its own model, and the platform has a default model per kind of work (`ai.defaults`) so an administrator does not route each task by hand. An Enterprise organisation's own models (3.22) serve the tools. Output is checked: assessments must be well-formed, standards codes must be in the administrator's catalogue or are marked unchecked. ADR 0028.
 
 | Tool | Status |
 |---|---|
@@ -923,53 +922,24 @@ Each slot needs only: **provider type, endpoint (when the provider needs one), A
 | Accessibility Service | Built as a front door to scans and documents, plus alt text for a picture. Every plan |
 | Generate Images, Audio, Video | Listed as "Coming soon". Not built: need image, speech and video model adapters and storage for the results |
 
-### 3.24 AI cost and usage visibility
-
-**Why.** AI is the largest variable cost of the platform, and customers who bring their own models need to see what those models cost them. Both the platform admin and each organisation admin need the same numbers, cut differently: the organisation sees its own use, model by model; the platform admin sees everything, organisation by organisation and model by model.
-
-**What exists.** `AIUsage` records one row per provider attempt (organisation, job, task, provider, model, status, own-account flag, tokens in and out, cost, latency). The own-key page shows a call and token count, and the operations overview shows the last 24 hours. Models carry price fields, but **prices start at 0**, so cost shows as zero until someone sets them. There is no cost breakdown screen for either audience, and a customer's own models have no prices.
-
-**Principles**
-- **One source, one set of numbers.** Every screen reads `AIUsage` and a daily roll-up of it, so an organisation's page and the platform admin's page agree for the same organisation and period.
-- **Two kinds of cost, always labelled.** *Platform-provided* AI is paid by us. *Own accounts* are paid by the customer to its provider, and the figure is an **estimate from the prices the customer entered**. Own-account usage never counts in platform cost totals or budgets (existing rule).
-- **Cost is fixed when the call happens.** Each row stores the unit prices it used (`price_snapshot`), so changing a price later never rewrites history. A price set late can be applied to earlier usage through a **backfill** with a preview, limited to the organisation (or model) concerned and recorded in the audit log.
-- **Never show a missing price as zero.** A call with no price shows "not priced". Totals say how many calls are not priced, and the platform admin has a list of models and organisations with unpriced usage, so cost is never understated without anyone seeing it.
-
-**Prices for own models.** In `/org/ai` (and the model slots in `/org/security`) each model gets optional prices: per million input tokens and per million output tokens for text and image models, per image where the provider bills that way, and per minute for audio and video. Stored in USD like platform prices; amounts are shown in INR using a platform-set exchange rate with its date, labelled approximate. Prices live in the organisation's own settings, so the settings framework already gives version history and audit. We do not verify them: the page says "estimated from your prices".
-
-**Organisation admin: `/org/ai/usage`** (organisation admins only; members do not see it)
-- **Summary for a chosen period** (this month, last month, 30 or 90 days, custom), compared with the previous period: calls, tokens in and out, estimated cost, error rate, median and slow-tail latency.
-- **By model:** calls, tokens in, tokens out, cost, average latency, error rate and fallback count, each model on its own row.
-- **By task or feature:** code fix, document fix, translation, the AI tools, and so on. **By day:** a trend. **By source:** platform-provided against own accounts. **Top jobs:** the most expensive scans and documents, with a link to each, and never any prompt or content.
-- **Efficiency:** the share of findings fixed without a model call, tokens avoided, cost per accepted fix, escalation rate and validation pass rate (3.13).
-- **Limits and forecast:** platform AI use against the plan allowance with a month-end forecast; for own models, an optional monthly alert threshold that emails the admins at 80 and 100 percent (templates, 3.14). A hard stop for own models is a follow-on.
-- **Platform-provided cost:** whether the organisation sees a cost figure for platform-provided AI, or only usage against its allowance, is a platform setting per plan (`finops.org_view`: `cost_estimate` or `usage_only`). The default shows the estimate, as requested. **Decision for the owner:** showing cost at list price tells customers about our margin.
-- **Per-person breakdown** is not in the first version, for privacy reasons; it can be added as an organisation option.
-
-**Platform admin: `/admin/ai-costs`**
-- **Overview:** spend this month and last, tokens, calls, errors, fallback rate, platform-paid against customer-own usage, cost per accepted fix, and the biggest changes since last period.
-- **Breakdowns:** by organisation (with plan, platform cost, share of total, budget used and, in slice 2, margin against plan revenue), by model, provider, tier, task, kind of input and plan. **Drill-downs:** organisation to model to task, and model to the organisations using it. A table of organisation by model.
-- **Price coverage:** every model and organisation with unpriced usage, with a one-step "set price and preview backfill".
-- **Budgets and alerts (slice 2):** per-organisation and global monthly caps, alerts at thresholds, and anomaly alerts (spend far above the recent baseline, an error spike, a failing provider) raised as incidents in `/admin/ops` (3.15).
-- **Reconciliation (slice 3):** the provider invoice total for a month entered next to our computed total, with the difference explained by unpriced calls and price changes.
-- **Reports:** CSV on every table; the Super Admin AI FinOps report from the template system (3.14), scheduled monthly by email. Exports are audited.
-- Organisations that use their own models appear, flagged as customer-paid, with tokens and errors for support, and are excluded from platform cost totals.
-
-**Data.** Extend `AIUsage` with `price_source` (`platform`, `org` or `none`), `price_snapshot`, `modality`, `units` (images, audio or video seconds), `cached_tokens`, `escalated_from`, `validator_verdict` (3.13) and a priced flag. Add `AIUsageDaily(organization_id, day, provider, model, task, modality, own_account, calls, errors, fallbacks, tokens_in, tokens_out, units, cost, latency summary)`, rebuilt hourly with a nightly full recompute. Raw rows have a retention limit (a setting); the roll-up is kept longer. Both tables are tenant-scoped under row-level security: an organisation reads only its own rows, and the cross-organisation view is available only to the admin role. No prompt or response text is ever stored here.
-
-**Accessibility.** Charts are an addition to tables, never the only form: each chart has a title, a one-sentence summary, a data table with the same figures, direct labels or patterns as well as colour, 3:1 contrast for chart elements, no hover-only information, keyboard-reachable points, and reduced-motion respect. Period changes are announced without moving focus. All of it meets section 2 and the page-level gates.
-
-**Testing.** A fixed set of simulated calls (priced, unpriced, own-account, failed, escalated) gives exact expected totals on both screens, and the organisation figures sum to the platform figure. Price changes are forward-only until a backfill. Isolation tests: one organisation never sees another's rows, and own-account usage is never in platform totals. Roll-up equals raw rows. Chart and table parity, and axe on both pages.
-
-**Stages.** **Slice 1, built next with the Enterprise security track:** own-model prices and "not priced" handling, the `price_snapshot`, the roll-up, `/org/ai/usage` (summary, by model, by task, by day, by source, CSV), and `/admin/ai-costs` (overview, by organisation, by model, price coverage with backfill). **Slice 2, with the rest of Phase 2:** margin per organisation, budgets and caps, anomaly alerts, forecasts, own-spend threshold alerts, efficiency metrics and the scheduled report. **Slice 3:** invoice reconciliation, a `/v1/usage/ai` read endpoint (3.17), a hard stop for own models, an optional per-person view and a read-only finance role.
-
----
-
 ## 4. Phased build plan
 
 Each phase ends with exit criteria, not dates, because timelines depend on team size. Accessibility gates from section 2.6 apply from Phase 0 onward.
 
 **Build order (decided 2026-11-28): Phase 0, Phase 1, Phase 3, Phase 2, Phase 4, Phase 5.** Documents and eBooks (Phase 3) now come before the deep web audit and monetisation work (Phase 2), because documents are the stronger wedge (3.18) and the document tooling is already partly in place. The phase numbers are kept so existing references still work. **Update 2026-12-01:** the Enterprise security track (3.22: own S3 storage and own AI models) is pulled to the front of Phase 2 and built next, ahead of the remaining Phase 3 slices, for a customer demo; the rest of the order is unchanged. Four items move forward from Phase 2 and the web backlog into Phase 3; they are listed under Phase 3.
+
+**Overall progress (2026-12-01).** What is built, what is paused and what is next, in one place. Detail is in each phase below.
+
+| Phase | State | What is left |
+|---|---|---|
+| 0: Foundations | **Built** and on `main` | Nothing planned |
+| 1: MVP web audits | **Built** and on `main`, apart from what the owner deferred to the final phase. Stage 1a: 14 of 16 items built; stage 1b: 5 of 9 built and 3 partly | Razorpay and `price_quote`; granular admin roles and two-person approval; Bedrock; plan versions and coupon stacking; the 508, EU and international VPAT chapters; our own accessibility conformance report, statement and screen reader pass; specialist sign-off; legal page text. Listed under Phase 1 |
+| 3: Documents and eBooks | **PDF, Word and PowerPoint complete and on `main`; paused 2026-12-01.** Audit, guided fix, AI-drafted fixes, human review (PDF) and data policy are built and tested | A numbered backlog, `P3-01` to `P3-29`, under Phase 3: EPUB3, page previews and the remaining editors, the report file, review and `/v1` follow-ups, runbooks, hardening, and items that need the owner or a specialist |
+| 2: Deep web audit and monetisation | **In progress.** The Enterprise security track (3.22: own storage, own AI models) and the AI tools hub (3.23) are built on a branch for a customer demo around 2026-12-08, awaiting merge. Status table under Phase 2 | The whole phase; scope and exit criteria under Phase 2 |
+| 4: Audio and video | Not started | The whole phase |
+| 5: Mobile | Not started | The whole phase, then the refunds and support-ticket work that is placed last |
+
+Work outside the phases: the interface redesign (pull request #4, side navigation and a dashboard) and a single-box AWS **demo** deployment (pull request #5, `deploy/` and [DEPLOY-AWS.md](DEPLOY-AWS.md); not a production setup, no virus scanning, see backlog item P3-25).
 
 ### Phase 0: Foundations
 
@@ -1078,16 +1048,16 @@ Each phase ends with exit criteria, not dates, because timelines depend on team 
 
 *Runs after Phase 3 (build order above). Its exit criteria are unchanged. Per-organisation data policy moves forward into Phase 3; SSO and SCIM move forward again if a large enterprise deal needs them first.*
 
-**Priority track, first in Phase 2 (decided 2026-12-01): Enterprise security settings (3.22).** The customer-facing demo is wanted by about 2026-12-08, so this track is built before the rest of Phase 2 and ahead of the remaining Phase 3 slices. It has two parts: **own cloud storage (S3 first)**, and **own AI models for text, image, audio and video**, both under `/org/security`. The demo slice and the follow-on are listed in 3.22. **AI cost visibility slice 1 (3.24)** follows straight after: prices for a customer's own models, `/org/ai/usage` and `/admin/ai-costs`. The remaining Phase 2 scope below is unchanged and starts after this track.
+**Priority track, first in Phase 2 (decided 2026-12-01): Enterprise security settings (3.22).** The customer-facing demo is wanted by about 2026-12-08, so this track is built before the rest of Phase 2 and ahead of the remaining Phase 3 slices. It has two parts: **own cloud storage (S3 first)**, and **own AI models for text, image, audio and video**, both under `/org/security`. The demo slice and the follow-on are listed in 3.22. The remaining Phase 2 scope below is unchanged and starts after this track.
 
-**Status of the priority track (2026-12-01, ADR 0027).** The demo slice is built and tested (API tests against fakes and the local S3-compatible store, browser and accessibility tests in light and dark). Migration 0024; pages `/org/security`, `/org/security/storage`, `/org/security/models`; platform view in `/admin` > Enterprise security.
+**Status of the priority track (2026-12-02, ADR 0027).** The demo slice is built and tested (API tests against fakes and the local S3-compatible store, browser and accessibility tests in light and dark). Migration 0024; pages `/org/security`, `/org/security/storage`, `/org/security/models`; platform view in `/admin` > Enterprise security.
 
 | Item | Status |
 |---|---|
 | `/org/security` hub with status in words and an activity list | Built |
 | Own S3 bucket: access key, endpoint, test connection, saved only after a passing test, no silent fallback, disconnect, retention deletes in the bucket | Built for uploads, originals and fixed copies |
 | Generated web-scan reports and screenshots in the customer's bucket | **Not built.** They stay in the platform database |
-| Own models: text, image, audio, video slots; OpenAI-compatible and Anthropic endpoints; test calls; "own models only"; per-task list | Built (audio and video: saved and checked, used from Phase 4) |
+| Own models: a list of models, each ticked for the kinds it handles (text, image, audio, video), a default per kind; OpenAI-compatible, Anthropic and Azure (Responses API) endpoints; pasted full addresses; test per model; "own models only"; per-task list | Built (audio and video: saved and checked, used from Phase 4) |
 | Password (and two-step code) for changes, audit log, email to administrators | Built |
 | Platform overview, `byo_storage` entitlement, per-organisation switches | Built |
 | Demo script and sandbox bucket | Script written (`docs/demo/enterprise-security-demo.md`); the bucket needs the owner's AWS account |
@@ -1106,14 +1076,13 @@ Each phase ends with exit criteria, not dates, because timelines depend on team 
 - **Notifications, round 2 (3.14):** Slack or Teams alerts, per-user preferences and digests, Indian-language template variants (for example Tamil and Hindi). Outbound webhooks arrive earlier, in 1b (3.17).
 - **Subscription and promotions, round 2 (3.19):** automatic promotions, add-ons and top-ups, eligibility discounts (non-profit, education, government), partner and referral attribution, coupon analytics, and the pricing page generated from published plan versions.
 - **Accessibility knowledge base (3.20):** article data model and workflow, `/admin/content` editor and review queue, public `/learn` with search, RSS and sitemap, "Learn more" links from rule pages, and the accessibility publishing gate. About 20 human-written, reviewed articles first. Then the Content Agent in **draft-only** mode: plan, ground, draft, validate (V1 code-sample check with our scanner, V2 fact check), refresh when a standard or rule changes, and reviewed translations.
-- Super Admin: MRR/ARR, trial conversion, AI FinOps (token cost per tenant), budget caps. The AI cost screens are specified in 3.24 (slice 1 first, slice 2 here).
+- Super Admin: MRR/ARR, trial conversion, AI FinOps (token cost per tenant), budget caps.
 - Configuration, round 2: payment gateway registry, tax settings, bring-your-own AI key for Enterprise (the first version exists; it is extended in the priority track above), per-org data policy (regions, zero retention), prompt versioning with evaluation-gated activation, staged rollouts, two-person approval for high-risk changes.
 - White-label: contrast-validated brand colours, custom report branding.
 - **Enterprise integrations (3.17):** OAuth 2.0 client credentials, Python and TypeScript SDKs, the `a11y` CLI with a GitHub Action and a GitLab CI template, Jira and GitHub issue sync, Slack and Teams, SSO (SAML/OIDC) with SCIM 2.0 provisioning, and the finding-lifecycle and monitor endpoints. SSO and SCIM are required before large enterprise deals.
 
 **Exit criteria**
 - Enterprise security track (3.22): an Enterprise organisation connects its own S3 bucket, and new uploads, remediated files and reports are stored only there (verified by listing the platform store). Revoking the key mid-job ends in a clear failure, returned credits and a notification, with nothing written to platform storage. A customer-supplied model endpoint serves a real task, and the text, image, audio and video slots can each be saved and tested. No secret is ever returned by the API or logged, SSRF and cross-tenant tests pass, and the page passes the accessibility gates.
-- AI cost visibility (3.24): a fixed set of simulated calls gives the exact expected tokens and cost on `/org/ai/usage` and `/admin/ai-costs`; the organisation figures sum to the platform figure; a customer's own-model prices produce an estimated cost and unpriced calls show "not priced", never zero; own-account usage is absent from platform totals; one organisation never sees another's usage; every chart has a matching table and the pages pass the accessibility gates.
 - Self-serve trial → paid conversion works end to end without staff involvement.
 - AI features pass the evaluation harness; per-tenant AI cost visible and capped.
 - Release screen-reader matrix (section 2.6) passed.
@@ -1124,6 +1093,8 @@ Each phase ends with exit criteria, not dates, because timelines depend on team 
 - At least 20 reviewed articles are live and every one passes our own scanner at publish. The Content Agent's V1 checks catch planted defects in test drafts (a wrong criterion number, a code sample that does not trigger its rule, an overclaiming phrase, a copied passage). The accepted-draft rate, edit effort and cost per published article are reported. No article is published without a named reviewer.
 
 ### Phase 3: Documents and eBooks
+
+*Paused 2026-12-01 by the owner, with PDF, Word and PowerPoint complete. The backlog and its ids are under "Pending backlog" below.*
 
 *Decision (2026-11-28): this phase now runs before Phase 2. Confirm with the 5 to 10 prospect interviews in open decision 14 before committing the whole phase.*
 
@@ -1158,25 +1129,87 @@ Sell "audit plus guided fix" first. Automatic remediation of a PDF is much harde
 - Upload safety tests pass: a malicious PDF, a zip bomb and an oversized file are all refused, and no customer file leaves the allowed region or is kept past its retention limit.
 - Human review cost per document is measured, and the plan quotas cover it.
 
-**Status (2026-11-28, in progress on branch `phase-3`).** Slice 1 of the build order, upload safety (including the customer upload screen), is built; the PDF audit (slice 2) is built apart from page previews and an audit report file. Everything an administrator might want to tune is a setting (`documents.uploads`, `documents.safety`, `documents.retention`, the `documents` feature flag), editable in `/admin` at global, plan or organisation scope, plus a read-and-act Documents tab.
+**Status (2026-12-01): paused by the owner with PDF, Word and PowerPoint work complete and on `main`.** The audit, guided fix, AI-drafted fixes, human review and data policy for those three formats are built, tested and merged (pull requests #3 and #5). EPUB3, the page previews and the remaining editors, the report file, and a set of hardening and follow-up items are the backlog below. Each backlog item has an id (`P3-nn`) so it can be picked up later without re-reading the history. Everything an administrator might tune is a setting (`documents.uploads`, `documents.safety`, `documents.retention`, `documents.review`, `documents.office_checks`, `documents.ai_fix`, `data.regions`, `data.controls`, `data.policy`) plus the `documents` and `human_review` feature flags, editable in `/admin` at global, plan or organisation scope.
 
-| Story | Slice | Status |
+**Verified at the last merge (pull request #5):** 873 API tests and 313 browser tests (with accessibility checks in light and dark) pass, lint, format and the migrations check (up, down to base, up, models match) pass, and every CI job on `main` was green after the merge. Real veraPDF and a real ClamAV were exercised during development.
+
+#### Completed
+
+| Area | What exists | Where |
 |---|---|---|
-| Storage layer: S3 API behind a small interface, per-file envelope encryption bound to the object key ([ADR 0020](adr/0020-document-storage-and-upload-safety.md)) | 1 | Built and tested against the real local store |
-| Upload safety: kind decided from the bytes, size and page limits, zip-bomb and unsafe-path checks, password and active-content policy, ClamAV scan that fails closed, hostile files erased at once | 1 | Built. Tested with a fake scanner and against a real ClamAV (EICAR in a .docx is refused and erased; the ADR lists what ClamAV does not catch) |
-| Retention, deletion on request, tombstones, hourly sweep, stuck-upload re-queue | 1 | Built |
-| Admin Documents module: scanner and store health, pipeline counts, refusal reasons, retry files that failed on our side, run the sweep | 1 | Built (API + `/admin` tab, axe in both colour schemes) |
-| Customer upload screen and document list (`/workspace/documents`): limits and retention explained up front, plain-word statuses, download, delete with confirmation, refreshes while a file is checked | 1 | Built (axe in both colour schemes; Tab and Enter path tested) |
-| PDF audit: veraPDF PDF/UA-1 check with plain-language findings, three direct checks (scanned pages, bookmarks, facts), `document_pages_monthly` page quota with reserve and settle, results page, `/v1/documents` ([ADR 0021](adr/0021-pdf-audit.md)) | 2 | Built and tested against real veraPDF. Not yet: page previews with marked problem areas, an audit report file, a webhook event, AI layout analysis |
-| Per-organisation data policy: retention (shorter than the plan only, also applied to stored files), storage region (a file never leaves its region), human review on or off, AI on documents off by default and fail-closed at the AI gateway by zero-retention and processing region, deletion of everything on request ([ADR 0024](adr/0024-data-policy.md)) | 2 to 3 | Built and tested (API, gateway, browser with accessibility checks). Not yet: reviewer region rule, bulk export, an end-to-end AI feature on documents |
-| Granular reviewer role, human-review unit cost | 3 | Built with human review (ADR 0023) |
-| Guided fix for tagged PDFs: title and language, alternative text per figure, heading levels; fixed copy built from the original, re-checked and gated ([ADR 0022](adr/0022-guided-pdf-fix.md)) | 3 | Built and tested against real veraPDF (page-quota charged on success, given back on failure or refusal by the gate). Not yet: page previews, reading-order and table-header editors, tagging of untagged files, `/v1` fix endpoints |
-| Human review: `REVIEWER` platform role (same two-step policy as administrators), customer consent, minimal queue, claim with database-enforced access and customer-visible audit trail, same fix editor, deliver or decline with a reason, review credits, target time and measured unit cost, `/admin` Reviews tab ([ADR 0023](adr/0023-human-review.md)) | 3 | Built and tested (API, database access rules, browser with accessibility checks). Not yet: side-by-side page previews, alerts when a review is overdue, reviewer assignment rules, `/v1` endpoints |
-| Word and PowerPoint audits: 24 checks read from the file's XML, plain language with steps in Office's menus, thresholds as admin settings, same quota and results as PDFs ([ADR 0025](adr/0025-word-and-powerpoint-audits.md)) | 4 | Built and tested on real generated files. Fixing them is in the next row. Not yet: human review for them, colour contrast |
-| Guided fix for Word and PowerPoint, and AI-drafted fixes for all three kinds: title, language, picture descriptions (from the picture when a vision model is set up, else from the words around it), slide titles, heading order, table header rows; the person checks every draft, then a copy is built, re-checked and gated; AI goes through the gateway and the data policy ([ADR 0026](adr/0026-office-fix-and-ai-drafts.md)) | 3 | Built and tested on real generated files, with a stubbed model and with hostile model output. Not yet: AI descriptions for vector figures in PDFs and untagged PDFs, marking images decorative, colour contrast, a per-plan AI allowance (drafts are limited by the organisation's AI budget only), human review for Word and PowerPoint |
-| EPUB3 | 5 | Not started |
+| Storage and encryption | S3-API storage behind a small interface; every file encrypted by us (AES-256-GCM, a key per file bound to its object key); regions (a file never leaves the one it was written to) | [ADR 0020](adr/0020-document-storage-and-upload-safety.md), [0024](adr/0024-data-policy.md) |
+| Upload safety | File kind decided from the bytes; size, page and zip-bomb limits; unsafe paths, macros, scripts, password protection and XML entity attacks refused; ClamAV scan that fails closed; hostile files erased at once | ADR 0020 |
+| Retention and deletion | Retention per plan or organisation, hourly sweep, deletion on request, tombstones, re-queue of stuck uploads | ADR 0020 |
+| Customer screens | `/workspace/documents` (upload, list, download, delete), results page, fix editor, review request panel, `/org/data-policy` | ADR 0020 to 0024 |
+| PDF audit | veraPDF PDF/UA-1 findings in plain language, scanned-page and bookmark checks, honest "not a guarantee" wording, `document_pages_monthly` quota (reserve, settle once, give back on our faults) | [ADR 0021](adr/0021-pdf-audit.md) |
+| Word and PowerPoint audit | 24 checks read from the file's XML (title, language, alt text including file-name alt text, table headers, headings, link text, hand-made lists, floating content, slide titles, reading order, charts, small text, media); thresholds are a setting; Word pages estimated from the text for the quota | [ADR 0025](adr/0025-word-and-powerpoint-audits.md) |
+| Guided fix, PDF | Title, language, alternative text per figure, heading levels, made in a **copy**, re-checked, and refused if it makes anything serious worse; the PDF/UA label is never added automatically | [ADR 0022](adr/0022-guided-pdf-fix.md) |
+| Guided fix, Word and PowerPoint, and AI-drafted fixes | Title, language, picture descriptions, slide titles, heading order, table header rows for Word and PowerPoint; AI drafts for all three kinds (a picture described from the picture when a vision model is set up, else from the words around it; vector figures in tagged PDFs rendered and described); a person checks every draft before a copy is built; every model request goes through the AI gateway under the organisation's data policy | [ADR 0026](adr/0026-office-fix-and-ai-drafts.md) |
+| Human review (PDF) | `REVIEWER` platform role with the same two-step policy as administrators; customer consent; a queue that shows counts only; claim with database-enforced access; every access in the customer's audit log; same fix editor; deliver or decline with a reason; review credits; measured turnaround and unit cost; `/admin` Reviews tab | [ADR 0023](adr/0023-human-review.md) |
+| Data policy | Retention (shorter than the plan only, also applied to stored files), storage region, human review on or off, AI on documents off by default and fail-closed at the gateway by zero-retention and processing region, delete everything on request | ADR 0024 |
+| Admin module | `/admin` Documents tab (scanner and per-region storage health, pipeline, refusal reasons, retry files that failed on our side, run the sweep) and Reviews tab | ADR 0020, 0023 |
+| Public API | `/v1/documents`: upload, list, get, download, delete, start an audit, read findings (scopes `documents:read` and `documents:write`, idempotent upload and audit) | ADR 0021 |
+| Database | Migrations 0018 to 0023 | |
 
-**Open items found while building slice 1.** (1) The shared `Table` component renders a keyboard grid, so a keyboard user cannot reach a button inside a table cell with the Tab key (focus stops on the row and then leaves the table). This predates Phase 3 and affects, for example, the Runbook buttons in Operations; the new Documents tab avoids it by using a list. The component needs a decision (native table semantics for data tables, or keep the grid and add arrow-key help). (2) The document scan runs in the shared documents worker; the plan's "no network" sandbox is still to do (ADR 0020, known limits).
+#### Pending backlog
+
+Sizes are rough and relative: **S** a day or less, **M** a few days, **L** a week or more. "Owner" means it needs a decision or input from you, not code.
+
+| Id | Item | Type | Size | Notes and dependencies |
+|---|---|---|---|---|
+| P3-21 | Strip control characters (such as a null byte) from alternative text and titles in the fix plan | Bug | S | Today they pass validation and make the Word or PowerPoint build raise, so the customer sees a misleading "problem on our side". Fix in the `FixPlan` validators. Do first |
+| P3-20 | Per-plan allowance and rate limit for AI suggestion runs | Hardening | S to M | Runs are capped only by the organisation's AI route budget, which has no default. Needed before AI is enabled for any customer |
+| P3-18 | Document runbooks | Operations | S | Scanner down, stuck uploads and audits, failed fix builds, AI runs, overdue review queue. The plan asks for them; none exist for documents yet |
+| P3-14 | Overdue-review alerts and an `/admin/ops` incident | Build | S | The Reviews tab shows overdue counts; nothing alerts |
+| P3-11 | Webhook events for documents (audit finished, fix built) | Build | S | `review.completed` exists; the others do not |
+| P3-17 | Reviewer password change and onboarding screen | Build | S | Today the owner sets a new password in `/admin` |
+| P3-01 | EPUB3 audit: EPUBCheck, Ace, accessibility metadata in `package.opf`, landmarks, alt text, MathML | Build | L | Not started. Needs a Java runtime and Node in the documents worker image. Uploads already accept `.epub` |
+| P3-02 | EPUB3 guided fix and AI drafts | Build | M | After P3-01 |
+| P3-03 | Page previews with the problem areas marked (customer and reviewer, side by side) | Build | L | PDF pages can be rendered with the library already in the worker; Word and PowerPoint need a conversion step (decision needed) |
+| P3-04 | Reading-order editor with move up and move down buttons (never drag-only, SC 2.5.7) | Build | L | PDF and Office |
+| P3-05 | Table header editor for PDFs | Build | M | Office table header rows are already fixable |
+| P3-06 | Automatic tagging of untagged PDFs | Build / research | L | Untagged files can only have title and language set today. Probably a person plus a tool; decide the approach first |
+| P3-07 | Mark images as decorative (PDF artifacts, Office) | Build | M | |
+| P3-08 | Colour-contrast checks for Word, PowerPoint and PDF | Build | M to L | Needs the effective colours after themes and styles are resolved |
+| P3-09 | AI descriptions for vector figures in untagged PDFs | Build | M | Tagged PDFs are done |
+| P3-10 | Audit and remediation report file (PDF and Word) with before and after | Build | M | Uses the template system (3.14); the plan's remediation report template |
+| P3-12 | `/v1` endpoints for fixes, AI drafts and reviews | Build | M | Only audits, upload, list, download and delete exist |
+| P3-13 | Human review for Word and PowerPoint | Build | M | Reviews are PDF-only today; the same editor can be reused |
+| P3-15 | Reviewer assignment rules, skills and fair share | Build | M | Today it is one shared queue, oldest deadline first |
+| P3-16 | Reviewer region rule in the data policy | Build | M | Reviewers can see a file from wherever they work; an organisation that needs a region must switch human review off |
+| P3-19 | Sandboxed documents worker (no network, short-lived containers) | Hardening | L | The worker parses untrusted files, including with a native PDF renderer. See ADR 0020 known limits |
+| P3-22 | Data policy extras: bulk export before deleting, moving files between regions, region-aware backups | Build | M each | |
+| P3-23 | Fold the document validators into the validation layer (3.13) | Build | M | Today veraPDF's re-check gates every fix; not yet shared with the generic validation layer or with EPUBCheck and Ace |
+| P3-24 | Shared `Table` component: buttons inside its cells cannot be reached with the Tab key | Decision, then build | M | Pre-existing. Native table semantics, or keep the grid and add arrow-key help. Many browser tests use the grid role |
+| P3-25 | Virus scanning on the AWS demo box | Operations | S to M | It runs `ENV=development` with `malware_scan` off because ClamAV needs 1 to 1.5 GB ([DEPLOY-AWS.md](DEPLOY-AWS.md)). Keep real customer files off it until this is done |
+| P3-26 | Accessibility specialist reviews the rule wording | Owner | | 11 PDF rules, 24 Word and PowerPoint checks, the AI prompts and the review consent text, all still drafts |
+| P3-27 | Set real plan limits for document pages and reviews, and price from measured review cost | Owner | | The limits in the migrations (pages 50 / 500 / 3000 / unlimited; reviews 0 / 2 / 20 / unlimited) are placeholders |
+| P3-28 | Interview 5 to 10 prospects (open decision 14) before committing more of Phase 3 | Owner | | The plan asked for this before committing the whole phase |
+| P3-29 | Legal review of the consent wording shown when asking a person to check a document | Owner | | The text is ours |
+
+#### Exit criteria: where each stands
+
+| Criterion | State |
+|---|---|
+| Remediated files pass their validators, and a specialist confirms reading order on a sample set | **Partly.** Every fix is re-checked and refused if it makes anything serious worse, and this is tested on generated Word, PowerPoint and PDF files. Not done: real customer-style files, and the specialist's review of reading order (P3-04, P3-26) |
+| Human review turnaround measured | **Mechanism built** (target hours, share finished on time, average time, in `/admin` Reviews). No real reviews have been done yet |
+| Upload safety: a malicious PDF, a zip bomb and an oversized file refused; no file leaves its region or outlives its retention | **Met in tests.** Not yet true of the AWS demo box, which has no virus scan (P3-25) |
+| Human review cost per document measured, and plan quotas cover it | **Mechanism built** (the hourly cost setting gives a cost per review and per page). Needs real reviews and real limits (P3-27) |
+
+#### Open items and risks
+
+- **AI cost:** no per-plan allowance (P3-20). AI on documents is off per organisation by default and no model is configured for the task by default, which limits the exposure for now.
+- **Untrusted files in a shared worker** (P3-19), now including a native PDF page renderer.
+- **The shared `Table` Tab-key defect** (P3-24).
+- **Rule wording is draft** until a specialist reviews it (P3-26). Findings never claim conformance, and every result says so.
+- **Intermittent test:** `apikeys.spec.ts` (light) failed in two full browser runs locally and passed more than 140 repeats; it looks like cold-start timing.
+
+#### Resuming this phase
+
+- **Where the work is:** pull request #3 (PDF slices, ADR 0020 to 0024) and pull request #5 (Word, PowerPoint, AI drafts, ADR 0025 and 0026, and the AWS demo deployment). Both are merged. A local branch `phase-3-office` duplicates merged work and can be deleted.
+- **After a UI change, rebuild the dev stack** (`docker compose up -d --build`), or the screens at :3000 will be the old ones.
+- **What CI checks that a quick local run does not:** `ruff format --check` over `libs apps/api workers`; `alembic upgrade head`, `downgrade base`, `upgrade head` and `alembic check` (every index in a migration must also be declared on the model, including partial unique indexes); the scanner tests need the built engine bundles (`pnpm --filter @a11y/engine-bundles build`); CI loads `.env.example`, so a test must not depend on a value only your own `.env` sets (for example `PUBLIC_API_URL`); gitleaks flags a literal `"password": "..."` even in tests, so use named constants.
+- **To test a branch exactly as pushed without disturbing a working tree:** use a separate `git worktree`, point `PYTHONPATH` at it (the Python packages are installed editable from the main tree), build the engine bundles there, and symlink `.env`.
 
 ### Phase 4: Audio and video
 
@@ -1241,8 +1274,6 @@ Sell "audit plus guided fix" first. Automatic remediation of a PDF is much harde
 | 26 | Encryption of files in a customer's own bucket | Keep our per-file envelope encryption by default (the customer holds ciphertext only we can open); decide whether to add a customer-KMS mode where the customer can read its own files (3.22). Needs the first Enterprise customer's view |
 | 27 | How a customer connects its bucket | Access keys for the demo; cross-account role with External ID as the recommended default straight after (3.22). Confirm which AWS principal assumes the role in our deployment |
 | 28 | Private connectivity to a customer's storage or model endpoint | Public HTTPS only for now; private link or peering only when a customer requires it (3.22) |
-| 29 | Cost shown to organisations for platform AI | Default: show an estimate at list price, because customers asked for a cost breakdown. Showing it tells customers our margin, so the owner confirms, and it is a per-plan setting (`finops.org_view`) that can be switched to usage only (3.24) |
-| 30 | Currency and exchange rate for cost screens | Store USD; show INR using a platform-set rate with its date, labelled approximate. Confirm with the chartered accountant if these figures will ever appear on invoices (3.24) |
 
 ## 6. Top risks
 
@@ -1274,9 +1305,6 @@ Sell "audit plus guided fix" first. Automatic remediation of a PDF is much harde
 | Search penalties or lost trust from mass-produced AI content | Draft-only, weekly cap, original verified examples, `noindex` until reviewed, AI disclosure (3.20) |
 | Our own articles are inaccessible | The publish gate runs our scanner on the rendered page and blocks on failure (3.20) |
 | Refund errors or fraud (over-refund, refund-then-retrial) | One eligibility function, capped at captured amount, two-person approval, webhook-confirmed status, credit notes, reconciliation, abuse flags (3.21) |
-| Cost screens understate spend (prices at 0, or unpriced own models) | `price_snapshot` per call, "not priced" shown instead of zero, price-coverage list for the platform admin, backfill with preview, roll-up checked against raw rows (3.24) |
-| Showing platform AI cost to customers exposes our margin or is misread as a bill | Per-plan `finops.org_view` setting, labels "estimated" and "list price", own-account and platform-paid always separate (3.24) |
-| A customer's own-model prices are wrong, so its estimate is wrong | Labelled "estimated from your prices"; no effect on billing or platform budgets; price history is versioned (3.24) |
 | A customer's storage credentials leak, or are used against another tenant | Write-only encrypted secrets, never logged or returned, least-privilege policy limited to one prefix, role mode with External ID, per-organisation isolation tests, kill switch, audit and email on change (3.22) |
 | A customer-supplied endpoint is abused to reach our internal network (SSRF) | Public HTTPS only, resolution and IP checks, no private ranges or redirects to them, size and time limits, same guard as the scanner (3.6, 3.22) |
 | Customer storage fails and files silently land elsewhere | No fallback to platform storage; the job fails with a reason, credits return, admins are notified, plus a health check (3.22) |

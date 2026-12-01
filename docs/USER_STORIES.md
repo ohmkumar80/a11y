@@ -32,10 +32,10 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 |---|---|
 | Done | 106 |
 | Partly | 11 |
-| Not started | 33 |
+| Not started | 22 |
 | Deferred | 27 |
-| Later | 70 |
-| **Total** | **247** |
+| Later | 61 |
+| **Total** | **227** |
 
 | Epic | Done | Partly | Not started | Deferred | Later |
 |---|---|---|---|---|---|
@@ -63,7 +63,6 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 | E22. Decisions the plan needs (plan section 5) | 4 | 1 | 0 | 5 | 0 |
 | E23. Enterprise security: own storage and own models (plan 3.22), first priority of Phase 2 | 12 | 2 | 0 | 0 | 4 |
 | E24. AI tools hub (plan 3.23) | 11 | 0 | 1 | 0 | 2 |
-| E25. AI cost and usage visibility (plan 3.24) | 0 | 0 | 11 | 0 | 9 |
 
 **What the numbers say.** The large Phase 1 features that need no outside input are built. The stories still open for Phase 1 are Razorpay billing and `price_quote`, the items that need a person (a specialist, an accountant, counsel, a human audit, the owner's decisions), and a list of small gaps (organisation logo, removing a team member, mark-as-fixed in the Workbench, a dead-letter queue, tracing and metrics, and similar). Phases 2 to 5 have not started, by design.
 
@@ -172,7 +171,7 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 | US-100 | Platform admin | to add AI providers and models as data and route each task | providers are swappable | 1a | Done | DeepSeek, Azure OpenAI, OpenAI, OpenAI-compatible, Anthropic and a fake provider |
 | US-101 | Platform admin | automatic fallback to another provider when one fails | an outage does not stop work | 1a | Done | Works across vendors |
 | US-102 | Platform admin | "Test connection" and quick-add for a provider | I do not save a broken key | 1a | Done | |
-| US-103 | Platform admin | per-task budgets and metering | AI cost is capped and visible | 1a | Partly | Metering and budgets exist; model prices start at 0 and need setting. Per-tenant cost view is Phase 2 (see E25, plan 3.24) |
+| US-103 | Platform admin | per-task budgets and metering | AI cost is capped and visible | 1a | Partly | Metering and budgets exist; model prices start at 0 and need setting. Per-tenant cost view is Phase 2 |
 | US-104 | Enterprise admin | to use my own AI provider key | my data stays under my own contract | 1a | Done | `/org/ai`, SSRF-guarded. Extended by US-296 to US-299 (custom endpoint, a slot per input kind) |
 | US-105 | Platform admin | an AWS Bedrock adapter | we can use Bedrock models | 1a | Deferred | Needs AWS request signing and an account to test against |
 | US-106 | Platform admin | a cheap model first, a stronger model only when needed, and an independent reviewer | quality is high and cost is low | 1a | Done | Ladder with escalation and reviewer (ADR 0011) |
@@ -323,7 +322,7 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 | US-232 | Member | a virtual screen reader transcript in the workbench | I hear what a user would hear | 2 | Later | |
 | US-233 | Member | a vision check for text in images, contrast over images and alt text quality | I find what code checks miss | 2 | Later | |
 | US-234 | Member | scheduled monitoring, a scan-to-scan difference and digests | I see progress over time | 2 | Later | |
-| US-235 | Platform admin | MRR and ARR, trial conversion, AI cost per tenant and budget caps | I run the business on data | 2 | Later | AI cost part is specified in E25 |
+| US-235 | Platform admin | MRR and ARR, trial conversion, AI cost per tenant and budget caps | I run the business on data | 2 | Later | |
 | US-236 | Org admin | white-label reports with contrast-validated brand colours | reports carry our brand | 2 | Later | |
 
 ## E19. Phase 3: documents and eBooks (built before Phase 2)
@@ -389,7 +388,7 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 | US-316 | Teacher | to find which standards my content supports | I can align lessons | 2 | Done | Codes are checked against an administrator's catalogue; without one they are marked unchecked |
 | US-317 | Signed-in user | one place for the accessibility service: scan a website, check a document, write alt text for a picture | I do not have to know where each feature is | 2 | Done | Front door to existing features plus alt text |
 | US-318 | Platform admin | to choose which plans get each tool and a monthly limit, and to give one organisation a different set | I can sell Pro and Enterprise differently without a deploy | 2 | Done | Admin "AI tools" tab; `tools.catalog` |
-| US-319 | Platform admin | to give each tool its own model | cost and quality fit each task | 2 | Done | Tasks `tool_*` in the AI tab |
+| US-319 | Platform admin | a default model for text and one for pictures, and each tool able to have its own model | I do not have to route every task by hand | 2 | Done | `ai.defaults`; Quick add ticks the kinds a model handles |
 | US-320 | Enterprise admin | the tools to use my own models, and never the platform's if I chose so | no data leaves my accounts | 2 | Done | Through ADR 0027 |
 | US-321 | Content author | to generate images, audio and video | I can make media for my content | 2 | Not started | Listed as "Coming soon". Needs model adapters and storage |
 | US-322 | Platform admin | a standards catalogue import screen | I do not have to paste codes into a setting | 2 | Later | |
@@ -405,13 +404,13 @@ Built next, for a customer demo around 2026-12-08. "Demo slice" stories must wor
 |---|---|---|---|---|---|---|
 | US-290 | Enterprise admin | a Security page that shows my storage, my AI models, my data policy and a list of recent changes, each with a status | I can see and control where my data and AI are | 2 | Done | Demo slice. `/org/security` hub shows storage, AI models and data policy with a word for each state, and the last changes. Enterprise only. Built 2026-12-01 |
 | US-291 | Enterprise admin | to connect my own S3 bucket with a bucket name, region and access key (and an endpoint for S3-compatible stores) | my files are kept in my own cloud account | 2 | Done | Demo slice. Bucket, region, access key and an endpoint for S3-compatible stores. Keys are encrypted, write-only and never shown again |
-| US-292 | Enterprise admin | a "Test connection" that writes, reads and deletes a small test file and says exactly what failed | I do not save a connection that cannot work | 2 | Done | Demo slice. Writes, reads back and deletes a probe file; names the failing step (bucket, region, key, secret, clock, access for write/read/delete, unreachable, endpoint). Saving runs the same test and saves only if it passes |
+| US-292 | Enterprise admin | a "Test connection" that writes, reads and deletes a small test file and says exactly what failed | I do not save a connection that cannot work | 2 | Done | Demo slice. Writes, reads back and deletes a probe file; names the failing step. Saving runs the same test and saves only if it passes |
 | US-293 | Enterprise admin | every new upload, remediated file, report and screenshot to be stored only in my bucket, and each file to show where it is held | I can prove where my data lives | 2 | Partly | Demo slice. Uploads, originals and fixed copies are stored only in the customer's bucket, and each file records its target. NOT done: generated web-scan reports and screenshots still live in the platform database |
 | US-294 | Enterprise admin | that if my bucket cannot be reached the job fails with a clear reason, my credits come back and I am told, and nothing is stored on your servers instead | my data never ends up somewhere I did not choose | 2 | Done | Demo slice. Uploads, scans, audits, fixes and AI runs fail with a reason, pages are returned, administrators are emailed once, nothing is kept on platform storage. Tested with fakes and the local store, not yet a real AWS bucket |
 | US-295 | Enterprise admin | to disconnect my bucket, and to have your retention rules delete files in my bucket | I stay in control after the contract | 2 | Done | Demo slice. Disconnect keeps the encrypted key only while files remain; retention deletes in the customer's bucket |
-| US-296 | Enterprise admin | to add my own AI endpoint (OpenAI-compatible, or Anthropic) with its address, key and model name, as well as OpenAI, Azure OpenAI and DeepSeek | I can use a self-hosted model or my company gateway | 2 | Done | Demo slice. OpenAI-compatible and Anthropic added to OpenAI, Azure OpenAI and DeepSeek; public HTTPS only, resolved and re-checked before every call, 4 MB response cap |
-| US-297 | Enterprise admin | to set a model for each kind of input: text, image, audio and video | each kind of work goes to the model I trust for it | 2 | Done | Demo slice. Text and image serve tasks now; audio and video are saved and tested but serve no task until Phase 4 |
-| US-298 | Enterprise admin | to test each model with a small sample call and see the result | I know the endpoint and key work before I rely on them | 2 | Done | Demo slice. Sample call for text and image (tokens, time, cost 0 to us); a connection check for audio and video, which says so |
+| US-296 | Enterprise admin | to add my own AI endpoint (OpenAI-compatible, or Anthropic) with its address, key and model name, as well as OpenAI, Azure OpenAI and DeepSeek | I can use a self-hosted model or my company gateway | 2 | Done | Demo slice. OpenAI-compatible and Anthropic added to OpenAI, Azure OpenAI and DeepSeek; Azure Responses API; the full address can be pasted; public HTTPS only, re-checked before every call |
+| US-297 | Enterprise admin | to set a model for each kind of input: text, image, audio and video | each kind of work goes to the model I trust for it | 2 | Done | Demo slice. A list of models, each ticked for the kinds it handles (text, image, audio, video) with a default per kind, so one model is added once. Audio and video serve no task until Phase 4 |
+| US-298 | Enterprise admin | to test each model with a small sample call and see the result | I know the endpoint and key work before I rely on them | 2 | Done | Demo slice. Test per model: sample call for text and image, a connection check for audio and video, one line per kind |
 | US-299 | Enterprise admin | an "own models only" mode that never falls back to your AI, and a choice of which tasks use my models | no data leaves my accounts | 2 | Done | Demo slice. "Use only my own models" never reaches the platform's AI, even when the own model fails, is switched off or the plan lapses; which tasks use them is a list |
 | US-300 | Enterprise admin | changes to storage and model settings to need a recent sign-in, be recorded and be emailed to the organisation's admins | a stolen session cannot quietly redirect our data | 2 | Done | Demo slice. Password (and two-step code if enabled) in the same request; five wrong tries lock for 15 minutes; audited; every administrator emailed. The older /org/ai page asks too |
 | US-301 | Enterprise admin | an activity list of every change to these settings, with who and when | I can answer an auditor | 2 | Done | Demo slice. Activity list on the hub with who and when |
@@ -421,30 +420,3 @@ Built next, for a customer demo around 2026-12-08. "Demo slice" stories must wor
 | US-305 | Enterprise admin | to move my existing files into my bucket, with progress, checks and resume | everything lives in one place | 2 | Later | Copy, verify, switch, then delete the original |
 | US-306 | Enterprise admin | to choose my own encryption key (KMS) so I can read the files in my bucket directly | I control the keys | 2 | Later | Needs a decision (plan section 5, item 26) |
 | US-307 | Platform admin | a scheduled health check of each connection and a warning before it fails | problems are found before a customer scan fails | 2 | Later | |
-
-## E25. AI cost and usage visibility (plan 3.24)
-
-Slice 1 is built next, with the Enterprise security track (E23). Slice 2 comes with the rest of Phase 2. Slice 3 follows.
-
-| ID | As a | I want | So that | Stage | Status | Notes |
-|---|---|---|---|---|---|---|
-| US-330 | Enterprise admin | to enter prices for my own models (per million input and output tokens, per image, per audio or video minute) | the cost screens show what my own usage costs me | 2 | Not started | Slice 1. Optional; labelled "estimated from your prices" |
-| US-331 | Org admin | a usage page for a chosen period showing calls, tokens in and out, errors, latency and estimated cost, compared with the previous period | I know how much AI we use | 2 | Not started | Slice 1. `/org/ai/usage`; organisation admins only |
-| US-332 | Org admin | the same figures model by model | I see which models cost and do the most | 2 | Not started | Slice 1. Includes fallback count and error rate per model |
-| US-333 | Org admin | the figures by task or feature, by day and by source (platform-provided or my own accounts), and the most expensive jobs | I can find where the cost comes from | 2 | Not started | Slice 1. Never shows prompts or content |
-| US-334 | Org admin | a missing price to show "not priced", not zero, and a count of calls without a price | I am not misled by a low total | 2 | Not started | Slice 1 |
-| US-335 | Org admin | every chart to come with a data table and to export as CSV | I can read it with a screen reader and use it in a spreadsheet | 2 | Not started | Slice 1. Accessibility requirement for all charts |
-| US-336 | Platform admin | an overview of all AI use across organisations: spend, tokens, calls, errors, platform-paid against customer-own | I see the whole platform at once | 2 | Not started | Slice 1. `/admin/ai-costs` |
-| US-337 | Platform admin | breakdowns by organisation and by model, with drill-down from organisation to model to task, and from model to the organisations using it | I can find who and what drives cost | 2 | Not started | Slice 1. Also by provider, tier, task and plan |
-| US-338 | Platform admin | a list of models and organisations with unpriced usage, and a way to set the price and apply it to earlier usage after a preview | cost is never understated | 2 | Not started | Slice 1. Backfill is audited; model prices start at 0 today |
-| US-339 | Platform admin | to choose per plan whether organisations see a cost figure for platform AI or only usage against their allowance | I control what customers see about our costs | 2 | Not started | Slice 1. Setting `finops.org_view`; decision 29 |
-| US-340 | Platform admin | each call's price to be stored with the call and the daily roll-up to match the raw rows | past costs never change by accident and every screen agrees | 2 | Not started | Slice 1. `price_snapshot`, `AIUsageDaily` |
-| US-341 | Org admin | usage against my plan allowance with a month-end forecast, and an email at 80 and 100 percent of a spend threshold I set for my own models | I am not surprised by cost | 2 | Later | Slice 2 |
-| US-342 | Org admin | efficiency figures: share of findings fixed without a model call, tokens avoided, cost per accepted fix, escalation and validation pass rates | I see the value of the setup | 2 | Later | Slice 2 |
-| US-343 | Platform admin | margin per organisation (plan revenue minus platform AI cost) | I know which customers are profitable | 2 | Later | Slice 2. Needs billing data (E15) |
-| US-344 | Platform admin | monthly caps per organisation and overall, threshold alerts and spike alerts raised as incidents | a runaway cost is caught early | 2 | Later | Slice 2. Alerts go to `/admin/ops` |
-| US-345 | Platform admin | a monthly AI cost report by email and CSV from a template | finance gets it without asking | 2 | Later | Slice 2 |
-| US-346 | Platform admin | to enter a provider's invoice total and compare it with our computed cost | I can explain any difference | 2 | Later | Slice 3 |
-| US-347 | Developer | a `/v1/usage/ai` read endpoint | I can pull usage into our own reports | 2 | Later | Slice 3. Scope `usage:read` |
-| US-348 | Org admin | an optional hard monthly stop for my own models, and an optional per-person breakdown | I can control spend and see who uses what | 2 | Later | Slice 3. Per-person view is an organisation opt-in for privacy |
-| US-349 | Platform admin | a read-only finance role for the cost screens | finance can look without being able to change settings | 2 | Later | Slice 3. Part of granular admin roles |
