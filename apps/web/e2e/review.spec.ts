@@ -103,7 +103,7 @@ for (const scheme of ["light", "dark"] as const) {
     // The overdue file is the one row that says so; matching a bare number would also catch a clock time in another row.
     const overdue = waiting.getByRole("row").filter({ hasText: "Overdue" });
     await expect(overdue).toHaveCount(1);
-    await expect(overdue).toContainText(/\b40\b/);
+    await expect(overdue.getByRole("cell", { name: "40", exact: true })).toBeVisible(); // its page count, in its own cell
     await expect(waiting.getByRole("row", { name: /3 scanned pages/ })).toContainText("not tagged");
     const text = await page.locator("main").innerText();
     expect(text).not.toMatch(/annual-report|Please check|@example/); // no names, notes or people
