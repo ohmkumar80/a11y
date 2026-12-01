@@ -138,6 +138,7 @@ async def run_scan(
                     fingerprint=f.fingerprint,
                     help_url=f.help_url,
                     mapped=f.mapped,
+                    evidence=f.evidence,
                 )
                 for f in r.findings
             )
@@ -242,7 +243,9 @@ async def run_fix(org_id: uuid.UUID, fix_id: uuid.UUID) -> str:
             return row.status if row else "MISSING"
         f = (
             await db.execute(
-                text("SELECT title, sc, message FROM scan_findings WHERE id=:i"),
+                text(
+                    "SELECT title, sc, message, css, rect, evidence FROM scan_findings WHERE id=:i"
+                ),
                 {"i": row.finding_id},
             )
         ).first()
@@ -295,6 +298,9 @@ async def run_fix(org_id: uuid.UUID, fix_id: uuid.UUID) -> str:
                     criteria=list(f.sc) if f else [],
                     message=f.message if f else "",
                     original_html=original,
+                    evidence=dict(f.evidence or {}) if f else None,
+                    css=f.css if f else "",
+                    rect=dict(f.rect) if f and f.rect else None,
                     complete=complete if policy.use_ai and ai_ok else None,
                     complete_escalate=caller("code_fix_escalate")
                     if policy.use_ai and policy.escalate and ai_ok

@@ -54,6 +54,8 @@ class Finding:
     help_url: str | None = None
     mapped: bool = True
     extra: dict = field(default_factory=dict)
+    # What was measured on the page, for fixes that need more than the element's own tag (colours for a contrast fix).
+    evidence: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         return self.__dict__.copy()
@@ -65,6 +67,17 @@ def _merge_kind(kinds: set[str], best_practice: bool) -> str:
     if "violation" in kinds:
         return "violation"
     return "needs_review" if "needs_review" in kinds else "best_practice"
+
+
+def _evidence(cid: str, members: list) -> dict:
+    """The measurements a fix will need. Only for colour contrast today: the colours and size of the text, measured on the page."""
+    if cid != "color-contrast":
+        return {}
+    for m, _ in members:
+        paint = m["element"].get("paint")
+        if paint:
+            return {"paint": paint}
+    return {}
 
 
 def normalise(raw: list[dict], reg: Registry, *, ran_ok: set[str]) -> list[Finding]:
@@ -79,6 +92,12 @@ def normalise(raw: list[dict], reg: Registry, *, ran_ok: set[str]) -> list[Findi
     out: list[Finding] = []
     for (cid, xpath), members in groups.items():
         cr = members[0][1]
+        # A contrast finding on something that is not shown (no size: an <option> inside a <datalist>, a hidden element) is a
+        # false alarm: there is no text on screen to read. Some engines report it anyway.
+        if cid == "color-contrast":
+            rect = members[0][0]["element"].get("rect") or {}
+            if rect.get("w") == 0 or rect.get("h") == 0:
+                continue
         members.sort(key=lambda m: ENGINE_PREFERENCE.index(m[0]["engine"]))
         primary = members[0][0]
         engines = sorted({m[0]["engine"] for m in members}, key=ENGINE_PREFERENCE.index)
@@ -142,6 +161,7 @@ def normalise(raw: list[dict], reg: Registry, *, ran_ok: set[str]) -> list[Findi
                 fingerprint=hashlib.sha256(f"{cid}|{xpath}".encode()).hexdigest()[:16],
                 help_url=primary.get("help_url"),
                 mapped=cr is not None,
+                evidence=_evidence(cid, members),
             )
         )
     out.sort(key=lambda x: (-SEVERITY_ORDER.get(x.severity, 1), x.canonical_rule_id, x.xpath))

@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, mockApi, test } from "./fixtures";
 import { SCAN_ID, mockFixApi, mockScanApi } from "./scan-mocks";
-import { FIX_READY } from "./scan-mocks";
+import { FIX_MEASURED, FIX_READY } from "./scan-mocks";
 
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
 async function audit(page: import("@playwright/test").Page, what: string) {
@@ -89,4 +89,19 @@ test("a long list of problems does not leave a huge blank space at the bottom of
   // below the page and stretches the document: the page is then much taller than everything on it.
   const extra = await page.evaluate(() => document.documentElement.scrollHeight - Math.max(document.body.scrollHeight, document.querySelector("footer")?.getBoundingClientRect().bottom ?? 0) - window.scrollY);
   expect(extra).toBeLessThan(40);
+});
+
+test("a colour fix worked out from measurements says so, shows the CSS, and spent no AI credit", async ({ page }) => {
+  await mockApi(page, "COMPANY_ADMIN");
+  await mockFixApi(page, FIX_MEASURED);
+  await page.goto(URL);
+  await page.getByRole("button", { name: /Critical: Images need a text alternative/ }).click();
+  await page.getByRole("button", { name: "Suggest a fix" }).click();
+  await expect(page.getByText("Worked out from the colours measured on your page: no AI was used.")).toBeVisible();
+  await expect(page.getByText("body > p {", { exact: false })).toBeVisible();
+  await expect(page.getByText("color: #757575;", { exact: false })).toBeVisible();
+  await expect(page.getByText(/Measured on the page: text #bbbbbb on background #ffffff is 1.9 to 1/)).toBeVisible();
+  await expect(page.getByText(/which passes \(4.5 to 1 needed\)/)).toBeVisible();
+  await expect(page.getByText(/This used one of your AI code fixes/)).toHaveCount(0);
+  await expect(page.getByText(/change the background to #4a4a4a/)).toBeVisible();
 });

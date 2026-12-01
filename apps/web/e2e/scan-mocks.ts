@@ -74,6 +74,13 @@ export async function mockScanApi(page: Page, state: { status?: string; many?: n
 
 export const FIX_ID = "22222222-aaaa-4bbb-8ccc-222222222222";
 const fixBase = { id: FIX_ID, finding_id: "f1", rule: "button-name", original_html: "<button></button>", explanation: "", notes: [], checks: [], reason: null, detail: null, model_id: null, attempts: 0, from_cache: false, credit_used: false, rung: null, fixed_html: null };
+export const FIX_MEASURED = {
+  ...fixBase, status: "READY", rung: "measured", model_id: null, attempts: 0, credit_used: false, rule: "color-contrast",
+  original_html: '<p style="color:#bbb;background:#fff">', fixed_html: "body > p {\n  color: #757575;\n}",
+  explanation: "The text is #bbbbbb on #ffffff, a contrast of 1.9 to 1. This text needs 4.5 to 1. Changing the text colour to #757575 gives 4.6 to 1 and stays as close to your colour as it can.",
+  notes: ["Change the colour where your stylesheet sets it.", "Or keep the text colour #bbbbbb and change the background to #4a4a4a (4.6 to 1)."],
+  checks: [{ name: "Measured on the page: text #bbbbbb on background #ffffff is 1.9 to 1, and needs 4.5 to 1", passed: true, detail: "" }, { name: "The new colour #757575 on #ffffff is 4.6 to 1, which passes (4.5 to 1 needed)", passed: true, detail: "" }],
+};
 export const FIX_READY = {
   ...fixBase, status: "READY", rung: "light", model_id: "m-light", attempts: 1, credit_used: true,
   fixed_html: '<button aria-label="Close"></button>', explanation: "Gives the button a name so screen readers can say what it does.",

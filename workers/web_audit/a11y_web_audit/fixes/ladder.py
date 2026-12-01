@@ -18,6 +18,7 @@ from a11y_core.rules import get_registry
 from playwright.async_api import Browser
 
 from ..oracle import found, scan_snippet
+from . import contrast
 from .checks import Check, static_checks
 from .recipes import RECIPES, Fix
 from .tag import parse_tag
@@ -31,6 +32,18 @@ REASONS = {
     "not_reproducible": (
         "We could not reproduce this problem on the element alone. It probably depends on the rest of the page "
         "(for example colours or labels elsewhere), so we cannot check a fix automatically."
+    ),
+    "background_not_solid": (
+        "The text sits on a picture, a gradient or a faded layer, so we cannot measure its real background and cannot work out "
+        "a colour that is guaranteed to pass. Check the text with a contrast checker against the part of the picture behind it."
+    ),
+    "measured_ok": (
+        "On the colours we measured, this text already passes. The tool that reported it may have measured a different background "
+        "(a hover state, an overlay or a picture). Check it by eye with a contrast checker."
+    ),
+    "not_rendered": (
+        "This element is not shown on the page (it has no size, like an option inside a datalist), so there is no text on screen "
+        "to read. This is very likely a false alarm."
     ),
     "ai_unavailable": "No AI model is available for this right now, and there is no ready-made fix for this rule.",
     "ai_quota_reached": (
@@ -137,8 +150,30 @@ async def suggest(
     validation: str = "off",
     sample_rate: float = 0.0,
     rng: Callable[[], float] = random.random,
+    evidence: dict | None = None,
+    css: str = "",
+    rect: dict | None = None,
 ) -> Outcome:
     reg = get_registry()
+    if rule == "color-contrast":
+        # Contrast depends on the page around the element, which the bare tag does not carry. Use what the scanner measured.
+        if rect and (rect.get("w") == 0 or rect.get("h") == 0):
+            return Outcome("NEEDS_REVIEW", reason="not_rendered")
+        paint = (evidence or {}).get("paint") or contrast.from_message(message)
+        if paint:
+            try:
+                fx = contrast.work_out(paint, css or "element")
+            except contrast.NoContrastFix as e:
+                return Outcome("NEEDS_REVIEW", reason=e.reason)
+            return Outcome(
+                "READY",
+                "measured",
+                fx.css,
+                fx.explanation,
+                fx.notes,
+                [Check(n, ok, d).to_dict() for n, ok, d in fx.checks],
+                attempts=0,
+            )
     tag = parse_tag(original_html)
     if tag is None:
         return Outcome("NEEDS_REVIEW", reason="element_unparsable")
