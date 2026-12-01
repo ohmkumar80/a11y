@@ -156,3 +156,57 @@ async def test_a_saved_screenshot_cannot_be_edited(client, site, dev):
 
         async with tenant_session(org) as db:
             await db.execute(text("UPDATE page_screenshots SET width = 1"))
+
+
+def _pixel(jpeg: bytes, x: int, y: int) -> tuple[int, int, int]:
+    import io
+
+    from PIL import Image
+
+    return Image.open(io.BytesIO(jpeg)).convert("RGB").getpixel((x, y))
+
+
+async def _shot(client, site, page, opts):
+    org, user, sid, h = await scan(client, site, page, opts=opts)
+    s = (await client.get(f"/scans/{sid}", headers=h)).json()
+    pid = s["pages"][0]["id"]
+    img = (await client.get(f"/scans/{sid}/pages/{pid}/screenshot", headers=h)).content
+    f = (await client.get(f"/scans/{sid}/findings?kind=violation&limit=100", headers=h)).json()
+    return img, f["findings"]
+
+
+async def test_content_that_appears_only_on_scroll_is_in_the_screenshot_and_is_audited(
+    client, site, dev
+):
+    """A page that reveals its sections as they scroll into view used to be photographed with blank white areas below the first
+    screen (and its hidden sections audited while still invisible). The scanner now scrolls through the page first."""
+    from dataclasses import replace
+
+    tall = replace(SHOT, screenshot_max_height=3500)
+    img, findings = await _shot(client, site, "reveal.html", tall)
+    # Halfway down the second section (y ~ 1500) is the section's dark background, not the white page.
+    r, g, b = _pixel(img, 640, 1500)
+    assert max(r, g, b) < 60, f"expected the revealed dark section, got {(r, g, b)}"
+    # The faint text in the third section is only auditable once that section is visible.
+    contrast = [f for f in findings if f["rule"] == "color-contrast"]
+    assert contrast, "the low-contrast text in a section revealed on scroll was not found"
+    assert any(f["element"]["rect"] and f["element"]["rect"]["y"] > 1800 for f in contrast)
+
+
+async def test_without_scrolling_the_same_page_is_blank_below_the_first_screen(client, site, dev):
+    """The control: it is the scrolling that makes the difference, not luck."""
+    from dataclasses import replace
+
+    img, findings = await _shot(
+        client, site, "reveal.html", replace(SHOT, screenshot_max_height=3500, reveal_max_ms=0)
+    )
+    r, g, b = _pixel(img, 640, 1500)
+    assert min(r, g, b) > 200, f"expected the unrevealed white page, got {(r, g, b)}"
+
+
+async def test_a_page_that_scrolls_forever_does_not_stall_the_scan(client, site, dev):
+    from dataclasses import replace
+
+    # A very short reveal budget: the scan still finishes and the page is still audited.
+    img, findings = await _shot(client, site, "tall.html", replace(SHOT, reveal_max_ms=200))
+    assert img[:3] == b"\xff\xd8\xff"

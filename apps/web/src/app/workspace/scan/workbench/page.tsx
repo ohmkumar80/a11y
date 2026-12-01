@@ -72,7 +72,9 @@ function Workbench({ id }: { id: string }) {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
         <nav aria-label="Problems to fix" className="flex flex-col gap-2 self-start border-2 border-fg bg-bg-subtle p-3">
           {total === 0 && <p>Nothing to fix here.</p>}
-          <ul className="flex max-h-[32rem] flex-col gap-1 overflow-auto lg:max-h-[75vh]">
+          {/* `relative` makes this scrolling box the containing block of the visually-hidden text inside each item (it is positioned absolutely).
+              Without it those spans sit far down the page, outside the scroller, and stretch the whole page with blank space. */}
+          <ul className="relative flex max-h-[32rem] flex-col gap-1 overflow-auto lg:max-h-[75vh]">
             {items.map((x, i) => (
               <li key={x.id}>
                 <button

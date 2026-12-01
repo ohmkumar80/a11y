@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, mockApi, test } from "./fixtures";
-import { SCAN_ID, mockFixApi } from "./scan-mocks";
+import { SCAN_ID, mockFixApi, mockScanApi } from "./scan-mocks";
 import { FIX_READY } from "./scan-mocks";
 
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
@@ -76,4 +76,17 @@ test("a scan that has not finished sends people back", async ({ page }) => {
   await mockScanApi(page, { status: "RUNNING" });
   await page.goto(URL);
   await expect(page.getByText(/has not finished/)).toBeVisible();
+});
+
+test("a long list of problems does not leave a huge blank space at the bottom of the page", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockApi(page, "COMPANY_ADMIN");
+  await mockScanApi(page, { many: 80 });
+  await page.goto(URL);
+  await expect(page.getByText("80 problems.")).toBeVisible();
+  await page.getByRole("button", { name: /Images need a text alternative \(1\)/ }).click();
+  // The scrolling list holds visually-hidden text positioned absolutely. If the list is not the containing block, that text sits far
+  // below the page and stretches the document: the page is then much taller than everything on it.
+  const extra = await page.evaluate(() => document.documentElement.scrollHeight - Math.max(document.body.scrollHeight, document.querySelector("footer")?.getBoundingClientRect().bottom ?? 0) - window.scrollY);
+  expect(extra).toBeLessThan(40);
 });

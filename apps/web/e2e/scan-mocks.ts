@@ -44,7 +44,7 @@ export const SCANS = [
 ];
 
 /** Mocks the scan, standards and domain endpoints. `state` lets a test pick what a scan looks like. */
-export async function mockScanApi(page: Page, state: { status?: string } = {}) {
+export async function mockScanApi(page: Page, state: { status?: string; many?: number } = {}) {
   await page.route("**/api/rules/*/guidance", (r) => {
     if (r.request().url().includes("/image-alt/")) return r.fulfill({ json: GUIDANCE });
     return r.fulfill({ status: 404, json: { detail: "No guidance for this rule yet." } });
@@ -60,7 +60,11 @@ export async function mockScanApi(page: Page, state: { status?: string } = {}) {
     const u = new URL(r.request().url());
     if (u.searchParams.get("group") === "cluster")
       return r.fulfill({ json: { total: 1, clusters: [{ cluster_key: "abc", rule: "image-alt", title: "Images need a text alternative", sc: ["1.1.1"], occurrences: 40, pages: 12, severity: "critical", sample: { id: "f1", html: "<img>", css: "ul > li > img" } }] } });
-    if (u.searchParams.get("limit") === "100") return r.fulfill({ json: { total: 2, findings: [FINDING, FINDING2] } }); // the Fix Workbench
+    if (u.searchParams.get("limit") === "100") {
+      // The Fix Workbench. `many` gives it a long list, like a real scan of a big page.
+      const list = state.many ? Array.from({ length: state.many }, (_, i) => ({ ...(i % 2 ? FINDING2 : FINDING), id: `f${i}`, title: `${i % 2 ? FINDING2.title : FINDING.title} (${i + 1})` })) : [FINDING, FINDING2];
+      return r.fulfill({ json: { total: list.length, findings: list } });
+    }
     return r.fulfill({ json: { total: 1, findings: [FINDING] } });
   });
   await page.route(`**/api/scans/${SCAN_ID}/pages/p1/screenshot`, (r) => r.fulfill({ status: 200, contentType: "image/png", body: PNG }));
