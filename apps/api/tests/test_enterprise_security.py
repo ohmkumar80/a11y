@@ -377,14 +377,15 @@ async def test_test_connection_changes_nothing_and_is_rate_limited(client, bucke
 
 async def test_new_uploads_go_only_to_the_organisations_own_bucket(client, bucket, store):
     org, user, _, h = await connected(client, bucket)
-    did = await uploaded(client, org, user, "report.pdf", pdf_bytes())
+    pdf = pdf_bytes()  # built once: every build stamps a new random ID, so a second build would not match the download
+    did = await uploaded(client, org, user, "report.pdf", pdf)
     r = await row(did)
     assert r["storage_target"] == "org" and r["storage_key"].startswith(f"a11y/{org}/")
     assert list(bucket.objects) == [r["storage_key"]]
     assert store.objects == {}  # NOTHING on the platform's storage
     assert await scan(org, did) == "CLEAN"
     got = await client.get(f"/documents/{did}/download", headers=h)
-    assert got.status_code == 200 and got.content == pdf_bytes()
+    assert got.status_code == 200 and got.content == pdf
     assert (await client.delete(f"/documents/{did}", headers=h)).status_code == 204
     assert bucket.objects == {}
 
