@@ -14,6 +14,7 @@ from sqlalchemy import text
 
 from .routers import (
     admin_ai,
+    admin_ai_costs,
     admin_billing,
     admin_documents,
     admin_notifications,
@@ -111,6 +112,7 @@ app.include_router(admin_billing.router)
 app.include_router(admin_notifications.router)
 app.include_router(admin_ops.router)
 app.include_router(admin_ai.router)
+app.include_router(admin_ai_costs.router)
 app.include_router(org_ai.router)
 app.include_router(standards.router)
 app.include_router(rule_guidance.router)

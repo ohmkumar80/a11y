@@ -49,6 +49,19 @@ should also be available on the Pro tier (Growth here), with the split controlle
 - **Data policy.** The text a person types into a tool is not a customer document, so the document rules of ADR 0024 (AI on
   documents, zero retention, regions) do not apply to it. Own-models-only and the organisation's budget do.
 
+## AI cost view (2026-12-02)
+`/admin` > AI costs (`/admin/ai-costs`, story US-235) shows what AI costs and where, for 7 days to a year: calls, errors, answers served by a
+fallback, tokens, cost, cost per call and speed (average and slowest 5%), by task (the tools are the `tool_*` tasks, with finished runs
+beside them), by model, by organisation (the biggest 100) and by day, plus CSV export of each table. Every provider attempt is a row, so
+error and fallback rates are real; a new column records whether an answer came from a fallback (migration 0026).
+- **Cost means what the platform paid.** Calls on an organisation's own account are counted as calls and tokens but never added to our
+  cost, and are shown separately.
+- **A cost is only as good as its price.** Model prices start at 0, so a model that was used but has no price is called out and its
+  cost shows as $0; prices are set on the same page (dollars per million tokens), versioned and audited. A new price applies to calls
+  made after it is saved; rows already recorded keep the cost they had.
+- Only totals are shown, never prompts, answers or file names. CSV names are protected against spreadsheet formulas.
+- Not built: a cap per organisation, margin per tenant (needs worker and storage cost), the cost-versus-quality comparison.
+
 ## Not built yet (honest list)
 - **Generate Images, Generate Audio and Generate Video are listed as "Coming soon" and cannot be run.** They need image, speech and
   video model adapters (different APIs from chat), a place to store what they make (the customer's own bucket if connected, ADR 0027),

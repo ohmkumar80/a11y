@@ -38,7 +38,31 @@ resetTools();
 
 const entry = (id: string, plans: string[], limits: Record<string, number> = {}) => ({ id, enabled: true, plans, limits: Object.entries(limits).map(([p, limit]) => ({ id: p, limit })) });
 
+const M = (over: Record<string, unknown>) => ({ calls: 0, ok: 0, errors: 0, error_rate: 0, fallbacks: 0, fallback_rate: 0, own_calls: 0, tokens_in: 0, tokens_out: 0, own_tokens: 0, cost_usd: 0, cost_per_call_usd: 0, avg_latency_ms: 0, ...over });
+export const costs = {
+  puts: [] as Record<string, unknown>[],
+  urls: [] as string[],
+  report: {
+    days: 30,
+    total: M({ calls: 120, ok: 114, errors: 6, error_rate: 0.05, fallbacks: 9, fallback_rate: 0.0789, own_calls: 20, tokens_in: 90000, tokens_out: 30000, own_tokens: 12000, cost_usd: 4.2, avg_latency_ms: 1800, p95_latency_ms: 6200 }),
+    by_task: [
+      M({ task: "tool_text", calls: 70, ok: 68, errors: 2, error_rate: 0.0286, fallbacks: 1, fallback_rate: 0.0147, tokens_in: 50000, tokens_out: 20000, cost_usd: 3.1, cost_per_call_usd: 0.0456, avg_latency_ms: 2100 }),
+      M({ task: "code_fix", calls: 50, ok: 46, errors: 4, error_rate: 0.08, fallbacks: 8, fallback_rate: 0.1739, own_calls: 20, own_tokens: 12000, tokens_in: 40000, tokens_out: 10000, cost_usd: 1.1, cost_per_call_usd: 0.0367, avg_latency_ms: 1400 }),
+    ],
+    by_model: [M({ provider: "deepseek", model: "deepseek-chat", calls: 100, ok: 96, errors: 4, error_rate: 0.04, cost_usd: 0, avg_latency_ms: 1900 }), M({ provider: "azure-openai", model: "azure-openai-gpt-6-luna", calls: 20, ok: 18, errors: 2, error_rate: 0.1, cost_usd: 4.2, cost_per_call_usd: 0.21, avg_latency_ms: 1200 })],
+    by_organisation: [M({ organization_id: "11111111-1111-4111-8111-111111111111", organization: "Acme Corporation", calls: 90, cost_usd: 3.9, cost_per_call_usd: 0.0433 }), M({ organization_id: "22222222-2222-4222-8222-222222222222", organization: "Beta Co", calls: 30, cost_usd: 0.3, own_calls: 20, own_tokens: 12000 })],
+    daily: [{ day: "2026-12-01", calls: 80, errors: 4, cost_usd: 3.0 }, { day: "2026-12-02", calls: 40, errors: 2, cost_usd: 1.2 }],
+    tool_runs: { text: 60, translations: 8 },
+    prices_missing: [{ model: "deepseek-chat", provider: "deepseek", calls: 100 }],
+    prices: [{ model_id: "deepseek-chat", label: "deepseek-chat (deepseek)", input_per_1m: 0, output_per_1m: 0 }, { model_id: "azure-openai-gpt-6-luna", label: "gpt-6-luna (azure-openai)", input_per_1m: 2.5, output_per_1m: 10 }],
+  } as Record<string, unknown>,
+};
+export function resetCosts() { costs.puts = []; costs.urls = []; }
+
 export async function mockTools(page: Page) {
+  await page.route(/\/api\/admin\/ai-costs\/prices$/, (r) => { costs.puts.push(r.request().postDataJSON()); return r.fulfill({ json: { version: 2 } }); });
+  await page.route(/\/api\/admin\/ai-costs\/export\.csv/, (r) => { costs.urls.push(r.request().url()); return r.fulfill({ body: "task,calls\ncode_fix,50\n", contentType: "text/csv", headers: { "content-disposition": 'attachment; filename="ai-cost-by-task-30d.csv"' } }); });
+  await page.route(/\/api\/admin\/ai-costs(\?.*)?$/, (r) => r.fulfill({ json: costs.report }));
   await page.route(/\/api\/tools$/, (r) => r.fulfill({ json: { enabled: true, upgrade_url: "/help", tools: tools.cards, frameworks: tools.frameworks } }));
   await page.route(/\/api\/tools\/runs(\?.*)?$/, (r) => r.fulfill({ json: { items: tools.runs } }));
   await page.route(/\/api\/tools\/runs\/[^/]+$/, (r) => {

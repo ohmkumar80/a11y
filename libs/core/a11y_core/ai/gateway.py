@@ -98,6 +98,7 @@ class LLMGateway:
         ms: int,
         refs: list[str],
         byok: bool,
+        fell_back: bool = False,
     ) -> None:
         if req.org_id is None:
             return
@@ -112,6 +113,7 @@ class LLMGateway:
                         model_id=model,
                         status="ok" if ok else "error",
                         byok=byok,
+                        fell_back=fell_back,
                         error_class=err,
                         tokens_in=tin,
                         tokens_out=tout,
@@ -318,6 +320,7 @@ class LLMGateway:
                 ms=ms,
                 refs=refs,
                 byok=is_byok,
+                fell_back=m.id != intended,
             )
             return LLMResponse(
                 raw.text,
