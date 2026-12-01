@@ -59,7 +59,17 @@ export const costs = {
 };
 export function resetCosts() { costs.puts = []; costs.urls = []; }
 
+export const orgUsage = {
+  days: 30,
+  total: { calls: 55, errors: 3, tokens_in: 40000, tokens_out: 12000, own_calls: 10, own_tokens: 6000 },
+  by_task: [{ task: "tool_text", name: "Writing Studio", calls: 30, errors: 1, tokens: 30000 }, { task: "code_fix", name: "Code fixes", calls: 25, errors: 2, tokens: 22000 }],
+  daily: [{ day: "2026-12-01", calls: 40, tokens: 40000 }, { day: "2026-12-02", calls: 15, tokens: 12000 }],
+  tools: [{ id: "text", name: "Writing Studio", available: true, reason: null, used_this_month: 12, limit: 200 }, { id: "assessments", name: "Quiz Builder", available: false, reason: "not_in_plan", used_this_month: 0, limit: null }],
+  people: [{ who: "ada@example.com", runs: 9 }, { who: "grace@example.com", runs: 3 }],
+};
+
 export async function mockTools(page: Page) {
+  await page.route(/\/api\/org\/ai-usage(\?.*)?$/, (r) => r.fulfill({ json: orgUsage }));
   await page.route(/\/api\/admin\/ai-costs\/prices$/, (r) => { costs.puts.push(r.request().postDataJSON()); return r.fulfill({ json: { version: 2 } }); });
   await page.route(/\/api\/admin\/ai-costs\/export\.csv/, (r) => { costs.urls.push(r.request().url()); return r.fulfill({ body: "task,calls\ncode_fix,50\n", contentType: "text/csv", headers: { "content-disposition": 'attachment; filename="ai-cost-by-task-30d.csv"' } }); });
   await page.route(/\/api\/admin\/ai-costs(\?.*)?$/, (r) => r.fulfill({ json: costs.report }));

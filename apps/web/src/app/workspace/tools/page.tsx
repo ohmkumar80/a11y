@@ -43,7 +43,7 @@ function Content() {
       <ul className="grid list-none gap-5 p-0 sm:grid-cols-2 xl:grid-cols-3">
         {c.tools.map((t) => <Tile key={t.id} t={t} upgrade={c.upgrade_url} />)}
       </ul>
-      <p className="max-w-prose text-sm text-fg-muted">AI makes mistakes. Read and check everything before you use it. Your requests are sent to the AI model your administrator chose, or to your organisation's own model if you use one.</p>
+      <p className="max-w-prose text-sm text-fg-muted">Administrators can see usage in <NextLink href="/org/ai-usage" className="underline">AI usage</NextLink>. AI makes mistakes. Read and check everything before you use it. Your requests are sent to the AI model your administrator chose, or to your organisation's own model if you use one.</p>
     </div>
   );
 }

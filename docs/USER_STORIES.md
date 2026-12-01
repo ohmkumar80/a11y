@@ -30,12 +30,12 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 
 | Status | Stories |
 |---|---|
-| Done | 106 |
+| Done | 107 |
 | Partly | 12 |
 | Not started | 22 |
 | Deferred | 27 |
 | Later | 60 |
-| **Total** | **227** |
+| **Total** | **228** |
 
 | Epic | Done | Partly | Not started | Deferred | Later |
 |---|---|---|---|---|---|
@@ -62,7 +62,7 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 | E21. Phase 5: mobile, refunds and support | 0 | 0 | 0 | 0 | 7 |
 | E22. Decisions the plan needs (plan section 5) | 4 | 1 | 0 | 5 | 0 |
 | E23. Enterprise security: own storage and own models (plan 3.22), first priority of Phase 2 | 12 | 2 | 0 | 0 | 4 |
-| E24. AI tools hub (plan 3.23) | 11 | 0 | 1 | 0 | 2 |
+| E24. AI tools hub (plan 3.23) | 12 | 0 | 1 | 0 | 2 |
 
 **What the numbers say.** The large Phase 1 features that need no outside input are built. The stories still open for Phase 1 are Razorpay billing and `price_quote`, the items that need a person (a specialist, an accountant, counsel, a human audit, the owner's decisions), and a list of small gaps (organisation logo, removing a team member, mark-as-fixed in the Workbench, a dead-letter queue, tracing and metrics, and similar). Phases 2 to 5 have not started, by design.
 
@@ -393,6 +393,7 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 | US-321 | Content author | to generate images, audio and video | I can make media for my content | 2 | Not started | Listed as "Coming soon". Needs model adapters and storage |
 | US-322 | Platform admin | a standards catalogue import screen | I do not have to paste codes into a setting | 2 | Later | |
 | US-323 | Teacher | to export assessments to a document or a learning-system format | I can use them where I teach | 2 | Later | |
+| US-324 | Organisation admin | to see my organisation's AI use: requests, tokens, what for, by day, who ran which tool, and how far each tool is into its monthly limit | I can see what we use and when we will hit a limit | 2 | Done | `/org/ai-usage`. Usage only, never what the platform paid. Built 2026-12-02 |
 
 ---
 

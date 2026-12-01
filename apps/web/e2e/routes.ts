@@ -32,6 +32,7 @@ export const ROUTES: Array<{ path: string; roles: Role[] }> = [
   { path: "/org/ai", roles: ["COMPANY_ADMIN", "STANDARD_USER"] }, // standard user sees the no-access page
   { path: "/org/api", roles: ["COMPANY_ADMIN", "STANDARD_USER"] }, // standard user sees the no-access page
   { path: "/org/data-policy", roles: ["COMPANY_ADMIN", "STANDARD_USER"] }, // standard user sees the no-access page
+  { path: "/org/ai-usage", roles: ["COMPANY_ADMIN", "STANDARD_USER"] }, // standard user sees the no-access page
   { path: "/org/security", roles: ["COMPANY_ADMIN", "STANDARD_USER"] }, // standard user sees the no-access page
   { path: "/org/security/storage", roles: ["COMPANY_ADMIN", "STANDARD_USER"] },
   { path: "/org/security/models", roles: ["COMPANY_ADMIN", "STANDARD_USER"] },

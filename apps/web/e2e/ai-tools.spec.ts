@@ -268,3 +268,31 @@ test("prices are set per model and saved with a reason", async ({ page }) => {
   expect(sent.prices.find((p) => p.model_id === "deepseek-chat")).toEqual({ model_id: "deepseek-chat", input_per_1m: 0.27, output_per_1m: 1.1 });
   expect(sent.prices.find((p) => p.model_id === "azure-openai-gpt-6-luna")).toMatchObject({ input_per_1m: 2.5, output_per_1m: 10 });
 });
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`an organisation administrator sees their own AI usage, tool limits and who ran what, with no cost shown (${scheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await mockApi(page, "COMPANY_ADMIN");
+    await page.goto("/org/ai-usage");
+    await expect(page.getByRole("heading", { level: 1, name: "AI usage" })).toBeVisible();
+    const totals = page.getByLabel("Totals for the last 30 days");
+    await expect(totals).toContainText("55 (3 did not succeed)");
+    await expect(totals).toContainText("10 requests, 6,000 tokens, billed by your provider");
+    const tools = page.getByRole("table", { name: /Each AI tool, its runs this month/ });
+    await expect(tools.getByRole("row", { name: /Writing Studio/ })).toContainText("12");
+    await expect(tools.getByRole("row", { name: /Writing Studio/ })).toContainText("200");
+    await expect(tools.getByRole("row", { name: /Quiz Builder/ })).toContainText("Not part of your plan");
+    await expect(page.getByRole("table", { name: /AI requests and tokens for each kind of work/ }).getByRole("row", { name: /Code fixes/ })).toContainText("22,000");
+    await expect(page.getByRole("table", { name: /Finished AI tool runs for each person/ }).getByRole("row", { name: /ada@example.com/ })).toContainText("9");
+    expect(await page.locator("main").innerText()).not.toMatch(/\$|cost/i);
+    await audit(page, "org ai usage");
+  });
+}
+
+test("the organisation page and the AI tools page link to the usage page", async ({ page }) => {
+  await mockApi(page, "COMPANY_ADMIN");
+  await page.goto("/org");
+  await expect(page.getByRole("link", { name: "Open AI usage" })).toHaveAttribute("href", "/org/ai-usage");
+  await page.goto("/workspace/tools");
+  await expect(page.getByRole("link", { name: "AI usage" })).toHaveAttribute("href", "/org/ai-usage");
+});

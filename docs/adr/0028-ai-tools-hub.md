@@ -60,6 +60,9 @@ error and fallback rates are real; a new column records whether an answer came f
   cost shows as $0; prices are set on the same page (dollars per million tokens), versioned and audited. A new price applies to calls
   made after it is saved; rows already recorded keep the cost they had.
 - Only totals are shown, never prompts, answers or file names. CSV names are protected against spreadsheet formulas.
+- **Organisation administrators get their own view** (`/org/ai-usage`): requests, tokens, errors, what for, by day, finished tool runs
+  by person and each tool's runs against its monthly limit, for 7 to 90 days. It shows usage, never what the platform paid (our cost
+  per call is not the customer's price). Members cannot open it.
 - Not built: a cap per organisation, margin per tenant (needs worker and storage cost), the cost-versus-quality comparison.
 
 ## Not built yet (honest list)
