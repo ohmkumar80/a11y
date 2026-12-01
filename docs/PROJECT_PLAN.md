@@ -1,6 +1,7 @@
 # Project Plan: Omni-Channel AI Accessibility Platform
 
 **Status:** Draft v4 · 2026-11-27. v2 added model tiering and validation, templates-first reporting and notifications, the self-healing Ops Agent and Razorpay billing (3.13 to 3.16). v3 added the Phase 1 staging (1a and 1b) around work already built, the public API and enterprise integrations (3.17), and positioning, unit economics and trust (3.18). v4 adds subscription, discount and coupon management (3.19), the accessibility knowledge base with AI-assisted article authoring (3.20), and refunds and support tickets in the admin area (3.21). All v4 additions are additive and do not change Phase 1 work in progress. v5 (2026-12-01) adds Enterprise security settings, own cloud storage (S3 first) and own AI models by input kind (3.22), and makes that the first priority of Phase 2.
+**Progress snapshot (2026-12-01):** see "Overall progress" at the start of section 4. Phase 3 is paused with a numbered backlog (`P3-nn`) so the remaining items can be picked up later.
 **Inputs:** [MASTER_BUILD_PROMPT.md](MASTER_BUILD_PROMPT.md) (product spec) · [ARCHITECTURE.md](ARCHITECTURE.md) (blueprint)
 
 This plan sets out the build order and the changes recommended to the spec. It also commits us to making our own product accessible: an accessibility vendor whose app fails WCAG will not win enterprise or government deals.
@@ -914,6 +915,19 @@ Each phase ends with exit criteria, not dates, because timelines depend on team 
 
 **Build order (decided 2026-11-28): Phase 0, Phase 1, Phase 3, Phase 2, Phase 4, Phase 5.** Documents and eBooks (Phase 3) now come before the deep web audit and monetisation work (Phase 2), because documents are the stronger wedge (3.18) and the document tooling is already partly in place. The phase numbers are kept so existing references still work. **Update 2026-12-01:** the Enterprise security track (3.22: own S3 storage and own AI models) is pulled to the front of Phase 2 and built next, ahead of the remaining Phase 3 slices, for a customer demo; the rest of the order is unchanged. Four items move forward from Phase 2 and the web backlog into Phase 3; they are listed under Phase 3.
 
+**Overall progress (2026-12-01).** What is built, what is paused and what is next, in one place. Detail is in each phase below.
+
+| Phase | State | What is left |
+|---|---|---|
+| 0: Foundations | **Built** and on `main` | Nothing planned |
+| 1: MVP web audits | **Built** and on `main`, apart from what the owner deferred to the final phase. Stage 1a: 14 of 16 items built; stage 1b: 5 of 9 built and 3 partly | Razorpay and `price_quote`; granular admin roles and two-person approval; Bedrock; plan versions and coupon stacking; the 508, EU and international VPAT chapters; our own accessibility conformance report, statement and screen reader pass; specialist sign-off; legal page text. Listed under Phase 1 |
+| 3: Documents and eBooks | **PDF, Word and PowerPoint complete and on `main`; paused 2026-12-01.** Audit, guided fix, AI-drafted fixes, human review (PDF) and data policy are built and tested | A numbered backlog, `P3-01` to `P3-29`, under Phase 3: EPUB3, page previews and the remaining editors, the report file, review and `/v1` follow-ups, runbooks, hardening, and items that need the owner or a specialist |
+| 2: Deep web audit and monetisation | **Next.** The Enterprise security track (3.22: own storage, own AI models) is built first, for a customer demo around 2026-12-08. No code for it is on `main` yet | The whole phase; scope and exit criteria under Phase 2 |
+| 4: Audio and video | Not started | The whole phase |
+| 5: Mobile | Not started | The whole phase, then the refunds and support-ticket work that is placed last |
+
+Work outside the phases: the interface redesign (pull request #4, side navigation and a dashboard) and a single-box AWS **demo** deployment (pull request #5, `deploy/` and [DEPLOY-AWS.md](DEPLOY-AWS.md); not a production setup, no virus scanning, see backlog item P3-25).
+
 ### Phase 0: Foundations
 
 **Scope**
@@ -1054,6 +1068,8 @@ Each phase ends with exit criteria, not dates, because timelines depend on team 
 
 ### Phase 3: Documents and eBooks
 
+*Paused 2026-12-01 by the owner, with PDF, Word and PowerPoint complete. The backlog and its ids are under "Pending backlog" below.*
+
 *Decision (2026-11-28): this phase now runs before Phase 2. Confirm with the 5 to 10 prospect interviews in open decision 14 before committing the whole phase.*
 
 **Moved forward into this phase**
@@ -1087,25 +1103,87 @@ Sell "audit plus guided fix" first. Automatic remediation of a PDF is much harde
 - Upload safety tests pass: a malicious PDF, a zip bomb and an oversized file are all refused, and no customer file leaves the allowed region or is kept past its retention limit.
 - Human review cost per document is measured, and the plan quotas cover it.
 
-**Status (2026-11-28, in progress on branch `phase-3`).** Slice 1 of the build order, upload safety (including the customer upload screen), is built; the PDF audit (slice 2) is built apart from page previews and an audit report file. Everything an administrator might want to tune is a setting (`documents.uploads`, `documents.safety`, `documents.retention`, the `documents` feature flag), editable in `/admin` at global, plan or organisation scope, plus a read-and-act Documents tab.
+**Status (2026-12-01): paused by the owner with PDF, Word and PowerPoint work complete and on `main`.** The audit, guided fix, AI-drafted fixes, human review and data policy for those three formats are built, tested and merged (pull requests #3 and #5). EPUB3, the page previews and the remaining editors, the report file, and a set of hardening and follow-up items are the backlog below. Each backlog item has an id (`P3-nn`) so it can be picked up later without re-reading the history. Everything an administrator might tune is a setting (`documents.uploads`, `documents.safety`, `documents.retention`, `documents.review`, `documents.office_checks`, `documents.ai_fix`, `data.regions`, `data.controls`, `data.policy`) plus the `documents` and `human_review` feature flags, editable in `/admin` at global, plan or organisation scope.
 
-| Story | Slice | Status |
+**Verified at the last merge (pull request #5):** 873 API tests and 313 browser tests (with accessibility checks in light and dark) pass, lint, format and the migrations check (up, down to base, up, models match) pass, and every CI job on `main` was green after the merge. Real veraPDF and a real ClamAV were exercised during development.
+
+#### Completed
+
+| Area | What exists | Where |
 |---|---|---|
-| Storage layer: S3 API behind a small interface, per-file envelope encryption bound to the object key ([ADR 0020](adr/0020-document-storage-and-upload-safety.md)) | 1 | Built and tested against the real local store |
-| Upload safety: kind decided from the bytes, size and page limits, zip-bomb and unsafe-path checks, password and active-content policy, ClamAV scan that fails closed, hostile files erased at once | 1 | Built. Tested with a fake scanner and against a real ClamAV (EICAR in a .docx is refused and erased; the ADR lists what ClamAV does not catch) |
-| Retention, deletion on request, tombstones, hourly sweep, stuck-upload re-queue | 1 | Built |
-| Admin Documents module: scanner and store health, pipeline counts, refusal reasons, retry files that failed on our side, run the sweep | 1 | Built (API + `/admin` tab, axe in both colour schemes) |
-| Customer upload screen and document list (`/workspace/documents`): limits and retention explained up front, plain-word statuses, download, delete with confirmation, refreshes while a file is checked | 1 | Built (axe in both colour schemes; Tab and Enter path tested) |
-| PDF audit: veraPDF PDF/UA-1 check with plain-language findings, three direct checks (scanned pages, bookmarks, facts), `document_pages_monthly` page quota with reserve and settle, results page, `/v1/documents` ([ADR 0021](adr/0021-pdf-audit.md)) | 2 | Built and tested against real veraPDF. Not yet: page previews with marked problem areas, an audit report file, a webhook event, AI layout analysis |
-| Per-organisation data policy: retention (shorter than the plan only, also applied to stored files), storage region (a file never leaves its region), human review on or off, AI on documents off by default and fail-closed at the AI gateway by zero-retention and processing region, deletion of everything on request ([ADR 0024](adr/0024-data-policy.md)) | 2 to 3 | Built and tested (API, gateway, browser with accessibility checks). Not yet: reviewer region rule, bulk export, an end-to-end AI feature on documents |
-| Granular reviewer role, human-review unit cost | 3 | Built with human review (ADR 0023) |
-| Guided fix for tagged PDFs: title and language, alternative text per figure, heading levels; fixed copy built from the original, re-checked and gated ([ADR 0022](adr/0022-guided-pdf-fix.md)) | 3 | Built and tested against real veraPDF (page-quota charged on success, given back on failure or refusal by the gate). Not yet: page previews, reading-order and table-header editors, tagging of untagged files, `/v1` fix endpoints |
-| Human review: `REVIEWER` platform role (same two-step policy as administrators), customer consent, minimal queue, claim with database-enforced access and customer-visible audit trail, same fix editor, deliver or decline with a reason, review credits, target time and measured unit cost, `/admin` Reviews tab ([ADR 0023](adr/0023-human-review.md)) | 3 | Built and tested (API, database access rules, browser with accessibility checks). Not yet: side-by-side page previews, alerts when a review is overdue, reviewer assignment rules, `/v1` endpoints |
-| Word and PowerPoint audits: 24 checks read from the file's XML, plain language with steps in Office's menus, thresholds as admin settings, same quota and results as PDFs ([ADR 0025](adr/0025-word-and-powerpoint-audits.md)) | 4 | Built and tested on real generated files. Fixing them is in the next row. Not yet: human review for them, colour contrast |
-| Guided fix for Word and PowerPoint, and AI-drafted fixes for all three kinds: title, language, picture descriptions (from the picture when a vision model is set up, else from the words around it), slide titles, heading order, table header rows; the person checks every draft, then a copy is built, re-checked and gated; AI goes through the gateway and the data policy ([ADR 0026](adr/0026-office-fix-and-ai-drafts.md)) | 3 | Built and tested on real generated files, with a stubbed model and with hostile model output. Not yet: AI descriptions for vector figures in PDFs and untagged PDFs, marking images decorative, colour contrast, a per-plan AI allowance (drafts are limited by the organisation's AI budget only), human review for Word and PowerPoint |
-| EPUB3 | 5 | Not started |
+| Storage and encryption | S3-API storage behind a small interface; every file encrypted by us (AES-256-GCM, a key per file bound to its object key); regions (a file never leaves the one it was written to) | [ADR 0020](adr/0020-document-storage-and-upload-safety.md), [0024](adr/0024-data-policy.md) |
+| Upload safety | File kind decided from the bytes; size, page and zip-bomb limits; unsafe paths, macros, scripts, password protection and XML entity attacks refused; ClamAV scan that fails closed; hostile files erased at once | ADR 0020 |
+| Retention and deletion | Retention per plan or organisation, hourly sweep, deletion on request, tombstones, re-queue of stuck uploads | ADR 0020 |
+| Customer screens | `/workspace/documents` (upload, list, download, delete), results page, fix editor, review request panel, `/org/data-policy` | ADR 0020 to 0024 |
+| PDF audit | veraPDF PDF/UA-1 findings in plain language, scanned-page and bookmark checks, honest "not a guarantee" wording, `document_pages_monthly` quota (reserve, settle once, give back on our faults) | [ADR 0021](adr/0021-pdf-audit.md) |
+| Word and PowerPoint audit | 24 checks read from the file's XML (title, language, alt text including file-name alt text, table headers, headings, link text, hand-made lists, floating content, slide titles, reading order, charts, small text, media); thresholds are a setting; Word pages estimated from the text for the quota | [ADR 0025](adr/0025-word-and-powerpoint-audits.md) |
+| Guided fix, PDF | Title, language, alternative text per figure, heading levels, made in a **copy**, re-checked, and refused if it makes anything serious worse; the PDF/UA label is never added automatically | [ADR 0022](adr/0022-guided-pdf-fix.md) |
+| Guided fix, Word and PowerPoint, and AI-drafted fixes | Title, language, picture descriptions, slide titles, heading order, table header rows for Word and PowerPoint; AI drafts for all three kinds (a picture described from the picture when a vision model is set up, else from the words around it; vector figures in tagged PDFs rendered and described); a person checks every draft before a copy is built; every model request goes through the AI gateway under the organisation's data policy | [ADR 0026](adr/0026-office-fix-and-ai-drafts.md) |
+| Human review (PDF) | `REVIEWER` platform role with the same two-step policy as administrators; customer consent; a queue that shows counts only; claim with database-enforced access; every access in the customer's audit log; same fix editor; deliver or decline with a reason; review credits; measured turnaround and unit cost; `/admin` Reviews tab | [ADR 0023](adr/0023-human-review.md) |
+| Data policy | Retention (shorter than the plan only, also applied to stored files), storage region, human review on or off, AI on documents off by default and fail-closed at the gateway by zero-retention and processing region, delete everything on request | ADR 0024 |
+| Admin module | `/admin` Documents tab (scanner and per-region storage health, pipeline, refusal reasons, retry files that failed on our side, run the sweep) and Reviews tab | ADR 0020, 0023 |
+| Public API | `/v1/documents`: upload, list, get, download, delete, start an audit, read findings (scopes `documents:read` and `documents:write`, idempotent upload and audit) | ADR 0021 |
+| Database | Migrations 0018 to 0023 | |
 
-**Open items found while building slice 1.** (1) The shared `Table` component renders a keyboard grid, so a keyboard user cannot reach a button inside a table cell with the Tab key (focus stops on the row and then leaves the table). This predates Phase 3 and affects, for example, the Runbook buttons in Operations; the new Documents tab avoids it by using a list. The component needs a decision (native table semantics for data tables, or keep the grid and add arrow-key help). (2) The document scan runs in the shared documents worker; the plan's "no network" sandbox is still to do (ADR 0020, known limits).
+#### Pending backlog
+
+Sizes are rough and relative: **S** a day or less, **M** a few days, **L** a week or more. "Owner" means it needs a decision or input from you, not code.
+
+| Id | Item | Type | Size | Notes and dependencies |
+|---|---|---|---|---|
+| P3-21 | Strip control characters (such as a null byte) from alternative text and titles in the fix plan | Bug | S | Today they pass validation and make the Word or PowerPoint build raise, so the customer sees a misleading "problem on our side". Fix in the `FixPlan` validators. Do first |
+| P3-20 | Per-plan allowance and rate limit for AI suggestion runs | Hardening | S to M | Runs are capped only by the organisation's AI route budget, which has no default. Needed before AI is enabled for any customer |
+| P3-18 | Document runbooks | Operations | S | Scanner down, stuck uploads and audits, failed fix builds, AI runs, overdue review queue. The plan asks for them; none exist for documents yet |
+| P3-14 | Overdue-review alerts and an `/admin/ops` incident | Build | S | The Reviews tab shows overdue counts; nothing alerts |
+| P3-11 | Webhook events for documents (audit finished, fix built) | Build | S | `review.completed` exists; the others do not |
+| P3-17 | Reviewer password change and onboarding screen | Build | S | Today the owner sets a new password in `/admin` |
+| P3-01 | EPUB3 audit: EPUBCheck, Ace, accessibility metadata in `package.opf`, landmarks, alt text, MathML | Build | L | Not started. Needs a Java runtime and Node in the documents worker image. Uploads already accept `.epub` |
+| P3-02 | EPUB3 guided fix and AI drafts | Build | M | After P3-01 |
+| P3-03 | Page previews with the problem areas marked (customer and reviewer, side by side) | Build | L | PDF pages can be rendered with the library already in the worker; Word and PowerPoint need a conversion step (decision needed) |
+| P3-04 | Reading-order editor with move up and move down buttons (never drag-only, SC 2.5.7) | Build | L | PDF and Office |
+| P3-05 | Table header editor for PDFs | Build | M | Office table header rows are already fixable |
+| P3-06 | Automatic tagging of untagged PDFs | Build / research | L | Untagged files can only have title and language set today. Probably a person plus a tool; decide the approach first |
+| P3-07 | Mark images as decorative (PDF artifacts, Office) | Build | M | |
+| P3-08 | Colour-contrast checks for Word, PowerPoint and PDF | Build | M to L | Needs the effective colours after themes and styles are resolved |
+| P3-09 | AI descriptions for vector figures in untagged PDFs | Build | M | Tagged PDFs are done |
+| P3-10 | Audit and remediation report file (PDF and Word) with before and after | Build | M | Uses the template system (3.14); the plan's remediation report template |
+| P3-12 | `/v1` endpoints for fixes, AI drafts and reviews | Build | M | Only audits, upload, list, download and delete exist |
+| P3-13 | Human review for Word and PowerPoint | Build | M | Reviews are PDF-only today; the same editor can be reused |
+| P3-15 | Reviewer assignment rules, skills and fair share | Build | M | Today it is one shared queue, oldest deadline first |
+| P3-16 | Reviewer region rule in the data policy | Build | M | Reviewers can see a file from wherever they work; an organisation that needs a region must switch human review off |
+| P3-19 | Sandboxed documents worker (no network, short-lived containers) | Hardening | L | The worker parses untrusted files, including with a native PDF renderer. See ADR 0020 known limits |
+| P3-22 | Data policy extras: bulk export before deleting, moving files between regions, region-aware backups | Build | M each | |
+| P3-23 | Fold the document validators into the validation layer (3.13) | Build | M | Today veraPDF's re-check gates every fix; not yet shared with the generic validation layer or with EPUBCheck and Ace |
+| P3-24 | Shared `Table` component: buttons inside its cells cannot be reached with the Tab key | Decision, then build | M | Pre-existing. Native table semantics, or keep the grid and add arrow-key help. Many browser tests use the grid role |
+| P3-25 | Virus scanning on the AWS demo box | Operations | S to M | It runs `ENV=development` with `malware_scan` off because ClamAV needs 1 to 1.5 GB ([DEPLOY-AWS.md](DEPLOY-AWS.md)). Keep real customer files off it until this is done |
+| P3-26 | Accessibility specialist reviews the rule wording | Owner | | 11 PDF rules, 24 Word and PowerPoint checks, the AI prompts and the review consent text, all still drafts |
+| P3-27 | Set real plan limits for document pages and reviews, and price from measured review cost | Owner | | The limits in the migrations (pages 50 / 500 / 3000 / unlimited; reviews 0 / 2 / 20 / unlimited) are placeholders |
+| P3-28 | Interview 5 to 10 prospects (open decision 14) before committing more of Phase 3 | Owner | | The plan asked for this before committing the whole phase |
+| P3-29 | Legal review of the consent wording shown when asking a person to check a document | Owner | | The text is ours |
+
+#### Exit criteria: where each stands
+
+| Criterion | State |
+|---|---|
+| Remediated files pass their validators, and a specialist confirms reading order on a sample set | **Partly.** Every fix is re-checked and refused if it makes anything serious worse, and this is tested on generated Word, PowerPoint and PDF files. Not done: real customer-style files, and the specialist's review of reading order (P3-04, P3-26) |
+| Human review turnaround measured | **Mechanism built** (target hours, share finished on time, average time, in `/admin` Reviews). No real reviews have been done yet |
+| Upload safety: a malicious PDF, a zip bomb and an oversized file refused; no file leaves its region or outlives its retention | **Met in tests.** Not yet true of the AWS demo box, which has no virus scan (P3-25) |
+| Human review cost per document measured, and plan quotas cover it | **Mechanism built** (the hourly cost setting gives a cost per review and per page). Needs real reviews and real limits (P3-27) |
+
+#### Open items and risks
+
+- **AI cost:** no per-plan allowance (P3-20). AI on documents is off per organisation by default and no model is configured for the task by default, which limits the exposure for now.
+- **Untrusted files in a shared worker** (P3-19), now including a native PDF page renderer.
+- **The shared `Table` Tab-key defect** (P3-24).
+- **Rule wording is draft** until a specialist reviews it (P3-26). Findings never claim conformance, and every result says so.
+- **Intermittent test:** `apikeys.spec.ts` (light) failed in two full browser runs locally and passed more than 140 repeats; it looks like cold-start timing.
+
+#### Resuming this phase
+
+- **Where the work is:** pull request #3 (PDF slices, ADR 0020 to 0024) and pull request #5 (Word, PowerPoint, AI drafts, ADR 0025 and 0026, and the AWS demo deployment). Both are merged. A local branch `phase-3-office` duplicates merged work and can be deleted.
+- **After a UI change, rebuild the dev stack** (`docker compose up -d --build`), or the screens at :3000 will be the old ones.
+- **What CI checks that a quick local run does not:** `ruff format --check` over `libs apps/api workers`; `alembic upgrade head`, `downgrade base`, `upgrade head` and `alembic check` (every index in a migration must also be declared on the model, including partial unique indexes); the scanner tests need the built engine bundles (`pnpm --filter @a11y/engine-bundles build`); CI loads `.env.example`, so a test must not depend on a value only your own `.env` sets (for example `PUBLIC_API_URL`); gitleaks flags a literal `"password": "..."` even in tests, so use named constants.
+- **To test a branch exactly as pushed without disturbing a working tree:** use a separate `git worktree`, point `PYTHONPATH` at it (the Python packages are installed editable from the main tree), build the engine bundles there, and symlink `.env`.
 
 ### Phase 4: Audio and video
 
