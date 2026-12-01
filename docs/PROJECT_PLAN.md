@@ -1,6 +1,6 @@
 # Project Plan: Omni-Channel AI Accessibility Platform
 
-**Status:** Draft v4 · 2026-11-27. v2 added model tiering and validation, templates-first reporting and notifications, the self-healing Ops Agent and Razorpay billing (3.13 to 3.16). v3 added the Phase 1 staging (1a and 1b) around work already built, the public API and enterprise integrations (3.17), and positioning, unit economics and trust (3.18). v4 adds subscription, discount and coupon management (3.19), the accessibility knowledge base with AI-assisted article authoring (3.20), and refunds and support tickets in the admin area (3.21). All v4 additions are additive and do not change Phase 1 work in progress.
+**Status:** Draft v4 · 2026-11-27. v2 added model tiering and validation, templates-first reporting and notifications, the self-healing Ops Agent and Razorpay billing (3.13 to 3.16). v3 added the Phase 1 staging (1a and 1b) around work already built, the public API and enterprise integrations (3.17), and positioning, unit economics and trust (3.18). v4 adds subscription, discount and coupon management (3.19), the accessibility knowledge base with AI-assisted article authoring (3.20), and refunds and support tickets in the admin area (3.21). All v4 additions are additive and do not change Phase 1 work in progress. v5 (2026-12-01) adds Enterprise security settings, own cloud storage (S3 first) and own AI models by input kind (3.22), and makes that the first priority of Phase 2.
 **Inputs:** [MASTER_BUILD_PROMPT.md](MASTER_BUILD_PROMPT.md) (product spec) · [ARCHITECTURE.md](ARCHITECTURE.md) (blueprint)
 
 This plan sets out the build order and the changes recommended to the spec. It also commits us to making our own product accessible: an accessibility vendor whose app fails WCAG will not win enterprise or government deals.
@@ -28,6 +28,7 @@ This plan sets out the build order and the changes recommended to the spec. It a
 17. **Manage plans, discounts and coupons as versioned data, with one pricing function.** Plan versions with grandfathering, per-customer overrides, add-ons, automatic promotions and coupon campaigns, all feeding a single `price_quote` function that checkout, Payment Links, invoices and the pricing page share. See [section 3.19](#319-subscription-pricing-and-promotions-management).
 18. **Publish accessibility articles, drafted by AI and published by people.** A knowledge base at `/learn`, with a Content Agent that plans, drafts, validates (our own scanner checks every code sample) and refreshes articles, and never publishes without a named human reviewer. See [section 3.20](#320-accessibility-knowledge-base-article-management-and-ai-authoring).
 19. **Keep refunds and support in the admin area, small and auditable.** A policy-driven refund workflow with approvals and credit notes, and a lightweight built-in ticket system with SLA timers, both on the existing template, notification and audit systems. See [section 3.21](#321-refunds-and-support-tickets-admin-area).
+20. **Let Enterprise customers keep their data and their AI in their own accounts.** A `/org/security` hub with their own S3 bucket (no silent fallback to our storage) and their own model endpoints and keys for text, image, audio and video. It is the first priority of Phase 2, for an enterprise demo. See [section 3.22](#322-enterprise-security-settings-own-storage-and-own-models).
 
 ---
 
@@ -309,6 +310,7 @@ AIUsage         org_id, job_id, task_key, model_id, tokens_in/out, cost, latency
 | **Email and notifications** | Provider (SMTP / SES / other), sender identity, templates, and which event sends what to whom and when (3.14) | 1 |
 | **Feature flags** | Global, per plan, per tenant, percentage rollout, kill switches | 1 |
 | **Payment gateway and tax** | Razorpay account (mode, keys, webhook secret), plan sync, GST settings, invoice series, dunning and grace periods (3.16) | 1 (payment links), 2 (subscriptions) |
+| **Enterprise own storage and own models** | Per organisation: connected S3 bucket (mode, bucket, region, endpoint, write-only credentials), own model slots for text, image, audio and video (provider type, endpoint, write-only key, model name), allowed tasks, platform fallback; platform side: entitlements `byo_storage` and `byok_ai`, per-organisation kill switches (3.22) | 2 (priority track) |
 | **Auth and security policy** | SSO providers per tenant, MFA enforcement, session length, password policy, IP allow-lists | 1 (admin MFA), 2 (the rest) |
 | **White-label defaults** | Allowed customisations per plan, report branding | 2 |
 | **Data retention** | Retention period per plan and asset type, deletion schedules | 2 |
@@ -841,13 +843,76 @@ Other cases covered: payments made through Payment Links or bank transfer (the t
 
 **Settings (3.11.3):** refund policy and thresholds, ticket categories, priorities and SLA targets, canned replies, satisfaction survey on or off, retention, AI help on or off.
 
+### 3.22 Enterprise security settings: own storage and own models
+
+**Why now.** Large customers ask two questions before they sign: where do our files live, and which AI sees them. Both answers must be "in our own account". This section is a priority track at the start of Phase 2 (see Phase 2), because it is wanted for a customer meeting on or about 2026-12-08. The scope below is split into a **demo slice** that must work on that date and the **follow-on** that makes it production-grade. Everything is additive: the platform's own storage and the existing own-AI-key page keep working.
+
+**What exists.** (1) Storage: files go through one `ObjectStore` interface, each file is encrypted by us before upload with a per-file key (ADR 0020), and an administrator defines storage **regions** (`data.regions`), each a bucket and endpoint, but all with the platform's own credentials. (2) Own AI accounts (`ai.byok`, `/org/ai`): an organisation can use its own OpenAI, Azure OpenAI or DeepSeek account, with write-only keys and an SSRF guard. The gateway tries those models first and meters them as the customer's own spend. (3) Per-organisation data policy (ADR 0024): retention, region, and AI on documents on or off.
+
+**What is missing.** A customer cannot point us at **its own bucket**. A customer cannot give an **endpoint** of its own (a self-hosted or gateway model), and the model list is not organised by **kind of input**: text, image, audio, video.
+
+**Where it lives.** A new `/org/security` page (Enterprise only) groups the organisation's security settings in one place: *Storage* (new), *AI models* (the existing page, extended), *Data policy* (existing), and an *Activity* list of every change to these settings. SSO, SCIM, IP allow-lists and session length (3.11.3) join it later.
+
+**A. Own cloud storage (S3 first)**
+
+| Topic | Design |
+|---|---|
+| **What it covers** | New customer files: uploads, remediated files, generated reports and screenshots. Our database keeps only metadata (names, sizes, status, findings), the same as today. The stored object key is `a11y/<organisation>/<file>` so the customer's bucket policy can be limited to that prefix. |
+| **Connection modes** | **Demo slice:** bucket, region and an access key pair (also covers S3-compatible stores through an endpoint address). **Follow-on, recommended:** a cross-account IAM role that our platform assumes, with a per-organisation External ID so a third party cannot trick us into using the role. The role mode stores no long-lived secret for the customer. The page shows a ready-made least-privilege policy to copy: `PutObject`, `GetObject`, `DeleteObject` and `ListBucket` on the one prefix. |
+| **Secrets** | Access keys are write-only and encrypted with the master key, like every other secret (3.11.1). They are never shown again, never logged and never sent to the browser. |
+| **Test connection** | Writes a small probe object, reads it back, deletes it and reports the exact failure: bucket not found, wrong region, access denied (and for which action), clock skew, or an unreachable endpoint. Saving is blocked until a test passes. A scheduled health check repeats it. |
+| **Encryption** | Our per-file envelope encryption stays on by default, so the customer's bucket holds ciphertext that only the platform can open. This is the strongest default but it means the customer cannot read the files directly from the bucket. **Open decision:** offer a second mode where the customer's own KMS key (SSE-KMS) protects the objects and the files are readable by them. The platform-side envelope layer would then be optional. |
+| **No silent fallback** | If the customer's bucket cannot be reached (key revoked, bucket deleted, outage), the affected jobs fail with a clear reason, the credits are returned, the organisation admins are notified and a health warning shows. Files are **never** quietly written to platform storage instead. This is the same rule as regions today. |
+| **Data policy** | Customer storage is another storage target. The strictest-wins rule of ADR 0024 still applies: retention is enforced by our retention job, which deletes in the customer's bucket. A file records which target holds it, and reads and deletes go only there. |
+| **Custom endpoints** | Only public HTTPS endpoints, resolved and checked by the same SSRF guard as the scanner (3.6): no private or link-local addresses, no redirects to them. A store inside a private network needs private connectivity, which is out of scope for now. |
+| **Gating and safety** | A plan entitlement `byo_storage` (Enterprise), checked at use time so a downgrade stops it. A platform kill switch per organisation. Changing it needs a recent re-authentication and, where MFA is on, a fresh MFA check. Every change is audited and emailed to the organisation's admins. Our own role never needs list or delete rights outside the prefix. |
+| **Disconnect and exit** | Disconnecting stops new writes there. Existing files stay in the customer's bucket and remain readable by us until retention deletes them or the customer moves them. On account closure we delete what we hold, and the customer owns what is in its own bucket. |
+| **Moving existing files** | Follow-on. A background job copies each existing file to the customer's bucket, verifies it, switches the pointer and then deletes the original, with progress and the ability to resume. |
+
+**B. Own AI models, by kind of input**
+
+The existing own-key page lets an organisation add providers and models and order them. This extends it with two things: a **custom endpoint** and **one slot per kind of input**.
+
+| Slot | What it is used for | When it is used |
+|---|---|---|
+| **Text** | Code fixes, explanations, document fixes, report text | Now |
+| **Image** (vision) | Alt text and figure descriptions, screenshots, vision audit | Now (document figures); Phase 2 (vision audit) |
+| **Audio** (speech to text, optionally text to speech) | Transcripts and captions, audio description voices | Phase 4 |
+| **Video** | Video understanding, if the customer has such a model; otherwise key frames go to the image slot | Phase 4 |
+
+Each slot needs only: **provider type, endpoint (when the provider needs one), API key (write-only) and model name**. Details such as the context size and cost are optional, because the customer pays its own provider. Not every customer fills every slot.
+- **Provider types for own models:** OpenAI, Azure OpenAI, DeepSeek (existing), plus **Anthropic** and **OpenAI-compatible with a custom endpoint** (vLLM, a company gateway, a self-hosted model). AWS Bedrock follows with the deferred Bedrock adapter. Everything else stays a platform-admin choice.
+- **Endpoint rules:** public HTTPS only, SSRF-guarded, no credentials in the URL, a size limit on responses, and a request timeout. Azure keeps its fixed-host check.
+- **Test each slot:** a one-line sample call per slot (a short text prompt, a tiny test image, a short audio clip) with the result and the cost shown. Audio and video slots can be saved and tested before the features that use them exist, so the customer sees them in the page now.
+- **Routing:** the gateway resolves a task to a slot by the kind of input, then tries the organisation's model first. `only_tasks` limits which tasks use the customer's models, and `fallback_to_platform` (off by default) decides whether the platform's models are used if the customer's fail. For customers who require that no data leaves their own accounts, "own models only" refuses the platform fallback and the AI step is skipped with a message.
+- **Metering:** calls are counted as the customer's own spend and never against platform budgets (existing behaviour). Tokens and errors per slot show on the page.
+- **Gating:** the existing `byok_ai` entitlement. A customer with both own storage and own models keeps its data and its AI inside its own accounts, which is the point of this section.
+
+**C. The security hub and its controls**
+- `/org/security` shows a status for each area (Connected and healthy, Warning, Not set up), the last test, and the last change with who made it.
+- Only an organisation administrator can change these settings. Changes need a recent re-authentication, are written to the audit log and notified by email (templates, 3.14).
+- The platform admin sees which organisations use own storage or own models, their health, and can switch either off per organisation.
+- The page meets section 2 in full: each status is text as well as colour, secrets are never in the DOM, a failed test is announced and moves focus to the message, and the policy snippet to copy is reachable by keyboard.
+
+**Testing.** Contract tests against the real local S3 store and an in-memory fake; tests that a file never lands in platform storage when the customer's store fails; tenant-isolation tests (one organisation can neither read nor use another's connection); secret-handling tests (never returned by the API, never logged); SSRF tests for both endpoint kinds; entitlement and downgrade tests; and a fault-injection test that revokes the key mid-job. An ADR (0027) records the design before the build.
+
+**Demo slice for 2026-12-08, in priority order**
+1. `/org/security` with *Storage*: connect an S3 bucket by access key, test connection, new uploads and reports go to it, and a file shows which target holds it.
+2. Failure behaviour: revoke the key, show the clear failure, the returned credits and the notification.
+3. *AI models*: a custom OpenAI-compatible endpoint plus the text and image slots, with test calls, used by a real document or code-fix task.
+4. Audio and video slots saved and tested (not yet used by features).
+5. Activity list and the platform admin overview.
+6. A prepared demo script and a sandbox bucket for the meeting.
+
+**Follow-on (after the demo):** cross-account role mode, the customer-KMS decision, moving existing files, scheduled health checks, Bedrock, and SSO, SCIM and IP allow-lists in the same hub.
+
 ---
 
 ## 4. Phased build plan
 
 Each phase ends with exit criteria, not dates, because timelines depend on team size. Accessibility gates from section 2.6 apply from Phase 0 onward.
 
-**Build order (decided 2026-11-28): Phase 0, Phase 1, Phase 3, Phase 2, Phase 4, Phase 5.** Documents and eBooks (Phase 3) now come before the deep web audit and monetisation work (Phase 2), because documents are the stronger wedge (3.18) and the document tooling is already partly in place. The phase numbers are kept so existing references still work. Four items move forward from Phase 2 and the web backlog into Phase 3; they are listed under Phase 3.
+**Build order (decided 2026-11-28): Phase 0, Phase 1, Phase 3, Phase 2, Phase 4, Phase 5.** Documents and eBooks (Phase 3) now come before the deep web audit and monetisation work (Phase 2), because documents are the stronger wedge (3.18) and the document tooling is already partly in place. The phase numbers are kept so existing references still work. **Update 2026-12-01:** the Enterprise security track (3.22: own S3 storage and own AI models) is pulled to the front of Phase 2 and built next, ahead of the remaining Phase 3 slices, for a customer demo; the rest of the order is unchanged. Four items move forward from Phase 2 and the web backlog into Phase 3; they are listed under Phase 3.
 
 ### Phase 0: Foundations
 
@@ -956,7 +1021,10 @@ Each phase ends with exit criteria, not dates, because timelines depend on team 
 
 *Runs after Phase 3 (build order above). Its exit criteria are unchanged. Per-organisation data policy moves forward into Phase 3; SSO and SCIM move forward again if a large enterprise deal needs them first.*
 
+**Priority track, first in Phase 2 (decided 2026-12-01): Enterprise security settings (3.22).** The customer-facing demo is wanted by about 2026-12-08, so this track is built before the rest of Phase 2 and ahead of the remaining Phase 3 slices. It has two parts: **own cloud storage (S3 first)**, and **own AI models for text, image, audio and video**, both under `/org/security`. The demo slice and the follow-on are listed in 3.22. The remaining Phase 2 scope below is unchanged and starts after this track.
+
 **Scope**
+- **Enterprise security settings (3.22):** `/org/security` hub; own S3 storage with test connection, no silent fallback, audit and notifications; own AI models with a custom endpoint and a slot per input kind (text, image, audio, video); platform admin overview and kill switches. Follow-on: cross-account role mode, moving existing files, customer-managed keys.
 - Authenticated scans (encrypted `storageState`, recorded login scripts).
 - Deterministic keyboard and focus-trap agent, with LLM interpretation of anomalies.
 - Virtual screen reader transcript in the workbench (spoken log next to the issue).
@@ -969,11 +1037,12 @@ Each phase ends with exit criteria, not dates, because timelines depend on team 
 - **Subscription and promotions, round 2 (3.19):** automatic promotions, add-ons and top-ups, eligibility discounts (non-profit, education, government), partner and referral attribution, coupon analytics, and the pricing page generated from published plan versions.
 - **Accessibility knowledge base (3.20):** article data model and workflow, `/admin/content` editor and review queue, public `/learn` with search, RSS and sitemap, "Learn more" links from rule pages, and the accessibility publishing gate. About 20 human-written, reviewed articles first. Then the Content Agent in **draft-only** mode: plan, ground, draft, validate (V1 code-sample check with our scanner, V2 fact check), refresh when a standard or rule changes, and reviewed translations.
 - Super Admin: MRR/ARR, trial conversion, AI FinOps (token cost per tenant), budget caps.
-- Configuration, round 2: payment gateway registry, tax settings, bring-your-own AI key for Enterprise, per-org data policy (regions, zero retention), prompt versioning with evaluation-gated activation, staged rollouts, two-person approval for high-risk changes.
+- Configuration, round 2: payment gateway registry, tax settings, bring-your-own AI key for Enterprise (the first version exists; it is extended in the priority track above), per-org data policy (regions, zero retention), prompt versioning with evaluation-gated activation, staged rollouts, two-person approval for high-risk changes.
 - White-label: contrast-validated brand colours, custom report branding.
 - **Enterprise integrations (3.17):** OAuth 2.0 client credentials, Python and TypeScript SDKs, the `a11y` CLI with a GitHub Action and a GitLab CI template, Jira and GitHub issue sync, Slack and Teams, SSO (SAML/OIDC) with SCIM 2.0 provisioning, and the finding-lifecycle and monitor endpoints. SSO and SCIM are required before large enterprise deals.
 
 **Exit criteria**
+- Enterprise security track (3.22): an Enterprise organisation connects its own S3 bucket, and new uploads, remediated files and reports are stored only there (verified by listing the platform store). Revoking the key mid-job ends in a clear failure, returned credits and a notification, with nothing written to platform storage. A customer-supplied model endpoint serves a real task, and the text, image, audio and video slots can each be saved and tested. No secret is ever returned by the API or logged, SSRF and cross-tenant tests pass, and the page passes the accessibility gates.
 - Self-serve trial → paid conversion works end to end without staff involvement.
 - AI features pass the evaluation harness; per-tenant AI cost visible and capped.
 - Release screen-reader matrix (section 2.6) passed.
@@ -1095,7 +1164,10 @@ Sell "audit plus guided fix" first. Automatic remediation of a PDF is much harde
 | 22 | Source licences for the article source pack | Confirm the licence terms of each source (W3C documents, legal texts) in an ADR before building the pack; paraphrase and cite (3.20) |
 | 23 | Refund policy | Window, pro-rata rules, non-refundable items and approval thresholds are set by the business and reviewed by the chartered accountant and legal advisor, then stored as settings (3.21) |
 | 24 | Support scope and timing | A small built-in ticket system in Phase 5 as requested; move earlier if design partners need it; sync to an external helpdesk if volume grows (3.21) |
-| 25 | Build order | Phase 3 (documents and eBooks) runs before Phase 2 (decided 2026-11-28). Revisit after design-partner feedback and the prospect interviews (decision 14) |
+| 25 | Build order | Phase 3 (documents and eBooks) runs before Phase 2 (decided 2026-11-28). Revisit after design-partner feedback and the prospect interviews (decision 14) **Update 2026-12-01:** the Enterprise security track (3.22) is built first in Phase 2, ahead of the remaining Phase 3 slices. |
+| 26 | Encryption of files in a customer's own bucket | Keep our per-file envelope encryption by default (the customer holds ciphertext only we can open); decide whether to add a customer-KMS mode where the customer can read its own files (3.22). Needs the first Enterprise customer's view |
+| 27 | How a customer connects its bucket | Access keys for the demo; cross-account role with External ID as the recommended default straight after (3.22). Confirm which AWS principal assumes the role in our deployment |
+| 28 | Private connectivity to a customer's storage or model endpoint | Public HTTPS only for now; private link or peering only when a customer requires it (3.22) |
 
 ## 6. Top risks
 
@@ -1127,4 +1199,8 @@ Sell "audit plus guided fix" first. Automatic remediation of a PDF is much harde
 | Search penalties or lost trust from mass-produced AI content | Draft-only, weekly cap, original verified examples, `noindex` until reviewed, AI disclosure (3.20) |
 | Our own articles are inaccessible | The publish gate runs our scanner on the rendered page and blocks on failure (3.20) |
 | Refund errors or fraud (over-refund, refund-then-retrial) | One eligibility function, capped at captured amount, two-person approval, webhook-confirmed status, credit notes, reconciliation, abuse flags (3.21) |
+| A customer's storage credentials leak, or are used against another tenant | Write-only encrypted secrets, never logged or returned, least-privilege policy limited to one prefix, role mode with External ID, per-organisation isolation tests, kill switch, audit and email on change (3.22) |
+| A customer-supplied endpoint is abused to reach our internal network (SSRF) | Public HTTPS only, resolution and IP checks, no private ranges or redirects to them, size and time limits, same guard as the scanner (3.6, 3.22) |
+| Customer storage fails and files silently land elsewhere | No fallback to platform storage; the job fails with a reason, credits return, admins are notified, plus a health check (3.22) |
+| The demo track is too large for the time available | The demo slice is split from the follow-on; role mode, moving files, customer KMS and Bedrock are explicitly after the demo (3.22) |
 | Support data leaks between tenants, or internal notes reach customers | RLS on all ticket tables, `visibility` column with tests, isolation suite coverage, attachment scanning, retention limit (3.21) |

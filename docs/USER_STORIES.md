@@ -2,7 +2,7 @@
 
 This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row is one story. The plan stays the source of truth for scope and design. This file is the tracker for what is done.
 
-**Last updated:** 2026-11-28. Status comes from the repository (branch `phase-1`, not yet merged) and the test runs recorded in the plan.
+**Last updated:** 2026-12-01. Status comes from the repository (branch `phase-1`, not yet merged) and the test runs recorded in the plan.
 
 ## How to read this
 
@@ -18,6 +18,8 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 
 **Build order (decided 2026-11-28):** Phase 0, 1, then **3**, then 2, 4, 5. The phase numbers did not change; documents and eBooks now come before the deep web audit. Four items move into Phase 3 (upload safety, per-organisation data policy, granular admin roles and human review cost); they are marked below.
 
+**Priority change (2026-12-01):** the Enterprise security track in E23 (own S3 storage and own AI models, plan 3.22) is built next, ahead of the remaining Phase 3 slices, for a customer demo around 2026-12-08. Stories marked "Demo slice" must work for that date; the rest of E23 follows it.
+
 **Stages.** 0 = Foundations, 1a = sellable to design partners, 1b = breadth and hardening, 2 to 5 = later phases.
 
 **Definition of done for every UI story** (plan section 2.7): keyboard operable, correct names and roles, no axe violations in light and dark, works at 200% zoom and 320px, drag actions have a single-pointer alternative, targets at least 24 by 24px, live updates announced sensibly, checked with a screen reader.
@@ -30,10 +32,10 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 |---|---|
 | Done | 83 |
 | Partly | 9 |
-| Not started | 21 |
+| Not started | 35 |
 | Deferred | 27 |
-| Later | 55 |
-| **Total** | **195** |
+| Later | 59 |
+| **Total** | **213** |
 
 | Epic | Done | Partly | Not started | Deferred | Later |
 |---|---|---|---|---|---|
@@ -59,6 +61,7 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 | E20. Phase 4: audio and video | 0 | 0 | 0 | 0 | 5 |
 | E21. Phase 5: mobile, refunds and support | 0 | 0 | 0 | 0 | 7 |
 | E22. Decisions the plan needs (plan section 5) | 4 | 1 | 0 | 5 | 0 |
+| E23. Enterprise security: own storage and own models (plan 3.22), first priority of Phase 2 | 0 | 0 | 14 | 0 | 4 |
 
 **What the numbers say.** The large Phase 1 features that need no outside input are built. The stories still open for Phase 1 are Razorpay billing and `price_quote`, the items that need a person (a specialist, an accountant, counsel, a human audit, the owner's decisions), and a list of small gaps (organisation logo, removing a team member, mark-as-fixed in the Workbench, a dead-letter queue, tracing and metrics, and similar). Phases 2 to 5 have not started, by design.
 
@@ -168,7 +171,7 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 | US-101 | Platform admin | automatic fallback to another provider when one fails | an outage does not stop work | 1a | Done | Works across vendors |
 | US-102 | Platform admin | "Test connection" and quick-add for a provider | I do not save a broken key | 1a | Done | |
 | US-103 | Platform admin | per-task budgets and metering | AI cost is capped and visible | 1a | Partly | Metering and budgets exist; model prices start at 0 and need setting. Per-tenant cost view is Phase 2 |
-| US-104 | Enterprise admin | to use my own AI provider key | my data stays under my own contract | 1a | Done | `/org/ai`, SSRF-guarded |
+| US-104 | Enterprise admin | to use my own AI provider key | my data stays under my own contract | 1a | Done | `/org/ai`, SSRF-guarded. Extended by US-296 to US-299 (custom endpoint, a slot per input kind) |
 | US-105 | Platform admin | an AWS Bedrock adapter | we can use Bedrock models | 1a | Deferred | Needs AWS request signing and an account to test against |
 | US-106 | Platform admin | a cheap model first, a stronger model only when needed, and an independent reviewer | quality is high and cost is low | 1a | Done | Ladder with escalation and reviewer (ADR 0011) |
 | US-107 | Platform admin | shadow-mode promotion of cheaper models and a cost-versus-quality dashboard | I move to cheaper models safely | 1b | Not started | |
@@ -370,3 +373,28 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 | US-287 | Business owner | named owners for accessibility, security, accounting, privacy, operations, content and pricing | someone is responsible for each area | 1b | Deferred | |
 | US-288 | Business owner | concrete models assigned to the light, standard and premium tiers | the cost ladder works as designed | 1a | Partly | Routes are set for the providers the owner has configured |
 | US-289 | Business owner | hosting in an India region and an observability stack chosen | we meet data and operations needs | 1b | Deferred | |
+
+## E23. Enterprise security: own storage and own models (plan 3.22), first priority of Phase 2
+
+Built next, for a customer demo around 2026-12-08. "Demo slice" stories must work for that date; the Later stories follow it.
+
+| ID | As a | I want | So that | Stage | Status | Notes |
+|---|---|---|---|---|---|---|
+| US-290 | Enterprise admin | a Security page that shows my storage, my AI models, my data policy and a list of recent changes, each with a status | I can see and control where my data and AI are | 2 | Not started | Demo slice. `/org/security`; Enterprise only |
+| US-291 | Enterprise admin | to connect my own S3 bucket with a bucket name, region and access key (and an endpoint for S3-compatible stores) | my files are kept in my own cloud account | 2 | Not started | Demo slice. Keys are write-only and never shown again |
+| US-292 | Enterprise admin | a "Test connection" that writes, reads and deletes a small test file and says exactly what failed | I do not save a connection that cannot work | 2 | Not started | Demo slice. Saving is blocked until the test passes |
+| US-293 | Enterprise admin | every new upload, remediated file, report and screenshot to be stored only in my bucket, and each file to show where it is held | I can prove where my data lives | 2 | Not started | Demo slice. Reads and deletes go only to that location |
+| US-294 | Enterprise admin | that if my bucket cannot be reached the job fails with a clear reason, my credits come back and I am told, and nothing is stored on your servers instead | my data never ends up somewhere I did not choose | 2 | Not started | Demo slice. No silent fallback |
+| US-295 | Enterprise admin | to disconnect my bucket, and to have your retention rules delete files in my bucket | I stay in control after the contract | 2 | Not started | Demo slice. Existing files stay where they are |
+| US-296 | Enterprise admin | to add my own AI endpoint (OpenAI-compatible, or Anthropic) with its address, key and model name, as well as OpenAI, Azure OpenAI and DeepSeek | I can use a self-hosted model or my company gateway | 2 | Not started | Demo slice. Public HTTPS only, SSRF-guarded, key write-only |
+| US-297 | Enterprise admin | to set a model for each kind of input: text, image, audio and video | each kind of work goes to the model I trust for it | 2 | Not started | Demo slice. Text and image are used now; audio and video are used from Phase 4 |
+| US-298 | Enterprise admin | to test each model with a small sample call and see the result | I know the endpoint and key work before I rely on them | 2 | Not started | Demo slice |
+| US-299 | Enterprise admin | an "own models only" mode that never falls back to your AI, and a choice of which tasks use my models | no data leaves my accounts | 2 | Not started | Demo slice. When my models fail the AI step is skipped with a message |
+| US-300 | Enterprise admin | changes to storage and model settings to need a recent sign-in, be recorded and be emailed to the organisation's admins | a stolen session cannot quietly redirect our data | 2 | Not started | Demo slice |
+| US-301 | Enterprise admin | an activity list of every change to these settings, with who and when | I can answer an auditor | 2 | Not started | Demo slice |
+| US-302 | Platform admin | an overview of which organisations use own storage or own models and their health, an Enterprise-only entitlement, and a per-organisation kill switch | I can support and protect the platform | 2 | Not started | Demo slice. Entitlements `byo_storage` and `byok_ai` |
+| US-303 | Business owner | a demo script, a sandbox bucket and test data for the customer meeting | the demo runs without surprises | 2 | Not started | Demo slice |
+| US-304 | Enterprise admin | to connect with a cross-account role and an External ID instead of access keys, with a ready policy to copy | no long-lived key is stored | 2 | Later | Recommended default right after the demo |
+| US-305 | Enterprise admin | to move my existing files into my bucket, with progress, checks and resume | everything lives in one place | 2 | Later | Copy, verify, switch, then delete the original |
+| US-306 | Enterprise admin | to choose my own encryption key (KMS) so I can read the files in my bucket directly | I control the keys | 2 | Later | Needs a decision (plan section 5, item 26) |
+| US-307 | Platform admin | a scheduled health check of each connection and a warning before it fails | problems are found before a customer scan fails | 2 | Later | |
