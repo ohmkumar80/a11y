@@ -30,12 +30,12 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 
 | Status | Stories |
 |---|---|
-| Done | 107 |
-| Partly | 12 |
-| Not started | 22 |
+| Done | 108 |
+| Partly | 14 |
+| Not started | 30 |
 | Deferred | 27 |
-| Later | 60 |
-| **Total** | **228** |
+| Later | 69 |
+| **Total** | **248** |
 
 | Epic | Done | Partly | Not started | Deferred | Later |
 |---|---|---|---|---|---|
@@ -63,6 +63,7 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 | E22. Decisions the plan needs (plan section 5) | 4 | 1 | 0 | 5 | 0 |
 | E23. Enterprise security: own storage and own models (plan 3.22), first priority of Phase 2 | 12 | 2 | 0 | 0 | 4 |
 | E24. AI tools hub (plan 3.23) | 12 | 0 | 1 | 0 | 2 |
+| E25. AI cost and usage visibility (plan 3.24) | 1 | 2 | 8 | 0 | 9 |
 
 **What the numbers say.** The large Phase 1 features that need no outside input are built. The stories still open for Phase 1 are Razorpay billing and `price_quote`, the items that need a person (a specialist, an accountant, counsel, a human audit, the owner's decisions), and a list of small gaps (organisation logo, removing a team member, mark-as-fixed in the Workbench, a dead-letter queue, tracing and metrics, and similar). Phases 2 to 5 have not started, by design.
 
@@ -421,3 +422,30 @@ Built next, for a customer demo around 2026-12-08. "Demo slice" stories must wor
 | US-305 | Enterprise admin | to move my existing files into my bucket, with progress, checks and resume | everything lives in one place | 2 | Later | Copy, verify, switch, then delete the original |
 | US-306 | Enterprise admin | to choose my own encryption key (KMS) so I can read the files in my bucket directly | I control the keys | 2 | Later | Needs a decision (plan section 5, item 26) |
 | US-307 | Platform admin | a scheduled health check of each connection and a warning before it fails | problems are found before a customer scan fails | 2 | Later | |
+
+## E25. AI cost and usage visibility (plan 3.24)
+
+Slice 1 is built next, with the Enterprise security track (E23). Slice 2 comes with the rest of Phase 2. Slice 3 follows. The platform admin AI costs tab in `/admin` (built 2026-12-02) already covers part of slice 1.
+
+| ID | As a | I want | So that | Stage | Status | Notes |
+|---|---|---|---|---|---|---|
+| US-330 | Enterprise admin | to enter prices for my own models (per million input and output tokens, per image, per audio or video minute) | the cost screens show what my own usage costs me | 2 | Not started | Slice 1. Optional; labelled "estimated from your prices" |
+| US-331 | Org admin | a usage page for a chosen period showing calls, tokens in and out, errors, latency and estimated cost, compared with the previous period | I know how much AI we use | 2 | Not started | Slice 1. `/org/ai/usage`; organisation admins only |
+| US-332 | Org admin | the same figures model by model | I see which models cost and do the most | 2 | Not started | Slice 1. Includes fallback count and error rate per model |
+| US-333 | Org admin | the figures by task or feature, by day and by source (platform-provided or my own accounts), and the most expensive jobs | I can find where the cost comes from | 2 | Not started | Slice 1. Never shows prompts or content |
+| US-334 | Org admin | a missing price to show "not priced", not zero, and a count of calls without a price | I am not misled by a low total | 2 | Not started | Slice 1 |
+| US-335 | Org admin | every chart to come with a data table and to export as CSV | I can read it with a screen reader and use it in a spreadsheet | 2 | Not started | Slice 1. Accessibility requirement for all charts |
+| US-336 | Platform admin | an overview of all AI use across organisations: spend, tokens, calls, errors, fallbacks, with own-account usage kept out of our cost | I see the whole platform at once | 2 | Done | Slice 1. `/admin` → AI costs, with CSV |
+| US-337 | Platform admin | breakdowns by organisation and by model, with drill-down from organisation to model to task, and from model to the organisations using it | I can find who and what drives cost | 2 | Partly | Slice 1. By task, model, organisation and day exist; drill-downs and breakdowns by provider, tier and plan do not |
+| US-338 | Platform admin | a list of models and organisations with unpriced usage, and a way to set the price and apply it to earlier usage after a preview | cost is never understated | 2 | Partly | Slice 1. Unpriced models are called out and prices are editable; the organisation list, the backfill and its audit are not built |
+| US-339 | Platform admin | to choose per plan whether organisations see a cost figure for platform AI or only usage against their allowance | I control what customers see about our costs | 2 | Not started | Slice 1. Setting `finops.org_view`; decision 29 |
+| US-340 | Platform admin | each call's price to be stored with the call and the daily roll-up to match the raw rows | past costs never change by accident and every screen agrees | 2 | Not started | Slice 1. `price_snapshot`, `AIUsageDaily` |
+| US-341 | Org admin | usage against my plan allowance with a month-end forecast, and an email at 80 and 100 percent of a spend threshold I set for my own models | I am not surprised by cost | 2 | Later | Slice 2 |
+| US-342 | Org admin | efficiency figures: share of findings fixed without a model call, tokens avoided, cost per accepted fix, escalation and validation pass rates | I see the value of the setup | 2 | Later | Slice 2 |
+| US-343 | Platform admin | margin per organisation (plan revenue minus platform AI cost) | I know which customers are profitable | 2 | Later | Slice 2. Needs billing data (E15) |
+| US-344 | Platform admin | monthly caps per organisation and overall, threshold alerts and spike alerts raised as incidents | a runaway cost is caught early | 2 | Later | Slice 2. Alerts go to `/admin/ops` |
+| US-345 | Platform admin | a monthly AI cost report by email and CSV from a template | finance gets it without asking | 2 | Later | Slice 2 |
+| US-346 | Platform admin | to enter a provider's invoice total and compare it with our computed cost | I can explain any difference | 2 | Later | Slice 3 |
+| US-347 | Developer | a `/v1/usage/ai` read endpoint | I can pull usage into our own reports | 2 | Later | Slice 3. Scope `usage:read` |
+| US-348 | Org admin | an optional hard monthly stop for my own models, and an optional per-person breakdown | I can control spend and see who uses what | 2 | Later | Slice 3. Per-person view is an organisation opt-in for privacy |
+| US-349 | Platform admin | a read-only finance role for the cost screens | finance can look without being able to change settings | 2 | Later | Slice 3. Part of granular admin roles |
