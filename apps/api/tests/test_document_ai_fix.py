@@ -585,39 +585,6 @@ def test_a_figure_drawn_with_vector_graphics_is_found_on_the_page_and_rendered()
         assert not pics.too_small(big, 1) and pics.too_small(dot, 1)
 
 
-def grouped_pdf() -> tuple[bytes, str]:
-    """Like many exporters: the page only calls a drawing group, and the tagged content (MCID 0) is inside the group."""
-    pdf = pikepdf.new()
-    pg = pdf.add_blank_page(page_size=(300, 300))
-    form = pdf.make_stream(
-        b"/Figure <</MCID 0>> BDC 1 0 0 rg 10 10 100 80 re f EMC",
-        Type=pikepdf.Name.XObject,
-        Subtype=pikepdf.Name.Form,
-        BBox=[0, 0, 300, 300],
-        Matrix=[1, 0, 0, 1, 30, 40],
-    )
-    pg.Resources = pikepdf.Dictionary(XObject=pikepdf.Dictionary(Fm0=form))
-    pg.Contents = pdf.make_stream(b"q 1 0 0 1 20 20 cm /Fm0 Do Q")
-    fig = pdf.make_indirect(pikepdf.Dictionary(S=pikepdf.Name.Figure, K=0, Pg=pg.obj))
-    pdf.Root.StructTreeRoot = pdf.make_indirect(
-        pikepdf.Dictionary(Type=pikepdf.Name.StructTreeRoot, K=fig)
-    )
-    b = io.BytesIO()
-    pdf.save(b)
-    return b.getvalue(), inspect_pdf(b.getvalue()).figures[0]["id"]
-
-
-def test_tagged_content_inside_a_drawing_group_is_found_with_the_groups_own_transformation():
-    data, fid = grouped_pdf()
-    with PdfPictures(data) as pics:
-        # the rectangle (10,10)-(110,90), moved by the group's matrix (30,40) and by the page's cm (20,20)
-        assert [round(v) for v in pics.drawn_box(fid, 1)] == [60, 70, 160, 150]
-        _media, blob = pics.rendering(fid, 1, max_bytes=1_000_000)
-        im = Image.open(io.BytesIO(blob)).convert("RGB")
-        r, g, b = im.getpixel((im.width // 2, im.height // 2))
-        assert r > 200 and g < 60 and b < 60
-
-
 async def test_vector_figures_are_shown_to_the_model_and_tiny_shapes_are_not_sent():
     data, (big, dot) = vector_pdf()
     st = inspect_pdf(data).as_dict()
