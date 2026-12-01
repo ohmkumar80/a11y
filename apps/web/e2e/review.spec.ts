@@ -100,7 +100,7 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(page.getByRole("heading", { level: 1, name: "Review queue" })).toBeVisible();
     await expect(page.getByText(/You see sizes and counts only/)).toBeVisible();
     const waiting = page.getByRole("table", { name: /Waiting for a reviewer/ });
-    await expect(waiting.getByRole("row", { name: /40/ })).toContainText("Overdue");
+    await expect(waiting.getByRole("row", { name: /\b40 scanned pages/ })).toContainText("Overdue");
     await expect(waiting.getByRole("row", { name: /3 scanned pages/ })).toContainText("not tagged");
     const text = await page.locator("main").innerText();
     expect(text).not.toMatch(/annual-report|Please check|@example/); // no names, notes or people
