@@ -32,7 +32,7 @@ const TONES: Option[] = [
 
 export const FORMS: Record<string, Form> = {
   text: {
-    title: "Generate Text", submit: "Generate text",
+    title: "Writing Studio", submit: "Generate text",
     intro: "Describe what you need. Review and edit the result before you use it.",
     defaults: { prompt: "", tone: "neutral", length: "medium", audience: "", reading_level: "" },
     fields: [
@@ -44,7 +44,7 @@ export const FORMS: Record<string, Form> = {
     ],
   },
   translations: {
-    title: "Generate Translations", submit: "Translate",
+    title: "Translator", submit: "Translate",
     intro: "Translate text and keep its meaning. A fluent speaker should check anything important.",
     defaults: { text: "", target_language: "", source_language: "", keep_formatting: true },
     fields: [
@@ -55,7 +55,7 @@ export const FORMS: Record<string, Form> = {
     ],
   },
   editing: {
-    title: "Content Editing", submit: "Edit the text",
+    title: "Clarity Editor", submit: "Edit the text",
     intro: "Paste your text and choose what should change. Your original is never altered.",
     defaults: { text: "", action: "improve", instructions: "", reading_level: "", tone: "neutral" },
     fields: [
@@ -70,7 +70,7 @@ export const FORMS: Record<string, Form> = {
     ],
   },
   promptly: {
-    title: "Promptly", submit: "Write the prompt",
+    title: "Prompt Coach", submit: "Write the prompt",
     intro: "Say what you want to achieve, or paste a prompt to improve. You get a clear prompt you can reuse.",
     defaults: { goal: "", use_for: "general", existing_prompt: "" },
     fields: [
@@ -80,7 +80,7 @@ export const FORMS: Record<string, Form> = {
     ],
   },
   assessments: {
-    title: "Generate Assessments", submit: "Generate questions",
+    title: "Quiz Builder", submit: "Generate questions",
     intro: "Paste the material you teach from. Questions use only that material. Check every question and answer before you use them.",
     defaults: { source: "", question_types: ["multiple_choice"], count: 5, level: "", difficulty: "medium" },
     fields: [
@@ -92,7 +92,7 @@ export const FORMS: Record<string, Form> = {
     ],
   },
   standards: {
-    title: "Standards Alignment", submit: "Find matching standards",
+    title: "Standards Match", submit: "Find matching standards",
     intro: "Paste your learning content and choose a set of standards. A person should always confirm the fit.",
     defaults: { content: "", framework: "", max_matches: 5 },
     fields: [
@@ -102,7 +102,7 @@ export const FORMS: Record<string, Form> = {
     ],
   },
   accessibility: {
-    title: "Accessibility Service", submit: "Write alternative text",
+    title: "Access Check", submit: "Write alternative text",
     intro: "Check a website or a document from your workspace, or get alternative text for a picture here.",
     defaults: { image: null, context: "" },
     fields: [

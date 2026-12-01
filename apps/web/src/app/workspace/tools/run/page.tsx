@@ -24,9 +24,8 @@ function readImage(file: File): Promise<{ b64: string; type: string }> {
   });
 }
 
-function Runner({ id }: { id: string }) {
+function Runner({ id, cat }: { id: string; cat: ReturnType<typeof useApi<Catalogue>> }) {
   const form = FORMS[id];
-  const cat = useApi<Catalogue>("/tools");
   const history = useApi<{ items: RunRow[] }>(`/tools/runs?tool=${id}`);
   const [values, setValues] = useState<Record<string, unknown>>(form?.defaults ?? {});
   const [image, setImage] = useState<{ b64: string; type: string; name: string } | null>(null);
@@ -176,11 +175,13 @@ function Runner({ id }: { id: string }) {
 
 function Inner() {
   const id = useSearchParams().get("tool") ?? "";
-  const title = FORMS[id]?.title ?? "AI tool";
+  const cat = useApi<Catalogue>("/tools");
+  // The name people see is the one the administrator chose (or the built-in one), so a renamed tool is renamed everywhere.
+  const title = cat.data?.tools.find((t) => t.id === id)?.label ?? FORMS[id]?.title ?? "AI tool";
   return (
     <Page title={title}>
       <p><NextLink href="/workspace/tools" className="underline">Back to AI tools</NextLink></p>
-      <Runner key={id} id={id} />
+      <Runner key={id} id={id} cat={cat} />
     </Page>
   );
 }

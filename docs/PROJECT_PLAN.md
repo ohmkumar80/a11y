@@ -917,10 +917,10 @@ Each slot needs only: **provider type, endpoint (when the provider needs one), A
 
 | Tool | Status |
 |---|---|
-| Generate Text, Translations, Content Editing, Promptly | Built. Growth and Enterprise by default |
-| Generate Assessments, Standards Alignment | Built. Enterprise by default |
-| Accessibility Service | Built as a front door to scans and documents, plus alt text for a picture. Every plan |
-| Generate Images, Audio, Video | Listed as "Coming soon". Not built: need image, speech and video model adapters and storage for the results |
+| Writing Studio, Translations, Content Editing, Promptly | Built. Growth and Enterprise by default |
+| Quiz Builder, Standards Alignment | Built. Enterprise by default |
+| Access Check | Built as a front door to scans and documents, plus alt text for a picture. Every plan |
+| Image Studio, Audio, Video | Listed as "Coming soon". Not built: need image, speech and video model adapters and storage for the results |
 
 ## 4. Phased build plan
 

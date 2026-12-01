@@ -18,8 +18,8 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(page.getByRole("heading", { level: 2 })).toHaveCount(10);
     await expect(page.getByText("4 of 10 tools are available on your plan.")).toBeVisible();
     // available tools are links; the rest are not
-    await expect(page.getByRole("link", { name: "Generate Text" })).toHaveAttribute("href", "/workspace/tools/run?tool=text");
-    await expect(page.getByRole("link", { name: "Generate Assessments" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Writing Studio" })).toHaveAttribute("href", "/workspace/tools/run?tool=text");
+    await expect(page.getByRole("link", { name: "Quiz Builder" })).toHaveCount(0);
     await expect(page.getByText("Not part of your plan.").first()).toBeVisible();
     await expect(page.getByText("Coming soon.", { exact: false }).first()).toBeVisible();
     await expect(page.getByText("Not set up yet.", { exact: false }).first()).toBeVisible();
@@ -33,7 +33,7 @@ for (const scheme of ["light", "dark"] as const) {
 test("running a tool sends the choices, moves focus to the result and offers to copy it", async ({ page }) => {
   await mockApi(page, "COMPANY_ADMIN");
   await page.goto("/workspace/tools/run?tool=text");
-  await expect(page.getByRole("heading", { level: 1, name: "Generate Text" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Writing Studio" })).toBeVisible();
   await page.getByLabel("What should it say?").fill("A note that school reopens on Monday");
   await page.getByRole("button", { name: "Tone" }).click();
   await page.getByRole("option", { name: "Friendly" }).click();
@@ -115,7 +115,7 @@ test("the accessibility service links to scans and documents and writes alt text
 test("a tool the plan does not include explains itself instead of showing a form", async ({ page }) => {
   await mockApi(page, "COMPANY_ADMIN");
   await page.goto("/workspace/tools/run?tool=assessments");
-  await expect(page.getByText("Generate Assessments is not available.")).toBeVisible();
+  await expect(page.getByText("Quiz Builder is not available.")).toBeVisible();
   await expect(page.getByText("This tool is not part of your plan.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Generate questions" })).toHaveCount(0);
 });
@@ -136,15 +136,15 @@ test("the platform admin sets which plans get each tool and how many runs a mont
   await mockApi(page, "SUPER_ADMIN");
   await page.goto("/admin?tab=aitools");
   const table = page.getByRole("table", { name: /AI tools, their model/ });
-  await expect(table).toContainText("Generate Assessments");
+  await expect(table).toContainText("Quiz Builder");
   await expect(table).toContainText("Not built yet");
-  await expect(table.getByRole("row", { name: /Generate Assessments/ })).toContainText("Not set");
-  await expect(page.getByLabel("Generate Assessments: allowed on GROWTH")).not.toBeChecked();
-  await expect(page.getByLabel("Generate Text: runs a month on GROWTH, empty for unlimited")).toHaveValue("200");
+  await expect(table.getByRole("row", { name: /Quiz Builder/ })).toContainText("Not set");
+  await expect(page.getByLabel("Quiz Builder: allowed on GROWTH")).not.toBeChecked();
+  await expect(page.getByLabel("Writing Studio: runs a month on GROWTH, empty for unlimited")).toHaveValue("200");
   await audit(page, "admin ai tools");
-  await page.getByLabel("Generate Assessments: allowed on GROWTH").check();
-  await page.getByLabel("Generate Assessments: runs a month on GROWTH, empty for unlimited").fill("50");
-  await page.getByLabel("Generate Text: runs a month on GROWTH, empty for unlimited").fill("");
+  await page.getByLabel("Quiz Builder: allowed on GROWTH").check();
+  await page.getByLabel("Quiz Builder: runs a month on GROWTH, empty for unlimited").fill("50");
+  await page.getByLabel("Writing Studio: runs a month on GROWTH, empty for unlimited").fill("");
   await page.getByRole("button", { name: "Save AI tools settings" }).click();
   await expect(page.getByText("Saved").first()).toBeVisible();
   const sent = tools.admin?.puts.at(-1) as { items: { id: string; plans: string[]; limits: { id: string; limit: number }[] }[] };
@@ -193,4 +193,25 @@ test("the admin picks one default model per kind, and Quick add says what a mode
   await page.getByRole("button", { name: "Save provider" }).click();
   await expect(page.getByText("It is now the default for image.")).toBeVisible();
   expect(adds[0]).toMatchObject({ preset: "azure_openai", kinds: ["text", "image"], make_default_for: ["image"], model_name: "gpt-6-luna" });
+});
+
+test("a tool renamed by the administrator is shown under its new name on the hub and on its page", async ({ page }) => {
+  tools.cards = tools.cards.map((c) => (c.id === "text" ? { ...c, label: "Draft Desk" } : c));
+  await mockApi(page, "COMPANY_ADMIN");
+  await page.goto("/workspace/tools");
+  await expect(page.getByRole("link", { name: "Draft Desk" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Writing Studio" })).toHaveCount(0);
+  await page.goto("/workspace/tools/run?tool=text");
+  await expect(page.getByRole("heading", { level: 1, name: "Draft Desk" })).toBeVisible();
+});
+
+test("the administrator can give each tool its own name", async ({ page }) => {
+  await mockApi(page, "SUPER_ADMIN");
+  await page.goto("/admin?tab=aitools");
+  await page.getByLabel("Writing Studio: name shown to people").fill("Draft Desk");
+  await page.getByRole("button", { name: "Save AI tools settings" }).click();
+  await expect(page.getByText("Saved").first()).toBeVisible();
+  const sent = tools.admin?.puts.at(-1) as { items: { id: string; label: string }[] };
+  expect(sent.items.find((i) => i.id === "text")?.label).toBe("Draft Desk");
+  expect(sent.items.find((i) => i.id === "assessments")?.label).toBe("");
 });

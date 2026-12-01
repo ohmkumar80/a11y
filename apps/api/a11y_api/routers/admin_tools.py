@@ -51,7 +51,8 @@ async def read(p: Principal = Depends(require_super_admin)):
         tools.append(
             {
                 "id": tid,
-                "label": t.label,
+                "label": ai_tools.label_of(tid, entries[tid]),
+                "default_label": t.label,
                 "built": t.built,
                 "task": t.task,
                 "model_set": bool(primary),

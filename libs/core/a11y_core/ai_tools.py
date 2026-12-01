@@ -60,7 +60,7 @@ TOOLS: dict[str, Tool] = {
     for t in [
         Tool(
             "assessments",
-            "Generate Assessments",
+            "Quiz Builder",
             "Quiz questions with answers and explanations from your own material.",
             "learn",
             "tool_assessment",
@@ -69,7 +69,7 @@ TOOLS: dict[str, Tool] = {
         ),
         Tool(
             "images",
-            "Generate Images",
+            "Image Studio",
             "Pictures from a description.",
             "media",
             None,
@@ -78,7 +78,7 @@ TOOLS: dict[str, Tool] = {
         ),
         Tool(
             "text",
-            "Generate Text",
+            "Writing Studio",
             "Drafts, summaries, emails and lessons in the tone and length you choose.",
             "write",
             "tool_text",
@@ -87,7 +87,7 @@ TOOLS: dict[str, Tool] = {
         ),
         Tool(
             "translations",
-            "Generate Translations",
+            "Translator",
             "Translate text into another language and keep its meaning and layout.",
             "write",
             "tool_translate",
@@ -96,7 +96,7 @@ TOOLS: dict[str, Tool] = {
         ),
         Tool(
             "editing",
-            "Content Editing",
+            "Clarity Editor",
             "Improve, simplify, shorten, expand or fix text, with a plain-language option.",
             "write",
             "tool_edit",
@@ -105,7 +105,7 @@ TOOLS: dict[str, Tool] = {
         ),
         Tool(
             "standards",
-            "Standards Alignment",
+            "Standards Match",
             "Match learning content to the standards it supports.",
             "learn",
             "tool_standards",
@@ -114,7 +114,7 @@ TOOLS: dict[str, Tool] = {
         ),
         Tool(
             "video",
-            "Generate Video",
+            "Video Studio",
             "Short videos from a description.",
             "media",
             None,
@@ -123,7 +123,7 @@ TOOLS: dict[str, Tool] = {
         ),
         Tool(
             "accessibility",
-            "Accessibility Service",
+            "Access Check",
             "Check a website or a document, fix what is found, and write alternative text for a picture.",
             "accessibility",
             "alt_text",
@@ -133,7 +133,7 @@ TOOLS: dict[str, Tool] = {
         ),
         Tool(
             "audio",
-            "Generate Audio",
+            "Voice Studio",
             "Spoken audio from text.",
             "media",
             None,
@@ -142,7 +142,7 @@ TOOLS: dict[str, Tool] = {
         ),
         Tool(
             "promptly",
-            "Promptly",
+            "Prompt Coach",
             "Turn a rough idea into a clear, reusable prompt, or improve one you already have.",
             "write",
             "tool_prompt",
@@ -167,6 +167,9 @@ class PlanLimit(BaseModel):
 
 class ToolEntry(BaseModel):
     id: Literal[tuple(TOOLS)] = Field(description="The tool")  # type: ignore[valid-type]
+    label: str = Field(
+        "", max_length=40, description="Name shown to people. Leave empty for the built-in name."
+    )
     enabled: bool = Field(True, description="Switch this tool off for everyone")
     plans: list[str] = Field(default_factory=list, description="Plans that may use it")
     limits: list[PlanLimit] = Field(
@@ -270,6 +273,11 @@ def default_entry(tool_id: str) -> ToolEntry:
             if p != "ENTERPRISE" and t.default_limit is not None
         ],
     )
+
+
+def label_of(tool_id: str, entry: ToolEntry | None) -> str:
+    """The name people see: the administrator's own, or the built-in one."""
+    return (entry.label.strip() if entry and entry.label else "") or TOOLS[tool_id].label
 
 
 def resolve_entries(cfg: ToolsCatalog) -> dict[str, ToolEntry]:

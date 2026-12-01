@@ -38,6 +38,9 @@ async def catalogue(p: Principal = Depends(current_principal)):
     plan = await _plan(p.org_id)
     on = await flags.enabled("ai_tools", org_id=p.org_id, plan_id=plan)
     av = await ai_tools.availability_all(p.org_id, plan)
+    entries = ai_tools.resolve_entries(
+        (await get_config().effective("tools.catalog", org_id=p.org_id)).value
+    )
     std = (await get_config().effective("tools.standards", org_id=p.org_id)).value
     return {
         "enabled": on,
@@ -45,7 +48,7 @@ async def catalogue(p: Principal = Depends(current_principal)):
         "tools": [
             {
                 "id": tid,
-                "label": ai_tools.TOOLS[tid].label,
+                "label": ai_tools.label_of(tid, entries[tid]),
                 "blurb": ai_tools.TOOLS[tid].blurb,
                 "group": ai_tools.TOOLS[tid].group,
                 "available": av[tid].ok,

@@ -6,8 +6,8 @@ import { Button, StatusMessage, notify } from "@a11y/ui";
 import { put } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 
-interface Entry { id: string; enabled: boolean; plans: string[]; limits: { id: string; limit: number }[] }
-interface ToolRow { id: string; label: string; built: boolean; task: string | null; model_set: boolean; runs_this_month: number; entry: Entry }
+interface Entry { id: string; label: string; enabled: boolean; plans: string[]; limits: { id: string; limit: number }[] }
+interface ToolRow { id: string; label: string; default_label: string; built: boolean; task: string | null; model_set: boolean; runs_this_month: number; entry: Entry }
 interface State { plans: string[]; tools: ToolRow[] }
 
 const cell = "border-b border-border p-2 align-top";
@@ -49,6 +49,7 @@ export function AiToolsTab() {
           <thead>
             <tr>
               <th scope="col" className="border-b-2 border-fg p-2">Tool</th>
+              <th scope="col" className="border-b-2 border-fg p-2">Name shown to people<span className="block text-xs font-normal text-fg-muted">empty uses the built-in name</span></th>
               <th scope="col" className="border-b-2 border-fg p-2">Model</th>
               <th scope="col" className="border-b-2 border-fg p-2">On</th>
               {d.plans.map((p) => <th key={p} scope="col" className="border-b-2 border-fg p-2">{p.charAt(0) + p.slice(1).toLowerCase()}<span className="block text-xs font-normal text-fg-muted">allowed, runs a month</span></th>)}
@@ -59,10 +60,14 @@ export function AiToolsTab() {
               const e = entries.find((x) => x.id === t.id)!;
               return (
                 <tr key={t.id}>
-                  <th scope="row" className={cell}>{t.label}<span className="block text-xs font-normal text-fg-muted">{t.built ? `${t.runs_this_month} run${t.runs_this_month === 1 ? "" : "s"} this month` : "Not built yet"}</span></th>
+                  <th scope="row" className={cell}>{t.default_label}<span className="block text-xs font-normal text-fg-muted">{t.built ? `${t.runs_this_month} run${t.runs_this_month === 1 ? "" : "s"} this month` : "Not built yet"}</span></th>
+                  <td className={cell}>
+                    <input type="text" maxLength={40} className="min-h-9 w-44 rounded-md border-2 border-fg bg-bg px-2" aria-label={`${t.default_label}: name shown to people`} placeholder={t.default_label}
+                      value={e.label ?? ""} onChange={(ev) => edit(t.id, (c) => { c.label = ev.target.value; })} />
+                  </td>
                   <td className={cell}>{!t.built ? "Not built yet" : t.task === "alt_text" ? "Uses the alt_text model" : t.model_set ? <><span aria-hidden="true">✓ </span>Set</> : <><span aria-hidden="true">⚠ </span>Not set</>}</td>
                   <td className={cell}>
-                    <input type="checkbox" className={box} aria-label={`${t.label}: switched on`} checked={e.enabled} disabled={!t.built} onChange={(ev) => edit(t.id, (c) => { c.enabled = ev.target.checked; })} />
+                    <input type="checkbox" className={box} aria-label={`${t.default_label}: switched on`} checked={e.enabled} disabled={!t.built} onChange={(ev) => edit(t.id, (c) => { c.enabled = ev.target.checked; })} />
                   </td>
                   {d.plans.map((p) => {
                     const allowed = e.plans.includes(p);
@@ -70,9 +75,9 @@ export function AiToolsTab() {
                     return (
                       <td key={p} className={cell}>
                         <div className="flex items-center gap-2">
-                          <input type="checkbox" className={box} aria-label={`${t.label}: allowed on ${p}`} checked={allowed} disabled={!t.built}
+                          <input type="checkbox" className={box} aria-label={`${t.default_label}: allowed on ${p}`} checked={allowed} disabled={!t.built}
                             onChange={(ev) => edit(t.id, (c) => { c.plans = ev.target.checked ? [...c.plans, p] : c.plans.filter((x) => x !== p); })} />
-                          <input type="number" min={0} aria-label={`${t.label}: runs a month on ${p}, empty for unlimited`} placeholder="∞" disabled={!t.built || !allowed}
+                          <input type="number" min={0} aria-label={`${t.default_label}: runs a month on ${p}, empty for unlimited`} placeholder="∞" disabled={!t.built || !allowed}
                             className="min-h-9 w-20 rounded-md border-2 border-fg bg-bg px-2" value={lim ?? ""}
                             onChange={(ev) => edit(t.id, (c) => { c.limits = c.limits.filter((l) => l.id !== p); if (ev.target.value !== "") c.limits.push({ id: p, limit: Number(ev.target.value) }); })} />
                         </div>

@@ -10,6 +10,9 @@ Standards Alignment, Video, Accessibility Service, Audio and Promptly. The Enter
 should also be available on the Pro tier (Growth here), with the split controlled by an administrator, not by a deploy.
 
 ## Decisions
+- **Our own names (2026-12-02).** The tools carry our names, not the client's panel labels: Writing Studio, Translator, Clarity Editor,
+  Prompt Coach, Quiz Builder, Standards Match, Access Check, and Image, Voice and Video Studio. An administrator can change any name
+  in the AI tools tab (setting `tools.catalog`, `label`), globally or for one organisation, with no deploy.
 - **One hub, reached from the side navigation after sign-in** (`/workspace/tools`), one page per tool (`/workspace/tools/run?tool=...`).
   Every tool is shown to everyone. One the person cannot use says why in words (not part of the plan, switched off, monthly limit,
   not set up yet, coming soon) instead of disappearing.

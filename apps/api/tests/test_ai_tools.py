@@ -678,3 +678,61 @@ async def test_a_provider_outage_is_explained_and_not_counted(client, ai):
     r = await run(client, org, user, "text", {"prompt": "hi"})
     assert r.status_code == 503 and r.json()["code"] == "ai_failed"
     assert await sql("SELECT 1 FROM tool_runs WHERE organization_id=$1", org) == []
+
+
+async def test_each_tool_has_its_own_name_that_an_administrator_can_change(client, ai):
+    await models_for(*TASKS)
+    org, user = await growth()
+    other, ou = await growth()
+    names = {
+        t["id"]: t["label"]
+        for t in (await client.get(URL, headers=auth(org, user))).json()["tools"]
+    }
+    assert (
+        names["text"] == "Writing Studio"
+        and names["promptly"] == "Prompt Coach"
+        and names["assessments"] == "Quiz Builder"
+    )
+    assert len(set(names.values())) == 10
+    sa = super_admin_headers()
+    page = (await client.get("/admin/ai-tools", headers=sa)).json()
+    assert {t["id"]: t["default_label"] for t in page["tools"]}["text"] == "Writing Studio"
+    items = [t["entry"] for t in page["tools"]]
+    for e in items:
+        if e["id"] == "text":
+            e["label"] = "Draft Desk"
+        if e["id"] == "promptly":
+            e["label"] = "   "  # blank: the built-in name is used
+    assert (
+        await client.put("/admin/ai-tools", headers=sa, json={"items": items})
+    ).status_code == 200
+    d = {
+        t["id"]: t["label"]
+        for t in (await client.get(URL, headers=auth(org, user))).json()["tools"]
+    }
+    assert d["text"] == "Draft Desk" and d["promptly"] == "Prompt Coach"
+    # a name that is too long is refused
+    items[0]["label"] = "x" * 41
+    assert (
+        await client.put("/admin/ai-tools", headers=sa, json={"items": items})
+    ).status_code == 422
+    # one organisation can be given its own wording
+    await put_setting(
+        "tools.catalog",
+        Scope.ORG,
+        str(other),
+        items=[
+            {
+                "id": "text",
+                "label": "Studio Pad",
+                "enabled": True,
+                "plans": ["GROWTH"],
+                "limits": [],
+            }
+        ],
+    )
+    o = {
+        t["id"]: t["label"]
+        for t in (await client.get(URL, headers=auth(other, ou))).json()["tools"]
+    }
+    assert o["text"] == "Studio Pad"

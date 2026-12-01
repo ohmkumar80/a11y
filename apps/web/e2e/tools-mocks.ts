@@ -4,16 +4,16 @@ type Card = { id: string; label: string; blurb: string; group: string; available
 const mk = (id: string, label: string, blurb: string, group: string, over: Partial<Card> = {}): Card => ({ id, label, blurb, group, available: true, reason: null, message: "", used: 0, limit: 200, ...over });
 
 const BASE: Card[] = [
-  mk("assessments", "Generate Assessments", "Quiz questions with answers and explanations from your own material.", "learn", { available: false, reason: "not_in_plan", message: "This tool is not part of your plan.", limit: null }),
-  mk("images", "Generate Images", "Pictures from a description.", "media", { available: false, reason: "coming_soon", message: "Coming soon.", limit: null }),
-  mk("text", "Generate Text", "Drafts, summaries, emails and lessons in the tone and length you choose.", "write", { used: 12 }),
-  mk("translations", "Generate Translations", "Translate text into another language and keep its meaning and layout.", "write"),
-  mk("editing", "Content Editing", "Improve, simplify, shorten, expand or fix text, with a plain-language option.", "write", { available: false, reason: "not_configured", message: "This tool is not set up yet. Ask your administrator to choose a model for it." }),
-  mk("standards", "Standards Alignment", "Match learning content to the standards it supports.", "learn", { available: false, reason: "not_in_plan", message: "This tool is not part of your plan.", limit: null }),
-  mk("video", "Generate Video", "Short videos from a description.", "media", { available: false, reason: "coming_soon", message: "Coming soon.", limit: null }),
-  mk("accessibility", "Accessibility Service", "Check a website or a document, fix what is found, and write alternative text for a picture.", "accessibility", { limit: null }),
-  mk("audio", "Generate Audio", "Spoken audio from text.", "media", { available: false, reason: "coming_soon", message: "Coming soon.", limit: null }),
-  mk("promptly", "Promptly", "Turn a rough idea into a clear, reusable prompt, or improve one you already have.", "write"),
+  mk("assessments", "Quiz Builder", "Quiz questions with answers and explanations from your own material.", "learn", { available: false, reason: "not_in_plan", message: "This tool is not part of your plan.", limit: null }),
+  mk("images", "Image Studio", "Pictures from a description.", "media", { available: false, reason: "coming_soon", message: "Coming soon.", limit: null }),
+  mk("text", "Writing Studio", "Drafts, summaries, emails and lessons in the tone and length you choose.", "write", { used: 12 }),
+  mk("translations", "Translator", "Translate text into another language and keep its meaning and layout.", "write"),
+  mk("editing", "Clarity Editor", "Improve, simplify, shorten, expand or fix text, with a plain-language option.", "write", { available: false, reason: "not_configured", message: "This tool is not set up yet. Ask your administrator to choose a model for it." }),
+  mk("standards", "Standards Match", "Match learning content to the standards it supports.", "learn", { available: false, reason: "not_in_plan", message: "This tool is not part of your plan.", limit: null }),
+  mk("video", "Video Studio", "Short videos from a description.", "media", { available: false, reason: "coming_soon", message: "Coming soon.", limit: null }),
+  mk("accessibility", "Access Check", "Check a website or a document, fix what is found, and write alternative text for a picture.", "accessibility", { limit: null }),
+  mk("audio", "Voice Studio", "Spoken audio from text.", "media", { available: false, reason: "coming_soon", message: "Coming soon.", limit: null }),
+  mk("promptly", "Prompt Coach", "Turn a rough idea into a clear, reusable prompt, or improve one you already have.", "write"),
 ];
 
 export const tools = {
@@ -58,15 +58,15 @@ export async function mockTools(page: Page) {
   });
   await page.route(/\/api\/admin\/ai-tools$/, (r) => {
     if (r.request().method() === "PUT") { tools.admin?.puts.push(r.request().postDataJSON()); return r.fulfill({ json: { version: 2 } }); }
-    const t = (id: string, label: string, built: boolean, task: string | null, model_set: boolean, plans: string[], limits: Record<string, number>) => ({ id, label, built, task, model_set, runs_this_month: built ? 3 : 0, entry: entry(id, plans, limits) });
+    const t = (id: string, label: string, built: boolean, task: string | null, model_set: boolean, plans: string[], limits: Record<string, number>) => ({ id, label, default_label: label, built, task, model_set, runs_this_month: built ? 3 : 0, entry: { ...entry(id, plans, limits), label: "" } });
     return r.fulfill({
       json: {
         plans: ["TRIAL", "STARTER", "GROWTH", "ENTERPRISE"],
         tools: [
-          t("assessments", "Generate Assessments", true, "tool_assessment", false, ["ENTERPRISE"], {}),
-          t("images", "Generate Images", false, null, false, ["ENTERPRISE"], {}),
-          t("text", "Generate Text", true, "tool_text", true, ["GROWTH", "ENTERPRISE"], { GROWTH: 200 }),
-          t("accessibility", "Accessibility Service", true, "alt_text", true, ["TRIAL", "STARTER", "GROWTH", "ENTERPRISE"], {}),
+          t("assessments", "Quiz Builder", true, "tool_assessment", false, ["ENTERPRISE"], {}),
+          t("images", "Image Studio", false, null, false, ["ENTERPRISE"], {}),
+          t("text", "Writing Studio", true, "tool_text", true, ["GROWTH", "ENTERPRISE"], { GROWTH: 200 }),
+          t("accessibility", "Access Check", true, "alt_text", true, ["TRIAL", "STARTER", "GROWTH", "ENTERPRISE"], {}),
         ],
       },
     });
