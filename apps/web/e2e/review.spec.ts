@@ -100,7 +100,10 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(page.getByRole("heading", { level: 1, name: "Review queue" })).toBeVisible();
     await expect(page.getByText(/You see sizes and counts only/)).toBeVisible();
     const waiting = page.getByRole("table", { name: /Waiting for a reviewer/ });
-    await expect(waiting.getByRole("row", { name: /\b40 scanned pages/ })).toContainText("Overdue");
+    // The overdue file is the one row that says so; matching a bare number would also catch a clock time in another row.
+    const overdue = waiting.getByRole("row").filter({ hasText: "Overdue" });
+    await expect(overdue).toHaveCount(1);
+    await expect(overdue).toContainText(/\b40\b/);
     await expect(waiting.getByRole("row", { name: /3 scanned pages/ })).toContainText("not tagged");
     const text = await page.locator("main").innerText();
     expect(text).not.toMatch(/annual-report|Please check|@example/); // no names, notes or people
