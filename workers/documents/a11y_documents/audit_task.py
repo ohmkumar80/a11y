@@ -17,6 +17,7 @@ from a11y_core.celery_app import celery_app
 from a11y_core.config import get_config
 from a11y_core.db import dispose_engines, tenant_session
 from a11y_core.models import DocumentAudit, DocumentFinding, DocumentStatus
+from a11y_core.org_storage import OwnStorageError
 from a11y_core.storage import StorageError
 
 from .docx_audit import audit_docx
@@ -113,6 +114,7 @@ async def run_audit(org_id: uuid.UUID, audit_id: uuid.UUID) -> str:
         doc = await documents.get_document(db, a.document_id)
         pages = a.pages
         kind = doc.kind if doc is not None else "pdf"
+        own_msg = None
         if doc is None or doc.status != DocumentStatus.CLEAN:
             data = None
         else:
@@ -121,6 +123,8 @@ async def run_audit(org_id: uuid.UUID, audit_id: uuid.UUID) -> str:
             except (documents.NotReadable, StorageError, ValueError) as e:
                 log.error("audit %s could not read its document: %s", audit_id, e)
                 data = b""
+                if isinstance(e, OwnStorageError):
+                    own_msg = e.user_message
     if data is None:
         return await _fail(
             org_id,
@@ -130,6 +134,14 @@ async def run_audit(org_id: uuid.UUID, audit_id: uuid.UUID) -> str:
             charge=False,
         )
     if data == b"":
+        if own_msg:
+            return await _fail(
+                org_id,
+                audit_id,
+                "own_storage",
+                f"{own_msg} Your pages were not used.",
+                charge=False,
+            )
         return await _fail(org_id, audit_id, "system_fault", SYSTEM_FAULT, charge=False)
     try:
         result, structure = await audit_bytes(kind, data, org_id, pages)

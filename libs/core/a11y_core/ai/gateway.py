@@ -25,6 +25,7 @@ from ..config import definitions as _definitions  # noqa: F401
 from ..config.definitions import AI_TASKS, DOCUMENT_TASKS, AIModel, AIProvider
 from ..db import tenant_session
 from ..models import AIUsage
+from . import own_models
 from .adapters import ADAPTERS
 from .types import (
     AIUnavailable,
@@ -38,6 +39,15 @@ from .types import (
 log = logging.getLogger(__name__)
 BYOK_FEATURE = "byok_ai"
 Link = tuple[AIProvider, AIModel, bool]  # (provider, model, is_byok)
+
+
+async def effective_primary(cfg, task: str, org_id=None, plan_id=None) -> str | None:
+    """The model a task uses first on the platform: its own route, or else the default for its kind (text, or picture work)."""
+    route = (await cfg.effective(f"ai.route.{task}", org_id=org_id, plan_id=plan_id)).value
+    if route.primary_model_id:
+        return route.primary_model_id
+    d = (await cfg.effective("ai.defaults", org_id=org_id, plan_id=plan_id)).value
+    return d.image if "vision" in AI_TASKS[task] else d.text
 
 
 class LLMGateway:
@@ -158,6 +168,12 @@ class LLMGateway:
         ok: list[Link] = []
         why: list[str] = []
         for link in chain:
+            # A model the organisation set up itself, for its own input kinds, is its own account: its data stays in its own
+            # accounts, which is what the zero-retention and region rules are protecting. Only the platform's providers (and
+            # the older hand-made own providers, which declare their own policy) are checked against those rules.
+            if link[2] and own_models.is_slot_provider(link[0].id):
+                ok.append(link)
+                continue
             problem = data_policy.ai_provider_problem(eff, link[0])
             if problem:
                 why.append(problem)
@@ -184,31 +200,45 @@ class LLMGateway:
         refs = [route.ref, providers.ref, models.ref, byok.ref]
         r = route.value
         need = set(AI_TASKS[req.task])
+        primary = await effective_primary(cfg, req.task, req.org_id, req.plan_id)
         supported = set(self._adapters)
         params = CallParams(r.temperature, r.max_tokens, r.timeout_seconds)
 
         # 1. The organisation's own accounts (Enterprise), when enabled, entitled and applicable.
         own: list[Link] = []
         b = byok.value
-        byok_active = (
-            b.enabled
-            and (not b.only_tasks or req.task in b.only_tasks)
-            and await self.byok_entitled(req.org_id)
-        )
+        killed = bool((await cfg.effective("security.kill", org_id=req.org_id)).value.models)
+        wants_own = b.enabled and (not b.only_tasks or req.task in b.only_tasks)
+        byok_active = wants_own and not killed and await self.byok_entitled(req.org_id)
+        # "Own models only" is a promise that nothing leaves the organisation's accounts. It holds even when the own models
+        # cannot be used (the task is not one of theirs, the plan no longer includes it, the platform switched it off): the AI
+        # step is skipped with a reason, never handed to the platform's models.
+        own_only = b.enabled and b.own_models_only
+        if own_only and not byok_active:
+            raise AIUnavailable(
+                "This organisation uses its own AI models only, and they cannot be used for this task right now.",
+                reason="own_models_only",
+            )
         if byok_active:
+            slot_order, slot_models, slot_providers = own_models.catalogue(b.own_models, b.defaults)
             own = self._links(
-                b.model_order,
-                {m.id: m for m in b.models},
-                {p.id: p for p in b.providers},
+                [*slot_order, *b.model_order],
+                {**{m.id: m for m in b.models}, **slot_models},
+                {**{p.id: p for p in b.providers}, **slot_providers},
                 need,
                 supported,
                 True,
             )
+        if own_only and not own:
+            raise AIUnavailable(
+                "This organisation uses its own AI models only, and none is set up for this kind of work.",
+                reason="own_models_only",
+            )
 
         # 2. The platform chain: unless BYOK is active without permission to fall back.
         platform: list[Link] = []
-        if not own or b.fallback_to_platform:
-            if r.primary_model_id:
+        if not own_only and (not own or b.fallback_to_platform):
+            if primary:
                 over_budget = (
                     r.monthly_budget_usd is not None
                     and await self._month_spend(req.org_id) >= r.monthly_budget_usd
@@ -221,14 +251,14 @@ class LLMGateway:
                         )
                 else:
                     platform = self._links(
-                        [r.primary_model_id, *r.fallback_model_ids],
+                        [primary, *r.fallback_model_ids],
                         {m.id: m for m in models.value.items},
                         {p.id: p for p in providers.value.items},
                         need,
                         supported,
                         False,
                     )
-        if not own and not r.primary_model_id:
+        if not own and not primary:
             raise AIUnavailable(f"No model is configured for {req.task}.", reason="not_configured")
         chain = own + platform
         if not chain:
@@ -237,10 +267,12 @@ class LLMGateway:
             chain = await self._apply_data_policy(req, chain)
 
         # "Fell back" = something other than the model the config intended to serve it.
-        intended = b.model_order[0] if byok_active else r.primary_model_id
+        intended = own[0][1].id if (byok_active and own) else primary
         for p, m, is_byok in chain:
             t0 = time.perf_counter()
             try:
+                if is_byok:  # an address the customer typed: check it again now, in case its name was repointed
+                    await own_models.guard_endpoint(p)
                 raw = await asyncio.wait_for(
                     self._adapters[p.type].complete(p, m, params, req),
                     timeout=params.timeout_seconds,

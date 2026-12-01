@@ -16,13 +16,13 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import billing, data_policy
+from . import billing, data_policy, org_storage
 from .celery_app import celery_app
 from .config import get_config
 from .config.definitions import DocumentUploads
 from .db import admin_session, dispose_engines, tenant_session
 from .models import Document, DocumentStatus
-from .storage import StorageError, object_key, open_bytes, seal_bytes, store_for
+from .storage import StorageError, object_key, open_bytes, seal_bytes
 from .upload_checks import (
     Refusal,
     ZipLimits,
@@ -104,11 +104,12 @@ async def accept_upload(
         raise UploadRefused(code, r.code, r.message) from None
 
     doc_id = uuid.uuid4()
-    key = object_key(org_id, doc_id)
+    # Where this file will live: the organisation's own bucket if it has one switched on (and then ONLY there: if that cannot
+    # be reached the upload fails, it is never quietly kept on our storage), otherwise the platform's storage in its region.
+    wt = await org_storage.write_target(org_id, eff.region.id)
+    key = object_key(org_id, doc_id, wt.target)
     blob, wrapped = seal_bytes(data, key)
-    store = await store_for(
-        eff.region.id
-    )  # the organisation's region: a file never leaves the one it was written to
+    store = wt.store
     stored = False
     try:
         async with tenant_session(org_id) as db:
@@ -149,7 +150,8 @@ async def accept_upload(
                 status=DocumentStatus.UPLOADED,
                 created_by=user_id,
                 expires_at=datetime.now(UTC) + timedelta(days=eff.retention_days),
-                region=eff.region.id,
+                region=wt.region,
+                storage_target=wt.target,
             )
             db.add(doc)
             await db.flush()
@@ -181,7 +183,7 @@ def enqueue_scan(org_id: uuid.UUID, doc_id: uuid.UUID) -> bool:
 async def _read(db: AsyncSession, doc: Document) -> bytes:
     if not doc.storage_key or not doc.wrapped_key:
         raise NotReadable("the file's bytes are gone")
-    blob = await (await store_for(doc.region)).get(doc.storage_key)
+    blob = await (await org_storage.store_of(doc, db)).get(doc.storage_key)
     data = open_bytes(blob, doc.wrapped_key, doc.storage_key)
     if hashlib.sha256(data).hexdigest() != doc.sha256:
         raise NotReadable("the stored file does not match its checksum")
@@ -202,10 +204,10 @@ async def load_for_scan(db: AsyncSession, doc: Document) -> bytes:
     return await _read(db, doc)
 
 
-async def scrub_bytes(doc: Document) -> None:
+async def scrub_bytes(doc: Document, db: AsyncSession | None = None) -> None:
     """Delete the stored bytes but keep the row's status, so a customer can still see WHY a file was refused."""
     if doc.storage_key:
-        await (await store_for(doc.region)).delete(doc.storage_key)
+        await (await org_storage.store_of(doc, db)).delete(doc.storage_key)
     doc.storage_key = None
     doc.wrapped_key = None
 
@@ -213,7 +215,7 @@ async def scrub_bytes(doc: Document) -> None:
 async def erase(db: AsyncSession, doc: Document, reason: str) -> None:
     """Delete the bytes, then blank the row to a tombstone. Idempotent. `reason`: retention | customer | rejected."""
     if doc.storage_key:
-        await (await store_for(doc.region)).delete(doc.storage_key)
+        await (await org_storage.store_of(doc, db)).delete(doc.storage_key)
     # What was found in the file is derived from it, so it goes with it (findings are deleted by cascade).
     await db.execute(text("DELETE FROM document_fixes WHERE document_id = :d"), {"d": doc.id})
     await db.execute(text("DELETE FROM document_audits WHERE document_id = :d"), {"d": doc.id})
@@ -262,6 +264,25 @@ async def purge_expired() -> dict[str, int]:
         except StorageError:
             out["errors"] += 1  # leave it; the next sweep tries again
             log.exception("could not erase document %s", r.id)
+    # An organisation that disconnected its own bucket keeps its stored key only while files remain there.
+    async with admin_session(
+        actor_user_id=None, reason="own storage release sweep", action="system.release_storage"
+    ) as db:
+        waiting = [
+            r[0]
+            for r in (
+                await db.execute(
+                    text(
+                        "SELECT organization_id FROM org_storage_connections WHERE NOT write_enabled"
+                    )
+                )
+            ).all()
+        ]
+    for org_id in waiting:
+        try:
+            await org_storage.release_if_empty(org_id)
+        except Exception:  # noqa: BLE001 - housekeeping must never stop the sweep
+            log.exception("could not release the stored key for %s", org_id)
     return out
 
 

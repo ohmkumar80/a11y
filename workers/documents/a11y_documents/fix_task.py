@@ -20,7 +20,8 @@ from a11y_core.celery_app import celery_app
 from a11y_core.db import dispose_engines, tenant_session
 from a11y_core.doc_fix import FixPlan
 from a11y_core.models import Document, DocumentAudit, DocumentFinding, DocumentFix, DocumentStatus
-from a11y_core.storage import StorageError, object_key, seal_bytes, store_for
+from a11y_core.org_storage import OwnStorageError, write_target
+from a11y_core.storage import StorageError, object_key, seal_bytes
 from a11y_core.upload_checks import sanitize_filename
 from sqlalchemy import select
 
@@ -76,6 +77,7 @@ async def run_fix(org_id: uuid.UUID, fix_id: uuid.UUID) -> str:
                 ).scalars()
             ]
         data, source_name, source_id, source_region = None, "", None, "default"
+        own_msg = None
         kind = doc.kind if doc is not None else "pdf"
         if doc is not None and doc.status == DocumentStatus.CLEAN:
             source_name, source_id, source_region = doc.filename, doc.id, doc.region
@@ -84,11 +86,17 @@ async def run_fix(org_id: uuid.UUID, fix_id: uuid.UUID) -> str:
             except (documents.NotReadable, StorageError, ValueError) as e:
                 log.error("fix %s could not read its document: %s", fix_id, e)
                 data = b""
+                if isinstance(e, OwnStorageError):
+                    own_msg = e.user_message
     if data is None:
         return await _fail(
             org_id, fix_id, "document_gone", "The file was deleted before the fix could be built."
         )
     if data == b"":
+        if own_msg:
+            return await _fail(
+                org_id, fix_id, "own_storage", f"{own_msg} Your pages were not used."
+            )
         return await _fail(org_id, fix_id, "system_fault", SYSTEM_FAULT)
     try:
         plan = FixPlan(**plan_raw)
@@ -131,14 +139,24 @@ async def run_fix(org_id: uuid.UUID, fix_id: uuid.UUID) -> str:
         "remaining": after,
     }
     new_id = uuid.uuid4()
-    key = object_key(org_id, new_id)
-    blob, wrapped = seal_bytes(out, key)
     retention = await documents.retention_days(org_id)
-    store = await store_for(
-        source_region
-    )  # the copy stays in the region of the file it was made from
+    # The copy goes where new files go for this organisation: its own bucket if it has one switched on (and only there),
+    # otherwise the platform's storage in the region of the file it was made from.
+    try:
+        wt = await write_target(org_id, source_region)
+    except OwnStorageError as e:
+        return await _fail(
+            org_id, fix_id, "own_storage", f"{e.user_message} Your pages were not used."
+        )
+    store = wt.store
+    key = object_key(org_id, new_id, wt.target)
+    blob, wrapped = seal_bytes(out, key)
     try:
         await store.put(key, blob)
+    except OwnStorageError as e:
+        return await _fail(
+            org_id, fix_id, "own_storage", f"{e.user_message} Your pages were not used."
+        )
     except StorageError:
         return await _fail(org_id, fix_id, "system_fault", SYSTEM_FAULT)
     try:
@@ -168,7 +186,8 @@ async def run_fix(org_id: uuid.UUID, fix_id: uuid.UUID) -> str:
                     scanned_at=now,
                     expires_at=now + timedelta(days=retention),
                     derived_from=source_id,
-                    region=source_region,
+                    region=wt.region,
+                    storage_target=wt.target,
                 )
             )
             await db.flush()

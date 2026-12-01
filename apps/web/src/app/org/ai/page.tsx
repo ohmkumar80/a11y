@@ -8,7 +8,8 @@ import { Page } from "@/components/Page";
 import { ProviderTest } from "@/components/ProviderTest";
 import { RequireAuth } from "@/components/RequireAuth";
 import { useForm } from "@/components/useForm";
-import { put } from "@/lib/api";
+import { ReauthFields } from "@/components/security/ReauthFields";
+import { put, type User } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 
 interface ByokState {
@@ -16,9 +17,11 @@ interface ByokState {
   usage_this_month?: { calls: number; tokens: number };
 }
 
-function Content() {
+function Content({ user }: { user: User }) {
   const state = useApi<ByokState>("/org/ai");
   const [value, setValue] = useState<Json>(null);
+  const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
   const form = useForm();
   useEffect(() => { if (state.data?.value) setValue(state.data.value); }, [state.data]);
 
@@ -48,13 +51,14 @@ function Content() {
         onSubmit={async (e) => {
           e.preventDefault();
           const ok = await form.submit(async () => {
-            const r = await put("/org/ai", { value: prepare(value) });
+            const r = await put("/org/ai", { value: prepare(value), current_password: password, mfa_code: code });
             return r.ok ? null : { ...r.problem, field: undefined };
           });
-          if (ok) { notify({ title: "Saved", description: "Your AI settings are live.", kind: "success" }); void state.reload(); }
+          if (ok) { notify({ title: "Saved", description: "Your AI settings are live.", kind: "success" }); setPassword(""); setCode(""); void state.reload(); }
         }}
       >
         {state.data.schema && <SchemaForm schema={state.data.schema} value={value ?? {}} onChange={setValue} idPrefix="byok" />}
+        <ReauthFields password={password} onPassword={setPassword} code={code} onCode={setCode} needsCode={!!user.mfa_enabled} error={form.fieldError("current_password")} codeError={form.fieldError("mfa_code")} />
         <Button type="submit" isPending={form.submitting} pendingLabel="Saving">Save AI settings</Button>
       </Form>
 
@@ -72,7 +76,7 @@ function Content() {
 export default function OrgAiPage() {
   return (
     <RequireAuth requiredRole="COMPANY_ADMIN">
-      {() => <Page title="AI provider" intro="Bring your own AI accounts (Enterprise)."><Content /></Page>}
+      {(user) => <Page title="AI provider" intro="Bring your own AI accounts (Enterprise). A newer page sets one model per kind of input."><p><NextLink href="/org/security/models" className="underline">Set your own models by kind of input</NextLink></p><Content user={user} /></Page>}
     </RequireAuth>
   );
 }

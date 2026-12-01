@@ -15,6 +15,7 @@ from a11y_core import data_policy, doc_ai, documents
 from a11y_core.celery_app import celery_app
 from a11y_core.db import dispose_engines, tenant_session
 from a11y_core.models import DocumentAIRun, DocumentAudit, DocumentStatus
+from a11y_core.org_storage import OwnStorageError
 from a11y_core.storage import StorageError
 
 from .ai_suggest import AIBlocked, build_suggestions
@@ -46,12 +47,15 @@ async def run_suggest(org_id: uuid.UUID, run_id: uuid.UUID, gateway=None) -> str
         kind = doc.kind if doc is not None else "pdf"
         structure = dict(audit.structure or {}) if audit is not None else {}
         data = None
+        own_msg = None
         if doc is not None and doc.status == DocumentStatus.CLEAN:
             try:
                 data = await documents.load_clean(db, doc)
             except (documents.NotReadable, StorageError, ValueError) as e:
                 log.error("AI run %s could not read its document: %s", run_id, e)
                 data = b""
+                if isinstance(e, OwnStorageError):
+                    own_msg = e.user_message
     if data is None:
         return await _finish(
             org_id,
@@ -61,6 +65,10 @@ async def run_suggest(org_id: uuid.UUID, run_id: uuid.UUID, gateway=None) -> str
             detail="The file was deleted before suggestions could be made.",
         )
     if data == b"" or not structure:
+        if own_msg:
+            return await _finish(
+                org_id, run_id, status="FAILED", code="own_storage", detail=own_msg
+            )
         return await _finish(
             org_id, run_id, status="FAILED", code="system_fault", detail=SYSTEM_FAULT
         )

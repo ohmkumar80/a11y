@@ -30,12 +30,12 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 
 | Status | Stories |
 |---|---|
-| Done | 83 |
-| Partly | 9 |
-| Not started | 35 |
+| Done | 106 |
+| Partly | 11 |
+| Not started | 22 |
 | Deferred | 27 |
-| Later | 59 |
-| **Total** | **213** |
+| Later | 61 |
+| **Total** | **227** |
 
 | Epic | Done | Partly | Not started | Deferred | Later |
 |---|---|---|---|---|---|
@@ -61,7 +61,8 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 | E20. Phase 4: audio and video | 0 | 0 | 0 | 0 | 5 |
 | E21. Phase 5: mobile, refunds and support | 0 | 0 | 0 | 0 | 7 |
 | E22. Decisions the plan needs (plan section 5) | 4 | 1 | 0 | 5 | 0 |
-| E23. Enterprise security: own storage and own models (plan 3.22), first priority of Phase 2 | 0 | 0 | 14 | 0 | 4 |
+| E23. Enterprise security: own storage and own models (plan 3.22), first priority of Phase 2 | 12 | 2 | 0 | 0 | 4 |
+| E24. AI tools hub (plan 3.23) | 11 | 0 | 1 | 0 | 2 |
 
 **What the numbers say.** The large Phase 1 features that need no outside input are built. The stories still open for Phase 1 are Razorpay billing and `price_quote`, the items that need a person (a specialist, an accountant, counsel, a human audit, the owner's decisions), and a list of small gaps (organisation logo, removing a team member, mark-as-fixed in the Workbench, a dead-letter queue, tracing and metrics, and similar). Phases 2 to 5 have not started, by design.
 
@@ -374,26 +375,47 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 | US-288 | Business owner | concrete models assigned to the light, standard and premium tiers | the cost ladder works as designed | 1a | Partly | Routes are set for the providers the owner has configured |
 | US-289 | Business owner | hosting in an India region and an observability stack chosen | we meet data and operations needs | 1b | Deferred | |
 
+## E24. AI tools hub (plan 3.23)
+
+| ID | As a | I want | So that | Stage | Status | Notes |
+|---|---|---|---|---|---|---|
+| US-310 | Signed-in user | an AI tools page in the navigation showing every tool, with a reason in words when I cannot use one | I know what exists and why something is unavailable | 2 | Done | `/workspace/tools`. Built 2026-12-02 |
+| US-311 | Content author | to generate text with a tone, length and audience, and to copy it | I get a draft quickly and edit it | 2 | Done | Growth and Enterprise by default |
+| US-312 | Content author | to translate text and keep its layout | I can publish in other languages | 2 | Done | A fluent speaker should still check it |
+| US-313 | Content author | to improve, simplify, shorten, expand, fix or put text into plain language | my content is clearer and more accessible | 2 | Done | |
+| US-314 | Content author | to turn a rough idea into a clear prompt, or improve one | I get better results from AI | 2 | Done | A saved prompt library is not built |
+| US-315 | Teacher | to generate quiz questions from my own material, with answers and explanations | I save time without questions about things I did not teach | 2 | Done | Questions are shape-checked; the page tells me to check them. Enterprise by default |
+| US-316 | Teacher | to find which standards my content supports | I can align lessons | 2 | Done | Codes are checked against an administrator's catalogue; without one they are marked unchecked |
+| US-317 | Signed-in user | one place for the accessibility service: scan a website, check a document, write alt text for a picture | I do not have to know where each feature is | 2 | Done | Front door to existing features plus alt text |
+| US-318 | Platform admin | to choose which plans get each tool and a monthly limit, and to give one organisation a different set | I can sell Pro and Enterprise differently without a deploy | 2 | Done | Admin "AI tools" tab; `tools.catalog` |
+| US-319 | Platform admin | a default model for text and one for pictures, and each tool able to have its own model | I do not have to route every task by hand | 2 | Done | `ai.defaults`; Quick add ticks the kinds a model handles |
+| US-320 | Enterprise admin | the tools to use my own models, and never the platform's if I chose so | no data leaves my accounts | 2 | Done | Through ADR 0027 |
+| US-321 | Content author | to generate images, audio and video | I can make media for my content | 2 | Not started | Listed as "Coming soon". Needs model adapters and storage |
+| US-322 | Platform admin | a standards catalogue import screen | I do not have to paste codes into a setting | 2 | Later | |
+| US-323 | Teacher | to export assessments to a document or a learning-system format | I can use them where I teach | 2 | Later | |
+
+---
+
 ## E23. Enterprise security: own storage and own models (plan 3.22), first priority of Phase 2
 
 Built next, for a customer demo around 2026-12-08. "Demo slice" stories must work for that date; the Later stories follow it.
 
 | ID | As a | I want | So that | Stage | Status | Notes |
 |---|---|---|---|---|---|---|
-| US-290 | Enterprise admin | a Security page that shows my storage, my AI models, my data policy and a list of recent changes, each with a status | I can see and control where my data and AI are | 2 | Not started | Demo slice. `/org/security`; Enterprise only |
-| US-291 | Enterprise admin | to connect my own S3 bucket with a bucket name, region and access key (and an endpoint for S3-compatible stores) | my files are kept in my own cloud account | 2 | Not started | Demo slice. Keys are write-only and never shown again |
-| US-292 | Enterprise admin | a "Test connection" that writes, reads and deletes a small test file and says exactly what failed | I do not save a connection that cannot work | 2 | Not started | Demo slice. Saving is blocked until the test passes |
-| US-293 | Enterprise admin | every new upload, remediated file, report and screenshot to be stored only in my bucket, and each file to show where it is held | I can prove where my data lives | 2 | Not started | Demo slice. Reads and deletes go only to that location |
-| US-294 | Enterprise admin | that if my bucket cannot be reached the job fails with a clear reason, my credits come back and I am told, and nothing is stored on your servers instead | my data never ends up somewhere I did not choose | 2 | Not started | Demo slice. No silent fallback |
-| US-295 | Enterprise admin | to disconnect my bucket, and to have your retention rules delete files in my bucket | I stay in control after the contract | 2 | Not started | Demo slice. Existing files stay where they are |
-| US-296 | Enterprise admin | to add my own AI endpoint (OpenAI-compatible, or Anthropic) with its address, key and model name, as well as OpenAI, Azure OpenAI and DeepSeek | I can use a self-hosted model or my company gateway | 2 | Not started | Demo slice. Public HTTPS only, SSRF-guarded, key write-only |
-| US-297 | Enterprise admin | to set a model for each kind of input: text, image, audio and video | each kind of work goes to the model I trust for it | 2 | Not started | Demo slice. Text and image are used now; audio and video are used from Phase 4 |
-| US-298 | Enterprise admin | to test each model with a small sample call and see the result | I know the endpoint and key work before I rely on them | 2 | Not started | Demo slice |
-| US-299 | Enterprise admin | an "own models only" mode that never falls back to your AI, and a choice of which tasks use my models | no data leaves my accounts | 2 | Not started | Demo slice. When my models fail the AI step is skipped with a message |
-| US-300 | Enterprise admin | changes to storage and model settings to need a recent sign-in, be recorded and be emailed to the organisation's admins | a stolen session cannot quietly redirect our data | 2 | Not started | Demo slice |
-| US-301 | Enterprise admin | an activity list of every change to these settings, with who and when | I can answer an auditor | 2 | Not started | Demo slice |
-| US-302 | Platform admin | an overview of which organisations use own storage or own models and their health, an Enterprise-only entitlement, and a per-organisation kill switch | I can support and protect the platform | 2 | Not started | Demo slice. Entitlements `byo_storage` and `byok_ai` |
-| US-303 | Business owner | a demo script, a sandbox bucket and test data for the customer meeting | the demo runs without surprises | 2 | Not started | Demo slice |
+| US-290 | Enterprise admin | a Security page that shows my storage, my AI models, my data policy and a list of recent changes, each with a status | I can see and control where my data and AI are | 2 | Done | Demo slice. `/org/security` hub shows storage, AI models and data policy with a word for each state, and the last changes. Enterprise only. Built 2026-12-01 |
+| US-291 | Enterprise admin | to connect my own S3 bucket with a bucket name, region and access key (and an endpoint for S3-compatible stores) | my files are kept in my own cloud account | 2 | Done | Demo slice. Bucket, region, access key and an endpoint for S3-compatible stores. Keys are encrypted, write-only and never shown again |
+| US-292 | Enterprise admin | a "Test connection" that writes, reads and deletes a small test file and says exactly what failed | I do not save a connection that cannot work | 2 | Done | Demo slice. Writes, reads back and deletes a probe file; names the failing step. Saving runs the same test and saves only if it passes |
+| US-293 | Enterprise admin | every new upload, remediated file, report and screenshot to be stored only in my bucket, and each file to show where it is held | I can prove where my data lives | 2 | Partly | Demo slice. Uploads, originals and fixed copies are stored only in the customer's bucket, and each file records its target. NOT done: generated web-scan reports and screenshots still live in the platform database |
+| US-294 | Enterprise admin | that if my bucket cannot be reached the job fails with a clear reason, my credits come back and I am told, and nothing is stored on your servers instead | my data never ends up somewhere I did not choose | 2 | Done | Demo slice. Uploads, scans, audits, fixes and AI runs fail with a reason, pages are returned, administrators are emailed once, nothing is kept on platform storage. Tested with fakes and the local store, not yet a real AWS bucket |
+| US-295 | Enterprise admin | to disconnect my bucket, and to have your retention rules delete files in my bucket | I stay in control after the contract | 2 | Done | Demo slice. Disconnect keeps the encrypted key only while files remain; retention deletes in the customer's bucket |
+| US-296 | Enterprise admin | to add my own AI endpoint (OpenAI-compatible, or Anthropic) with its address, key and model name, as well as OpenAI, Azure OpenAI and DeepSeek | I can use a self-hosted model or my company gateway | 2 | Done | Demo slice. OpenAI-compatible and Anthropic added to OpenAI, Azure OpenAI and DeepSeek; Azure Responses API; the full address can be pasted; public HTTPS only, re-checked before every call |
+| US-297 | Enterprise admin | to set a model for each kind of input: text, image, audio and video | each kind of work goes to the model I trust for it | 2 | Done | Demo slice. A list of models, each ticked for the kinds it handles (text, image, audio, video) with a default per kind, so one model is added once. Audio and video serve no task until Phase 4 |
+| US-298 | Enterprise admin | to test each model with a small sample call and see the result | I know the endpoint and key work before I rely on them | 2 | Done | Demo slice. Test per model: sample call for text and image, a connection check for audio and video, one line per kind |
+| US-299 | Enterprise admin | an "own models only" mode that never falls back to your AI, and a choice of which tasks use my models | no data leaves my accounts | 2 | Done | Demo slice. "Use only my own models" never reaches the platform's AI, even when the own model fails, is switched off or the plan lapses; which tasks use them is a list |
+| US-300 | Enterprise admin | changes to storage and model settings to need a recent sign-in, be recorded and be emailed to the organisation's admins | a stolen session cannot quietly redirect our data | 2 | Done | Demo slice. Password (and two-step code if enabled) in the same request; five wrong tries lock for 15 minutes; audited; every administrator emailed. The older /org/ai page asks too |
+| US-301 | Enterprise admin | an activity list of every change to these settings, with who and when | I can answer an auditor | 2 | Done | Demo slice. Activity list on the hub with who and when |
+| US-302 | Platform admin | an overview of which organisations use own storage or own models and their health, an Enterprise-only entitlement, and a per-organisation kill switch | I can support and protect the platform | 2 | Done | Demo slice. /admin > Enterprise security: who uses what, health, files held, 7-day errors, per-organisation switches with a required reason. Entitlements `byo_storage` and `byok_ai` |
+| US-303 | Business owner | a demo script, a sandbox bucket and test data for the customer meeting | the demo runs without surprises | 2 | Partly | Demo slice. Demo script in docs/demo/enterprise-security-demo.md. The sandbox bucket needs the owner's AWS account (commands included) |
 | US-304 | Enterprise admin | to connect with a cross-account role and an External ID instead of access keys, with a ready policy to copy | no long-lived key is stored | 2 | Later | Recommended default right after the demo |
 | US-305 | Enterprise admin | to move my existing files into my bucket, with progress, checks and resume | everything lives in one place | 2 | Later | Copy, verify, switch, then delete the original |
 | US-306 | Enterprise admin | to choose my own encryption key (KMS) so I can read the files in my bucket directly | I control the keys | 2 | Later | Needs a decision (plan section 5, item 26) |

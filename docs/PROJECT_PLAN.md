@@ -909,6 +909,19 @@ Each slot needs only: **provider type, endpoint (when the provider needs one), A
 
 ---
 
+### 3.23 AI tools hub
+
+**Why.** The client's current application has a panel of ten AI tools (assessments, images, text, translations, content editing, standards alignment, video, accessibility service, audio, Promptly). The Enterprise offer needs the same breadth, and part of it should also be available on the Growth ("Pro") plan, set by an administrator.
+
+**What.** A hub reached from the side navigation after sign-in, one page per tool, on the same AI gateway as every other feature. Which plans get which tool, and the monthly limits, are one admin setting (`tools.catalog`) edited as a matrix in the admin "AI tools" tab, with per-organisation overrides. Each tool is one AI task, so each can have its own model, and the platform has a default model per kind of work (`ai.defaults`) so an administrator does not route each task by hand. An Enterprise organisation's own models (3.22) serve the tools. Output is checked: assessments must be well-formed, standards codes must be in the administrator's catalogue or are marked unchecked. ADR 0028.
+
+| Tool | Status |
+|---|---|
+| Writing Studio, Translations, Content Editing, Promptly | Built. Growth and Enterprise by default |
+| Quiz Builder, Standards Alignment | Built. Enterprise by default |
+| Access Check | Built as a front door to scans and documents, plus alt text for a picture. Every plan |
+| Image Studio, Audio, Video | Listed as "Coming soon". Not built: need image, speech and video model adapters and storage for the results |
+
 ## 4. Phased build plan
 
 Each phase ends with exit criteria, not dates, because timelines depend on team size. Accessibility gates from section 2.6 apply from Phase 0 onward.
@@ -922,7 +935,7 @@ Each phase ends with exit criteria, not dates, because timelines depend on team 
 | 0: Foundations | **Built** and on `main` | Nothing planned |
 | 1: MVP web audits | **Built** and on `main`, apart from what the owner deferred to the final phase. Stage 1a: 14 of 16 items built; stage 1b: 5 of 9 built and 3 partly | Razorpay and `price_quote`; granular admin roles and two-person approval; Bedrock; plan versions and coupon stacking; the 508, EU and international VPAT chapters; our own accessibility conformance report, statement and screen reader pass; specialist sign-off; legal page text. Listed under Phase 1 |
 | 3: Documents and eBooks | **PDF, Word and PowerPoint complete and on `main`; paused 2026-12-01.** Audit, guided fix, AI-drafted fixes, human review (PDF) and data policy are built and tested | A numbered backlog, `P3-01` to `P3-29`, under Phase 3: EPUB3, page previews and the remaining editors, the report file, review and `/v1` follow-ups, runbooks, hardening, and items that need the owner or a specialist |
-| 2: Deep web audit and monetisation | **Next.** The Enterprise security track (3.22: own storage, own AI models) is built first, for a customer demo around 2026-12-08. No code for it is on `main` yet | The whole phase; scope and exit criteria under Phase 2 |
+| 2: Deep web audit and monetisation | **In progress.** The Enterprise security track (3.22: own storage, own AI models) and the AI tools hub (3.23) are built on a branch for a customer demo around 2026-12-08, awaiting merge. Status table under Phase 2 | The whole phase; scope and exit criteria under Phase 2 |
 | 4: Audio and video | Not started | The whole phase |
 | 5: Mobile | Not started | The whole phase, then the refunds and support-ticket work that is placed last |
 
@@ -1036,6 +1049,19 @@ Work outside the phases: the interface redesign (pull request #4, side navigatio
 *Runs after Phase 3 (build order above). Its exit criteria are unchanged. Per-organisation data policy moves forward into Phase 3; SSO and SCIM move forward again if a large enterprise deal needs them first.*
 
 **Priority track, first in Phase 2 (decided 2026-12-01): Enterprise security settings (3.22).** The customer-facing demo is wanted by about 2026-12-08, so this track is built before the rest of Phase 2 and ahead of the remaining Phase 3 slices. It has two parts: **own cloud storage (S3 first)**, and **own AI models for text, image, audio and video**, both under `/org/security`. The demo slice and the follow-on are listed in 3.22. The remaining Phase 2 scope below is unchanged and starts after this track.
+
+**Status of the priority track (2026-12-02, ADR 0027).** The demo slice is built and tested (API tests against fakes and the local S3-compatible store, browser and accessibility tests in light and dark). Migration 0024; pages `/org/security`, `/org/security/storage`, `/org/security/models`; platform view in `/admin` > Enterprise security.
+
+| Item | Status |
+|---|---|
+| `/org/security` hub with status in words and an activity list | Built |
+| Own S3 bucket: access key, endpoint, test connection, saved only after a passing test, no silent fallback, disconnect, retention deletes in the bucket | Built for uploads, originals and fixed copies |
+| Generated web-scan reports and screenshots in the customer's bucket | **Not built.** They stay in the platform database |
+| Own models: a list of models, each ticked for the kinds it handles (text, image, audio, video), a default per kind; OpenAI-compatible, Anthropic and Azure (Responses API) endpoints; pasted full addresses; test per model; "own models only"; per-task list | Built (audio and video: saved and checked, used from Phase 4) |
+| Password (and two-step code) for changes, audit log, email to administrators | Built |
+| Platform overview, `byo_storage` entitlement, per-organisation switches | Built |
+| Demo script and sandbox bucket | Script written (`docs/demo/enterprise-security-demo.md`); the bucket needs the owner's AWS account |
+| Cross-account role mode, move existing files, customer KMS, scheduled health checks, Bedrock | Follow-on, not started |
 
 **Scope**
 - **Enterprise security settings (3.22):** `/org/security` hub; own S3 storage with test connection, no silent fallback, audit and notifications; own AI models with a custom endpoint and a slot per input kind (text, image, audio, video); platform admin overview and kill switches. Follow-on: cross-account role mode, moving existing files, customer-managed keys.

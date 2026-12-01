@@ -8,9 +8,11 @@ import { OverviewTab } from "@/components/admin/OverviewTab";
 import { get } from "@/lib/api";
 import { SecurityTab } from "@/components/admin/SecurityTab";
 import { AiTab } from "@/components/admin/AiTab";
+import { AiToolsTab } from "@/components/admin/AiToolsTab";
 import { EmailsTab } from "@/components/admin/EmailsTab";
 import { CouponsTab } from "@/components/admin/CouponsTab";
 import { DocumentsTab } from "@/components/admin/DocumentsTab";
+import { EnterpriseSecurityTab } from "@/components/admin/EnterpriseSecurityTab";
 import { OpsTab } from "@/components/admin/OpsTab";
 import { ReviewsTab } from "@/components/admin/ReviewsTab";
 import { PlansTab } from "@/components/admin/PlansTab";
@@ -50,8 +52,10 @@ function Panels() {
     plans: <PlansTab />,
     coupons: <CouponsTab />,
     ai: <AiTab />,
+    aitools: <AiToolsTab />,
     documents: <DocumentsTab />,
     reviews: <ReviewsTab />,
+    enterprise: <EnterpriseSecurityTab />,
     emails: <EmailsTab />,
     ops: <OpsTab />,
     security: <SecurityTab onChanged={bump} />,

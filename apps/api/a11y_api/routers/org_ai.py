@@ -8,8 +8,8 @@ servers at arbitrary hosts. Keys are write-only, as everywhere else.
 
 from a11y_core import billing
 from a11y_core.ai import get_gateway
-from a11y_core.config import GuardrailError, Scope, get_config, redact
 from a11y_core.config import definitions as _definitions  # noqa: F401
+from a11y_core.config import get_config, redact
 from a11y_core.config.definitions import BYOK_TYPES, ByokConfig
 from a11y_core.config.registry import public_schema
 from a11y_core.db import tenant_session
@@ -18,12 +18,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from ..deps import require_company_admin
+from ..reauth import Reauth
 from ..security import Principal
 
 router = APIRouter(prefix="/org/ai", tags=["org"])
 
 
-class PutIn(BaseModel):
+class PutIn(Reauth):
     value: dict
 
 
@@ -71,21 +72,13 @@ async def read(p: Principal = Depends(require_company_admin)):
 
 @router.put("")
 async def write(body: PutIn, p: Principal = Depends(require_company_admin)):
-    await _require_entitled(p.org_id)
-    try:
-        row = await get_config().save(
-            "ai.byok",
-            Scope.ORG,
-            str(p.org_id),
-            body.value,
-            comment="Updated by an organisation administrator",
-            actor=p.user_id,
-        )
-    except GuardrailError as e:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, detail={"detail": str(e), "field": "value"}
-        ) from None
-    return {"version": row.version}
+    """The older provider-list page. It changes the same setting as /org/security/models, so it asks for the same proof that
+    it is still the administrator (password, and a two-step code if they use one), writes the same audit entry and sends the
+    same email (ADR 0027)."""
+    from .org_security import ModelsPut, save_models  # noqa: PLC0415
+
+    out = await save_models(ModelsPut(**body.model_dump()), p)
+    return {"version": out["version"]}
 
 
 @router.post("/test")

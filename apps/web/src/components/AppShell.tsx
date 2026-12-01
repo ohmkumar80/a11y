@@ -66,7 +66,8 @@ function NavLinks() {
       )}
       {(role === "COMPANY_ADMIN" || role === "STANDARD_USER") && (
         <Group label="Work">
-          <Link href="/workspace" icon="dashboard" current={path === "/workspace" || (on("/workspace") && !on("/workspace/documents"))}>Workspace</Link>
+          <Link href="/workspace" icon="dashboard" current={path === "/workspace" || (on("/workspace") && !on("/workspace/documents") && !on("/workspace/tools"))}>Workspace</Link>
+          {flags.ai_tools && <Link href="/workspace/tools" icon="tools" current={on("/workspace/tools")}>AI tools</Link>}
           {flags.documents && <Link href="/workspace/documents" icon="documents" current={on("/workspace/documents")}>Documents</Link>}
           <NotificationsLink className={item} icon={<Icon name="bell" />} />
         </Group>

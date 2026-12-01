@@ -162,6 +162,7 @@ async def test_the_policy_page_is_for_administrators_and_shows_what_is_in_force(
     assert r["controls"]["can_enable_ai"] is False and r["documents"] == {
         "stored": 0,
         "by_region": {},
+        "in_own_storage": 0,
     }
     assert [x["id"] for x in r["regions"]] == ["default"]
 
@@ -271,16 +272,17 @@ async def test_files_go_to_the_chosen_region_and_stay_there(client, stores):
     await put_regions([EU])
     await allow(org, can_choose_region=True)
     h = auth(org, user)
-    d0 = await uploaded(
-        client, org, user, "a.pdf", pdf_bytes(1)
-    )  # before choosing: the default region
+    # Each PDF is built ONCE: the library stamps a fresh random ID into every file it writes, so building "the same" file twice
+    # gives different bytes and the comparisons below would fail at random.
+    pdf0, pdf1 = pdf_bytes(1), pdf_bytes(2)
+    d0 = await uploaded(client, org, user, "a.pdf", pdf0)  # before choosing: the default region
     assert (
         (await row(d0))["region"] == "default"
         and len(stores["default"].objects) == 1
         and stores["eu"].objects == {}
     )
     assert (await set_policy(client, org, user, storage_region="eu")).status_code == 200
-    d1 = await uploaded(client, org, user, "b.pdf", pdf_bytes(2))
+    d1 = await uploaded(client, org, user, "b.pdf", pdf1)
     assert (await row(d1))["region"] == "eu"
     assert (
         len(stores["eu"].objects) == 1 and len(stores["default"].objects) == 1
@@ -289,8 +291,8 @@ async def test_files_go_to_the_chosen_region_and_stay_there(client, stores):
     assert await scan(org, d1) == "CLEAN" and await scan(org, d0) == "CLEAN"
     # switching back does not move anything: each file is read from, and deleted in, its own region
     assert (await set_policy(client, org, user, storage_region="default")).status_code == 200
-    assert (await client.get(f"/documents/{d1}/download", headers=h)).content == pdf_bytes(2)
-    assert (await client.get(f"/documents/{d0}/download", headers=h)).content == pdf_bytes(1)
+    assert (await client.get(f"/documents/{d1}/download", headers=h)).content == pdf1
+    assert (await client.get(f"/documents/{d0}/download", headers=h)).content == pdf0
     assert (await client.delete(f"/documents/{d1}", headers=h)).status_code == 204
     assert stores["eu"].objects == {} and len(stores["default"].objects) == 1
     assert (await client.get(URL, headers=h)).json()["documents"]["by_region"] == {"default": 1}

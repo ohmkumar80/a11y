@@ -859,6 +859,8 @@ class Document(Base):
         Index("ix_documents_org_created", "organization_id", "created_at"),
         Index("ix_documents_expiry", "expires_at"),
         Index("ix_documents_region", "region"),
+        Index("ix_documents_storage_target", "storage_target"),
+        CheckConstraint("storage_target IN ('platform', 'org')", name="ck_document_storage_target"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -885,6 +887,9 @@ class Document(Base):
     deleted_reason: Mapped[str | None] = mapped_column(String(20))
     derived_from: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("documents.id"))
     region: Mapped[str] = mapped_column(String(30), server_default="default")
+    # Where the bytes are: the platform's own storage in `region`, or the organisation's own bucket (ADR 0027). Reads and
+    # deletes go only there, whatever the organisation's connection looks like today.
+    storage_target: Mapped[str] = mapped_column(String(10), server_default="platform")
 
 
 class DocumentAudit(Base):
@@ -949,6 +954,76 @@ class DocumentFinding(Base):
     pages_total: Mapped[int] = mapped_column(Integer, server_default="0")
     examples: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     explained: Mapped[bool] = mapped_column(server_default=text("true"))
+
+
+class ToolRun(Base):
+    """One run of an AI tool (generate text, translate, edit, assessments ...). Kept for the organisation's retention period so
+    a person can find what they made; it is also what monthly tool limits are counted from. Failed runs are never counted."""
+
+    __tablename__ = "tool_runs"
+    __table_args__ = (
+        CheckConstraint("status IN ('READY', 'FAILED')", name="ck_tool_run_status"),
+        Index("ix_tool_runs_org_tool", "organization_id", "tool", "created_at"),
+        Index("ix_tool_runs_expiry", "expires_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    tool: Mapped[str] = mapped_column(String(30))
+    status: Mapped[str] = mapped_column(String(8), server_default="READY")
+    inputs: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    output: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    error_code: Mapped[str | None] = mapped_column(String(40))
+    provider_id: Mapped[str | None] = mapped_column(String(60))
+    model_id: Mapped[str | None] = mapped_column(String(60))
+    byok: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    tokens_in: Mapped[int] = mapped_column(Integer, server_default="0")
+    tokens_out: Mapped[int] = mapped_column(Integer, server_default="0")
+    latency_ms: Mapped[int] = mapped_column(Integer, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class OrgStorageConnection(Base):
+    """An organisation's own object store (ADR 0027). One per organisation. The two halves of the access key are encrypted
+    with the platform master key and never leave the server. `fingerprint` is a hash of what a passing test covered."""
+
+    __tablename__ = "org_storage_connections"
+    __table_args__ = (
+        CheckConstraint("kind IN ('s3')", name="ck_org_storage_kind"),
+        CheckConstraint("status IN ('HEALTHY', 'FAILING')", name="ck_org_storage_status"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), unique=True
+    )
+    kind: Mapped[str] = mapped_column(String(10), server_default="s3")
+    bucket: Mapped[str] = mapped_column(String(80))
+    aws_region: Mapped[str] = mapped_column(String(40))
+    endpoint_url: Mapped[str | None] = mapped_column(String(300))
+    access_key_ct: Mapped[str | None] = mapped_column(Text)
+    secret_key_ct: Mapped[str | None] = mapped_column(Text)
+    key_hint: Mapped[str | None] = mapped_column(String(8))
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    write_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    status: Mapped[str] = mapped_column(String(12), server_default="HEALTHY")
+    status_since: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    last_test_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_test_ok: Mapped[bool | None] = mapped_column(Boolean)
+    last_test_code: Mapped[str | None] = mapped_column(String(40))
+    last_test_detail: Mapped[str | None] = mapped_column(Text)
+    last_failure_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_failure_code: Mapped[str | None] = mapped_column(String(40))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class DocumentAIRun(Base):

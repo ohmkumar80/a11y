@@ -12,6 +12,7 @@ from __future__ import annotations
 import httpx
 
 from ..config.definitions import AIModel, AIProvider
+from .http import post_limited
 from .types import CallParams, LLMRequest, ProviderAdapter, ProviderError, RawResult
 
 DEFAULT_BASE_URL = {
@@ -27,10 +28,23 @@ DEFAULT_AZURE_API_VERSION = "2024-10-21"
 OPTIONS = ("api_version", "token_param", "omit_temperature")
 
 
+DEFAULT_RESPONSES_API_VERSION = "2025-04-01-preview"
+
+
+def is_responses(provider: AIProvider) -> bool:
+    """Newer models are served through the Responses API (POST .../responses) rather than Chat Completions."""
+    return provider.options.get("api_style") == "responses"
+
+
 def build_url(provider: AIProvider, model: AIModel) -> str:
     base = (provider.base_url or DEFAULT_BASE_URL.get(provider.type, "")).rstrip("/")
     if not base:
         raise ProviderError("provider has no base URL")
+    if is_responses(provider):
+        if provider.type == "azure_openai":
+            version = provider.options.get("api_version") or DEFAULT_RESPONSES_API_VERSION
+            return f"{base}/openai/responses?api-version={version}"
+        return f"{base}/responses"
     if provider.type == "azure_openai":
         version = provider.options.get("api_version") or DEFAULT_AZURE_API_VERSION
         # For Azure the "model name" is the *deployment* name.
@@ -61,7 +75,66 @@ def _message(m) -> dict:
     return {"role": m.role, "content": parts}
 
 
+def _responses_item(m) -> dict:
+    if not m.images:
+        return {"role": m.role, "content": m.content}
+    parts: list[dict] = [{"type": "input_text", "text": m.content}]
+    parts += [
+        {"type": "input_image", "image_url": f"data:{media};base64,{data}"}
+        for media, data in m.images
+    ]
+    return {"role": m.role, "content": parts}
+
+
+def build_responses_body(
+    provider: AIProvider, model: AIModel, params: CallParams, req: LLMRequest
+) -> dict:
+    """Responses API body. No temperature is sent: the newer models served this way often refuse it. `store` is off so the
+    provider does not keep the conversation for later retrieval."""
+    body: dict = {
+        "model": model.model_name,  # for Azure this is the deployment name
+        "input": [_responses_item(m) for m in req.messages],
+        "max_output_tokens": max(params.max_tokens, 16),
+        "store": False,
+    }
+    if req.json_mode:
+        body["text"] = {"format": {"type": "json_object"}}
+    return body
+
+
+def parse_responses(data: dict) -> tuple[str, int, int]:
+    """(text, tokens in, tokens out) from a Responses API answer."""
+    if data.get("error"):
+        raise ProviderError("the provider reported an error")
+    texts: list[str] = []
+    for item in data.get("output") or []:
+        if item.get("type") != "message":
+            continue  # reasoning items and tool calls carry no answer text
+        for c in item.get("content") or []:
+            if c.get("type") == "refusal":
+                raise ProviderError("declined by the provider")
+            if c.get("type") in ("output_text", "text"):
+                texts.append(str(c.get("text", "")))
+    out = "".join(texts)
+    usage = data.get("usage") or {}
+    if not out and data.get("status") == "incomplete":
+        raise ProviderError("the model ran out of room before it answered (allow a longer answer)")
+    return out, int(usage.get("input_tokens", 0)), int(usage.get("output_tokens", 0))
+
+
+def error_hint(r) -> str:
+    """The provider's own one-line reason for a refused request, so a setup mistake can be fixed. Only the `error.message` field
+    is used, cut short; request bodies are never included."""
+    try:
+        msg = r.json().get("error", {}).get("message", "")
+    except (ValueError, AttributeError):
+        return ""
+    return f": {str(msg).strip().splitlines()[0][:200]}" if msg else ""
+
+
 def build_body(provider: AIProvider, model: AIModel, params: CallParams, req: LLMRequest) -> dict:
+    if is_responses(provider):
+        return build_responses_body(provider, model, params, req)
     body: dict = {
         "messages": [_message(m) for m in req.messages],
         "stream": False,
@@ -90,10 +163,11 @@ class OpenAIChatAdapter(ProviderAdapter):
                 timeout=httpx.Timeout(params.timeout_seconds, connect=10),
                 follow_redirects=False,  # a redirect could carry the key to another host
             ) as client:
-                r = await client.post(
+                r = await post_limited(
+                    client,
                     url,
                     headers=build_headers(provider),
-                    json=build_body(provider, model, params, req),
+                    body=build_body(provider, model, params, req),
                 )
         except httpx.HTTPError as e:
             raise ProviderError(f"network error: {type(e).__name__}") from None
@@ -104,7 +178,15 @@ class OpenAIChatAdapter(ProviderAdapter):
         if r.status_code == 429:
             raise ProviderError("rate limited")
         if r.status_code >= 400:
-            raise ProviderError(f"provider returned HTTP {r.status_code}")
+            raise ProviderError(f"provider returned HTTP {r.status_code}{error_hint(r)}")
+        if is_responses(provider):
+            try:
+                text, tin, tout = parse_responses(r.json())
+            except (ValueError, TypeError, AttributeError):
+                raise ProviderError("unexpected response format") from None
+            if not text:
+                raise ProviderError("the model returned no text")
+            return RawResult(text, tin, tout)
         try:
             data = r.json()
             choice = data["choices"][0]

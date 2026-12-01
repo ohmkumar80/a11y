@@ -1,6 +1,6 @@
 from contextlib import asynccontextmanager
 
-from a11y_core import flags, notify, webhooks  # noqa: F401  (registers settings and tasks)
+from a11y_core import ai_tools, flags, notify, org_storage, webhooks  # noqa: F401  (registers settings and tasks)
 from a11y_core import legal as _legal_setting  # noqa: F401
 from a11y_core.billing import BillingError
 from a11y_core.db import app_engine, dispose_engines
@@ -18,9 +18,11 @@ from .routers import (
     admin_documents,
     admin_notifications,
     admin_ops,
+    admin_org_security,
     admin_reviews,
     admin_security,
     admin_settings,
+    admin_tools,
     auth,
     documents,
     domains,
@@ -32,12 +34,14 @@ from .routers import (
     org_ai,
     org_api_keys,
     org_data_policy,
+    org_security,
     org_webhooks,
     reports,
     review,
     rule_guidance,
     scans,
     standards,
+    tools,
     v1,
 )
 
@@ -115,6 +119,10 @@ app.include_router(fixes.router)
 app.include_router(me_notifications.router)
 app.include_router(org_api_keys.router)
 app.include_router(org_data_policy.router)
+app.include_router(org_security.router)
+app.include_router(tools.router)
+app.include_router(admin_tools.router)
+app.include_router(admin_org_security.router)
 app.include_router(org_webhooks.router)
 app.include_router(v1.router)
 app.include_router(scans.router)

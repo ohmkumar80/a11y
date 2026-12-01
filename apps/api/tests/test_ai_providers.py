@@ -328,11 +328,50 @@ def byok(providers, models, order, **kw):
         (
             {
                 "id": "x",
-                "type": "openai_compatible",
+                "type": "bedrock",
                 "display_name": "x",
                 "base_url": "https://internal.example",
             },
             "not available",
+        ),
+        (
+            {
+                "id": "x",
+                "type": "openai_compatible",
+                "display_name": "x",
+                "base_url": "http://models.example.com/v1",
+            },
+            "public HTTPS",
+        ),
+        (
+            {
+                "id": "x",
+                "type": "openai_compatible",
+                "display_name": "x",
+                "base_url": "https://10.0.0.5/v1",
+            },
+            "public HTTPS|private",
+        ),
+        (
+            {
+                "id": "x",
+                "type": "openai_compatible",
+                "display_name": "x",
+                "base_url": "https://localhost/v1",
+            },
+            "private or internal",
+        ),
+        (
+            {"id": "x", "type": "openai_compatible", "display_name": "x"},
+            "Enter the address",
+        ),
+        (
+            {
+                "id": "own-text",
+                "type": "deepseek",
+                "display_name": "x",
+            },
+            "cannot start with",
         ),
         (
             {
@@ -539,7 +578,9 @@ async def test_org_api_not_eligible_on_lower_plans(client):
     h = auth(org, user)
     r = await client.get("/org/ai", headers=h)
     assert r.json()["eligible"] is False and "value" not in r.json()
-    put = await client.put("/org/ai", headers=h, json={"value": {}})
+    put = await client.put(
+        "/org/ai", headers=h, json={"value": {}, "current_password": "correct horse battery"}
+    )
     assert put.status_code == 402 and put.json()["code"] == "feature_not_in_plan"
     assert (
         await client.post("/org/ai/test", headers=h, json={"provider_id": "x"})
@@ -561,7 +602,9 @@ async def test_enterprise_admin_saves_key_write_only_tests_it_and_sees_usage(cli
         [model("mine-chat", "mine", "deepseek-chat")],
         ["mine-chat"],
     )
-    r = await client.put("/org/ai", headers=h, json={"value": value})
+    r = await client.put(
+        "/org/ai", headers=h, json={"value": value, "current_password": "correct horse battery"}
+    )
     assert r.status_code == 200
     got = await client.get("/org/ai", headers=h)
     txt = got.text
@@ -574,7 +617,11 @@ async def test_enterprise_admin_saves_key_write_only_tests_it_and_sees_usage(cli
     assert got.json()["eligible"] and got.json()["schema"]["properties"]["providers"]
     # re-saving without the key keeps it
     value["providers"][0]["api_key"] = {"$secret": True}
-    assert (await client.put("/org/ai", headers=h, json={"value": value})).status_code == 200
+    assert (
+        await client.put(
+            "/org/ai", headers=h, json={"value": value, "current_password": "correct horse battery"}
+        )
+    ).status_code == 200
     rec = Recorder()
     monkeypatch.setitem(ADAPTERS, "deepseek", rec.adapter())
     t = await client.post("/org/ai/test", headers=h, json={"provider_id": "mine"})
@@ -598,7 +645,11 @@ async def test_org_api_rejects_ssrf_attempts_with_a_field_error(client):
         [model("m", "x")],
         ["m"],
     )
-    r = await client.put("/org/ai", headers=auth(org, user), json={"value": bad})
+    r = await client.put(
+        "/org/ai",
+        headers=auth(org, user),
+        json={"value": bad, "current_password": "correct horse battery"},
+    )
     assert r.status_code == 422 and "resource address" in r.json()["detail"]
 
 

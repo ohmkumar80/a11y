@@ -5,6 +5,8 @@ import { mockApiKeys } from "./apikey-mocks";
 import { mockWebhooks } from "./webhook-mocks";
 import { mockNotifications } from "./notification-mocks";
 import { mockDataPolicy } from "./data-policy-mocks";
+import { mockSecurity } from "./security-mocks";
+import { mockTools } from "./tools-mocks";
 import { mockDocumentApi } from "./document-mocks";
 import { mockReportApi } from "./report-mocks";
 import { mockReviewApi } from "./review-mocks";
@@ -43,7 +45,7 @@ export async function mockApi(page: Page, role: Role) {
   await page.route("**/api/org/users", (r) =>
     r.fulfill({ json: [user("COMPANY_ADMIN"), { ...user("STANDARD_USER"), id: "33333333-3333-4333-8333-333333333333", email: "member@example.com" }] }),
   );
-  await page.route("**/api/org/flags", (r) => r.fulfill({ json: { public_api: true, webhooks: true, vpat: true, crawl_scans: true, notification_center: true, documents: true, human_review: true } }));
+  await page.route("**/api/org/flags", (r) => r.fulfill({ json: { public_api: true, webhooks: true, vpat: true, crawl_scans: true, notification_center: true, documents: true, human_review: true, ai_tools: true } }));
   await page.route("**/api/legal", (r) => r.fulfill({ json: [{ slug: "terms", title: "Terms of service" }, { slug: "privacy", title: "Privacy policy" }] }));
   await page.route("**/api/legal/*", (r) => {
     if (r.request().url().endsWith("/privacy")) return r.fulfill({ status: 404, json: { detail: "This page has not been published." } });
@@ -59,6 +61,8 @@ export async function mockApi(page: Page, role: Role) {
   await mockDocumentApi(page);
   await mockReviewApi(page);
   await mockDataPolicy(page);
+  await mockSecurity(page);
+  await mockTools(page);
   await mockApiKeys(page);
   await mockWebhooks(page);
   await mockNotifications(page);
