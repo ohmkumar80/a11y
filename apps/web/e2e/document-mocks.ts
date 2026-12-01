@@ -51,7 +51,82 @@ export const FIX_READY = {
   },
 };
 
+const OFFICE_AI = { available: true, why: "" };
+export const WORD_FIX_STATE = {
+  document: { id: "d4", filename: "minutes.docx", page_count: 3, kind: "docx" },
+  audit_id: "a1",
+  structure: {
+    kind: "docx", has_structure: true, title: "", language: null, truncated: false,
+    figures: [
+      { id: "img:1", kind: "image", where: "Image 1", page: null, alt: "", state: "missing", context: "Before the image: Revenue grew. After the image: Figure: revenue by region.", editable: true },
+      { id: "img:2", kind: "image", where: "Image 2", page: null, alt: "Picture 3", state: "filename", context: "", editable: true },
+    ],
+    headings: [{ id: "p:1", editable: true, page: null, level: 1, text: "Annual report" }, { id: "p:5", editable: true, page: null, level: 3, text: "Next steps" }],
+    tables: [{ id: "tbl:1", where: "Table 1, starting “Region”", page: null, has_header: false, rows: 3, editable: true }],
+    slides: [],
+  },
+  fix: null as null | Record<string, unknown>,
+  ai: OFFICE_AI,
+};
+export const PPTX_FIX_STATE = {
+  document: { id: "d5", filename: "deck.pptx", page_count: 12, kind: "pptx" },
+  audit_id: "a1",
+  structure: {
+    kind: "pptx", has_structure: true, title: "Deck", language: "en-US", truncated: false,
+    figures: [{ id: "img:1", kind: "image", where: "Slide 3: Picture 2", page: 3, alt: "", state: "missing", context: "Quarterly revenue by region", editable: true }],
+    headings: [],
+    tables: [],
+    slides: [
+      { id: "sl:3", number: 3, title: "", text: "Quarterly revenue by region", editable: true },
+      { id: "sl:4", number: 4, title: "", text: "", editable: true },
+      { id: "sl:5", number: 5, title: "Outlook", text: "Outlook", editable: false },
+    ],
+  },
+  fix: null as null | Record<string, unknown>,
+  ai: OFFICE_AI,
+};
+export const AI_READY = {
+  id: "ai1", status: "READY", error_code: null, error_detail: null,
+  result: {
+    title: "Minutes of the board meeting", language: "en-GB",
+    alt: { "img:1": { text: "A bar chart of revenue by region", source: "picture" } },
+    heading_levels: { "p:5": 2 }, table_headers: ["tbl:1"], slide_titles: {},
+    skipped: [{ id: "img:2", why: "The words around this image do not say what it shows. Describe it yourself." }],
+    notes: [], pictures_sent: 1, ai_calls: 2,
+  },
+};
+
+const officeFinding = (id: string, severity: string, title: string, rule: string, extra: Record<string, unknown> = {}) => ({
+  id, rule_id: rule, source: "direct", severity, title, explanation: "A screen reader user cannot tell what a picture shows unless it has a text description.",
+  how_to_fix: "Right-click the image and choose View Alt Text, then say in a sentence what it shows.", wcag: ["1.1.1"], needs_human: false, count: 1, pages: [], pages_total: 0,
+  examples: [{ where: "Image 2 (near “Revenue grew”)", message: "" }], explained: true, ...extra,
+});
+const officeAudit = (kind: "docx" | "pptx", filename: string, facts: Record<string, unknown>, findings: unknown[]) => ({
+  ...AUDIT_DONE, pages: kind === "docx" ? 3 : 12, status: "SUCCEEDED", document: { id: kind === "docx" ? "d4" : "d5", filename, kind, page_count: kind === "docx" ? 3 : 12 },
+  summary: {
+    standard: kind === "docx" ? "Word accessibility checks" : "PowerPoint accessibility checks", verdict: "problems_found", findings: findings.length,
+    by_severity: { critical: 0, serious: 2, moderate: 1, minor: 0 }, needs_a_person: 1, rules_passed: 9, rules_failed: findings.length, facts,
+    caveat: "Automated checks find only part of what makes a document accessible. They cannot judge whether alternative text is meaningful, so a person still needs to review the file.",
+  },
+  findings,
+});
+export const DOCX_DETAIL = officeAudit("docx", "minutes.docx", { pages: 3, pages_are_estimated: true, title: false, language: "en-GB", headings: 4, images: 2, tables: 1, words: 1180 }, [
+  officeFinding("o1", "serious", "Images have no alternative text", "docx:image-no-alt", { needs_human: true }),
+  officeFinding("o2", "serious", "The document has no title", "docx:no-title", { wcag: ["2.4.2"], examples: [{ where: "No title in the file's properties", message: "" }], explanation: "A screen reader announces the title when the file opens." }),
+  officeFinding("o3", "moderate", "Heading levels are skipped", "docx:heading-skip", { wcag: ["1.3.1", "2.4.6"], examples: [{ where: "“Next steps”: Heading 3 comes after Heading 1", message: "" }] }),
+]);
+export const PPTX_DETAIL = officeAudit("pptx", "deck.pptx", { pages: 12, slides: 12, slides_without_title: 2, hidden_slides: 0, title: true, language: "en-US", images: 5, tables: 1, charts: 1, media: 0 }, [
+  officeFinding("o4", "serious", "Slides have no title", "pptx:slide-no-title", { wcag: ["2.4.2", "1.3.1"], count: 2, pages: [3, 4], pages_total: 2, examples: [{ where: "Slide 3", message: "" }, { where: "Slide 4", message: "" }], explanation: "Screen reader users navigate a presentation by its slide titles." }),
+  officeFinding("o5", "serious", "Charts and diagrams have no alternative text", "pptx:chart-no-alt", { needs_human: true, pages: [7], pages_total: 1, examples: [{ where: "Slide 7: Chart 4", message: "" }] }),
+  officeFinding("o6", "moderate", "Some text is very small", "pptx:small-text", { wcag: [], count: 3, pages: [9], pages_total: 1, examples: [{ where: "Slide 9: “Footnote” is 8 pt", message: "" }] }),
+]);
+
 export const docState = {
+  aiAvailability: { available: true, why: "" } as Record<string, unknown>,
+  aiRun: null as null | Record<string, unknown>,
+  aiReady: null as null | Record<string, unknown>, // what a finished run says; the default is AI_READY
+  aiStarts: 0,
+  aiStartError: null as null | { status: number; json: Record<string, unknown> },
   fixState: FIX_STATE as Record<string, unknown>,
   fixSaved: [] as Record<string, unknown>[],
   fixBuilds: 0,
@@ -72,6 +147,8 @@ export function resetDocs() {
   docState.docs = [
     doc("d1", "annual-report.pdf", "CLEAN"),
     doc("d2", "scan-copy.pdf", "REJECTED", { reject_detail: "That PDF is password-protected. Remove the password and upload it again." }),
+    doc("d4", "minutes.docx", "CLEAN", { page_count: 3 }),
+    doc("d5", "deck.pptx", "CLEAN", { page_count: 12 }),
     doc("d3", "board-pack.docx", "FAILED", { reject_detail: "We could not finish checking this file because of a problem on our side. Nothing was charged. Please try again later." }),
   ];
   docState.uploads = [];
@@ -83,6 +160,11 @@ export function resetDocs() {
   docState.fixBuilds = 0;
   docState.fixBuildError = null;
   docState.fixLoadError = null;
+  docState.aiAvailability = { available: true, why: "" };
+  docState.aiRun = null;
+  docState.aiReady = null;
+  docState.aiStarts = 0;
+  docState.aiStartError = null;
   docState.auditsStarted = [];
   docState.auditError = null;
   docState.auditDetail = AUDIT_DETAIL;
@@ -105,6 +187,19 @@ export async function mockDocumentApi(page: Page) {
     if (fx?.status === "QUEUED") docState.fixState = { ...docState.fixState, fix: { ...fx, status: "RUNNING" } };
     else if (fx?.status === "RUNNING") docState.fixState = { ...docState.fixState, fix: { ...FIX_READY, plan: (fx as { plan?: unknown }).plan } };
     return r.fulfill({ json: docState.fixState });
+  });
+  await page.route(/\/api\/documents\/[^/?]+\/fix\/ai$/, (r) => {
+    if (r.request().method() === "POST") {
+      if (docState.aiStartError) return r.fulfill({ status: docState.aiStartError.status, json: docState.aiStartError.json });
+      docState.aiStarts += 1;
+      docState.aiRun = { id: "ai1", status: "QUEUED", result: {}, error_code: null, error_detail: null };
+      return r.fulfill({ status: 202, json: docState.aiRun });
+    }
+    // a queued run moves to running and then ready as the page polls, like the real worker
+    const run = docState.aiRun as { status: string } | null;
+    if (run?.status === "QUEUED") docState.aiRun = { ...run, status: "RUNNING" };
+    else if (run?.status === "RUNNING") docState.aiRun = docState.aiReady ?? AI_READY;
+    return r.fulfill({ json: { availability: docState.aiAvailability, run: docState.aiRun } });
   });
   await page.route(/\/api\/documents\/[^/?]+\/fix\/build$/, (r) => {
     if (docState.fixBuildError) return r.fulfill({ status: docState.fixBuildError.status, json: docState.fixBuildError.json });

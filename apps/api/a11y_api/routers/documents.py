@@ -7,12 +7,20 @@ downloaded or used for anything."""
 
 import uuid
 
-from a11y_core import data_policy, document_audits, document_fixes, document_reviews, documents
+from a11y_core import (
+    data_policy,
+    doc_ai,
+    document_audits,
+    document_fixes,
+    document_reviews,
+    documents,
+)
 from a11y_core.db import tenant_session
 from a11y_core.doc_fix import FixPlan
 from a11y_core.models import (
     AuditLog,
     Document,
+    DocumentAIRun,
     DocumentAudit,
     DocumentFinding,
     DocumentFix,
@@ -371,10 +379,16 @@ async def get_fix(doc_id: uuid.UUID, p: Principal = Depends(current_principal)):
         raise _refuse(r) from None
     doc, audit, fix = s["document"], s["audit"], s["fix"]
     return {
-        "document": {"id": str(doc.id), "filename": doc.filename, "page_count": doc.page_count},
+        "document": {
+            "id": str(doc.id),
+            "filename": doc.filename,
+            "page_count": doc.page_count,
+            "kind": doc.kind,
+        },
         "audit_id": str(audit.id),
         "structure": audit.structure,
         "fix": _fix_json(fix),
+        "ai": await doc_ai.availability(p.org_id),
     }
 
 
@@ -396,6 +410,47 @@ async def build_fix(doc_id: uuid.UUID, p: Principal = Depends(current_principal)
         return _fix_json(await document_fixes.start_build(p.org_id, doc_id))
     except document_fixes.FixRefused as r:
         raise _refuse(r) from None
+
+
+# --- AI-drafted suggestions -----------------------------------------------------------------------------
+
+
+def _ai_json(r: DocumentAIRun | None) -> dict | None:
+    if r is None:
+        return None
+    return {
+        "id": str(r.id),
+        "status": r.status,
+        "result": r.result if r.status == "READY" else {},
+        "error_code": r.error_code,
+        "error_detail": r.error_detail,
+        "created_at": r.created_at,
+        "finished_at": r.finished_at,
+    }
+
+
+@router.get("/{doc_id}/fix/ai")
+async def get_ai_suggestions(doc_id: uuid.UUID, p: Principal = Depends(current_principal)):
+    """The latest AI-drafted suggestions for this document, and whether you can ask for new ones."""
+    await ensure_flag("documents", p)
+    try:
+        await document_fixes.get_state(p.org_id, doc_id)  # same access rules as the fix page
+    except document_fixes.FixRefused as r:
+        raise _refuse(r) from None
+    return {
+        "availability": await doc_ai.availability(p.org_id),
+        "run": _ai_json(await doc_ai.latest(p.org_id, doc_id)),
+    }
+
+
+@router.post("/{doc_id}/fix/ai", status_code=status.HTTP_202_ACCEPTED)
+async def suggest_fixes(doc_id: uuid.UUID, p: Principal = Depends(current_principal)):
+    """Ask AI to draft fixes (title, language, image descriptions, slide titles). It only suggests: nothing changes in the file."""
+    await ensure_flag("documents", p)
+    try:
+        return _ai_json(await doc_ai.start(p.org_id, p.user_id, doc_id))
+    except doc_ai.AIRunRefused as r:
+        raise HTTPException(r.http_status, detail={"detail": r.message, "code": r.code}) from None
 
 
 # --- asking a person to check (human review) ---------------------------------------------------------------

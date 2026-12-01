@@ -25,7 +25,8 @@ export interface AuditSummary {
   rules_passed: number;
   rules_failed: number;
   caveat: string;
-  facts: { pages: number; tagged: boolean; has_structure: boolean; language: string | null; has_title: boolean; has_bookmarks: boolean; image_only_pages: number };
+  /** What we learned about the file. The keys depend on its kind (PDF, Word or PowerPoint), so read them by kind. */
+  facts: Record<string, string | number | boolean | null | undefined>;
 }
 
 export interface AuditRow {
@@ -90,7 +91,13 @@ export function formatSize(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-export interface FixPlan { title?: string; language?: string; alt?: Record<string, string>; heading_levels?: Record<string, number> }
+export interface FixPlan {
+  title?: string; language?: string; alt?: Record<string, string>; heading_levels?: Record<string, number>;
+  /** Word and PowerPoint: ids of tables whose first row is a header row. */
+  table_headers?: string[];
+  /** PowerPoint: a title for each slide that has none, by slide id. */
+  slide_titles?: Record<string, string>;
+}
 export interface FixFinding { rule_id: string; title: string; severity: "critical" | "serious" | "moderate" | "minor" }
 export interface FixResult {
   edits: number;
@@ -109,19 +116,44 @@ export interface FixRow {
   error_code: string | null;
   error_detail: string | null;
 }
+export interface FixFigure {
+  id: string | null; editable: boolean; page: number | null; alt: string;
+  /** Word and PowerPoint: where it is, whether it needs a description, and the words around it. */
+  where?: string; state?: "missing" | "filename" | "ok"; kind?: "image" | "chart"; context?: string;
+}
+export interface FixStructure {
+  /** Absent for a PDF. */
+  kind?: "docx" | "pptx";
+  has_structure: boolean;
+  title: string;
+  language: string | null;
+  pages?: number;
+  figures: FixFigure[];
+  headings: { id: string | null; editable: boolean; page: number | null; level: number; text: string }[];
+  tables?: { id: string; where: string; page: number | null; has_header: boolean; rows: number; editable: boolean }[];
+  slides?: { id: string; number: number; title: string; text: string; editable: boolean }[];
+  truncated: boolean;
+}
+export interface AIAvailability { available: boolean; why: string; policy_blocked?: boolean }
+export interface AISuggestions {
+  title: string | null; language: string | null;
+  alt: Record<string, { text: string; source: "picture" | "text" }>;
+  heading_levels: Record<string, number>; table_headers: string[]; slide_titles: Record<string, string>;
+  skipped: { id: string; why: string }[]; notes: string[]; pictures_sent: number; ai_calls: number;
+}
+export interface AIRun {
+  id: string; status: "QUEUED" | "RUNNING" | "READY" | "FAILED";
+  result: Partial<AISuggestions>; error_code: string | null; error_detail: string | null;
+}
+export interface AIState { availability: AIAvailability; run: AIRun | null }
+export const aiActive = (s?: AIRun["status"]) => s === "QUEUED" || s === "RUNNING";
 export interface FixState {
-  document: { id: string; filename: string; page_count: number | null };
+  document: { id: string; filename: string; page_count: number | null; kind?: string };
   audit_id: string;
-  structure: {
-    has_structure: boolean;
-    title: string;
-    language: string;
-    pages: number;
-    figures: { id: string | null; editable: boolean; page: number | null; alt: string }[];
-    headings: { id: string | null; editable: boolean; page: number | null; level: number; text: string }[];
-    truncated: boolean;
-  };
+  structure: FixStructure;
   fix: FixRow | null;
+  /** Present for the customer's own fix page only (a reviewer works without AI). */
+  ai?: AIAvailability;
 }
 export const fixActive = (s?: FixRow["status"]) => s === "QUEUED" || s === "RUNNING";
 export const LANGUAGES: { id: string; label: string }[] = [
@@ -175,7 +207,7 @@ export interface ReviewDetail {
   document: { id: string; filename: string; page_count: number | null };
   audit: AuditRow;
   findings: DocFinding[];
-  structure: FixState["structure"];
+  structure: FixStructure;
   fix: FixRow | null;
 }
 

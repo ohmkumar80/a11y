@@ -50,6 +50,7 @@ async def scan_document(org_id: uuid.UUID, doc_id: uuid.UUID) -> str:
     safety = (await cfg.effective("documents.safety")).value
     up = (await cfg.effective("documents.uploads", org_id=org_id, plan_id=sub_plan)).value
     ret = (await cfg.effective("documents.retention", org_id=org_id, plan_id=sub_plan)).value
+    office = (await cfg.effective("documents.office_checks", org_id=org_id, plan_id=sub_plan)).value
 
     async def fail_ours(why: str) -> str:
         async with tenant_session(org_id) as db:
@@ -96,6 +97,7 @@ async def scan_document(org_id: uuid.UUID, doc_id: uuid.UUID) -> str:
             max_pages=up.max_pages,
             reject_encrypted=safety.reject_encrypted,
             reject_active=safety.reject_active_content,
+            words_per_page=office.words_per_page,
         )
     except ScannerUnavailable as e:
         if attempts >= safety.max_attempts:

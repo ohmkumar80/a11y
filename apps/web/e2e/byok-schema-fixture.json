@@ -239,7 +239,8 @@
      "ad_script",
      "vpat_narrative",
      "focus_anomaly",
-     "doc_layout"
+     "doc_layout",
+     "doc_fix_suggest"
     ],
     "type": "string"
    },

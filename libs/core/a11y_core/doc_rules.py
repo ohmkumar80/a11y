@@ -31,6 +31,30 @@ def _catalog() -> dict:
     return yaml.safe_load((rules_dir() / "documents" / "pdfua1.yaml").read_text())
 
 
+@lru_cache
+def _ooxml() -> dict:
+    return yaml.safe_load((rules_dir() / "documents" / "ooxml.yaml").read_text())["rules"]
+
+
+def ooxml_rule_ids() -> list[str]:
+    return sorted(_ooxml())
+
+
+def lookup_ooxml(rule_id: str) -> RuleText:
+    """Text for a Word or PowerPoint check such as "docx:image-no-alt". An unknown id is a programming error, not data."""
+    r = _ooxml()[rule_id]
+    return RuleText(
+        rule_id,
+        r["severity"],
+        r["title"],
+        r["why"],
+        r["fix"],
+        tuple(r.get("wcag", [])),
+        bool(r.get("needs_human")),
+        True,
+    )
+
+
 def catalog_rule_ids() -> list[str]:
     return sorted(_catalog()["rules"])
 

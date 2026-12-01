@@ -67,12 +67,15 @@ AI_TASKS: dict[str, tuple[str, ...]] = {
     "vpat_narrative": ("text",),
     "focus_anomaly": ("text",),
     "doc_layout": ("vision",),
+    # Drafts for the guided document fix (ADR 0026): a title, a language, slide titles, and alternative text written from the
+    # words around an image when no vision model is available. Alternative text from the picture itself uses `alt_text`.
+    "doc_fix_suggest": ("text",),
 }
 
 
 # Tasks whose input IS a customer's document. The gateway applies the organisation's data policy to these whatever the
 # caller says, so a future feature cannot forget to ask (ADR 0024). Other tasks opt in with `data_class="customer_document"`.
-DOCUMENT_TASKS = frozenset({"doc_layout"})
+DOCUMENT_TASKS = frozenset({"doc_layout", "doc_fix_suggest"})
 
 
 class DataPolicy(BaseModel):
@@ -759,5 +762,95 @@ register(
         description="An organisation's own data choices (retention, region, human review, AI on documents). Normally edited by the organisation's administrator on /org/data-policy.",
         scopes=frozenset({Scope.ORG}),
         tags=("documents", "privacy"),
+    )
+)
+
+
+class OfficeChecks(BaseModel):
+    """How strict the Word and PowerPoint checks are (ADR 0025). They find patterns; these numbers say how many make a finding."""
+
+    min_font_size_pt: int = Field(
+        12,
+        ge=6,
+        le=36,
+        description="Slide text smaller than this many points is reported (PowerPoint)",
+    )
+    long_document_words: int = Field(
+        250,
+        ge=50,
+        le=5000,
+        description="A Word document with more words than this and no headings is reported",
+    )
+    fake_list_min_lines: int = Field(
+        3,
+        ge=2,
+        le=20,
+        description="This many lines in a row that start with a typed bullet or number are reported as a hand-made list",
+    )
+    empty_paragraph_run: int = Field(
+        3,
+        ge=2,
+        le=20,
+        description="This many empty lines in a row are reported as spacing made with the Enter key",
+    )
+    words_per_page: int = Field(
+        400,
+        ge=100,
+        le=2000,
+        description="Used to estimate a Word document's pages (and so its quota use) from its text",
+    )
+
+
+class DocumentAIFix(BaseModel):
+    """AI drafts for the guided fix (ADR 0026). A person always reviews the drafts before anything is built."""
+
+    enabled: bool = Field(
+        True,
+        description="Offer 'Suggest fixes with AI' on the fix page (still subject to the organisation's data policy)",
+    )
+    max_images: int = Field(
+        200,
+        ge=0,
+        le=1000,
+        description="Most images described in one run (the rest are listed as skipped; run again for them)",
+    )
+    max_image_mb: int = Field(
+        4, ge=1, le=20, description="An image larger than this is not sent to a model"
+    )
+    max_text_chars: int = Field(
+        4000,
+        ge=500,
+        le=20000,
+        description="Most characters of document text sent to a model per request",
+    )
+    alt_max_chars: int = Field(
+        250, ge=60, le=1000, description="Longest alternative text a draft may have"
+    )
+    use_vision: bool = Field(
+        True,
+        description="Describe an image by looking at it, when a model that can see is set up for 'alt_text'. Otherwise the words around it are used",
+    )
+
+
+register(
+    SettingDef(
+        key="documents.ai_fix",
+        model=DocumentAIFix,
+        default=DocumentAIFix(),
+        description="Limits for AI-drafted fixes to documents. Override per plan or organisation.",
+        scopes=frozenset({Scope.GLOBAL, Scope.PLAN, Scope.ORG}),
+        tags=("documents", "ai"),
+    )
+)
+
+
+register(
+    SettingDef(
+        key="documents.office_checks",
+        model=OfficeChecks,
+        default=OfficeChecks(),
+        description="Thresholds for the Word and PowerPoint accessibility checks. Override per plan or organisation.",
+        scopes=frozenset({Scope.GLOBAL, Scope.PLAN, Scope.ORG}),
+        tags=("documents",),
     )
 )

@@ -27,7 +27,7 @@ export default function FixPage() {
   return (
     <RequireAuth>
       {() => (
-        <Page title="Fix a document" intro="Describe images, set the title and language, and correct heading levels. We build a fixed copy and check it again.">
+        <Page title="Fix a document" intro="Set the title and language, describe images, and correct headings, tables and slide titles. AI can draft these for you to check. We build a fixed copy and check it again.">
           <p><NextLink href="/workspace/documents" className="underline">Back to your documents</NextLink></p>
           <Suspense><Content /></Suspense>
         </Page>

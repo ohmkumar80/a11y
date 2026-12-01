@@ -97,6 +97,14 @@ async def request_review(
             doc, audit = await document_fixes._editable(db, doc_id)
         except document_fixes.FixRefused as r:
             raise _from_fix(r) from None
+        if (
+            doc.kind != "pdf"
+        ):  # a person's review is built around the PDF fix page (ADR 0023); Word and PowerPoint are not yet
+            raise ReviewRefused(
+                422,
+                "unsupported_kind",
+                'A person can check PDF files so far. For Word and PowerPoint files, use "Fix problems" and the steps under each problem.',
+            )
         open_here = (
             await db.execute(
                 text(

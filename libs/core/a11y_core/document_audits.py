@@ -20,6 +20,8 @@ from .models import Document, DocumentAudit, DocumentStatus
 
 log = logging.getLogger(__name__)
 FEATURE = "document_pages_monthly"
+# What each kind of file is checked against (stored on the audit; PDF files keep the name they always had).
+STANDARDS = {"pdf": "PDF_UA_1", "docx": "DOCX_A11Y", "pptx": "PPTX_A11Y"}
 STALE = timedelta(minutes=5)
 ORPHAN_AFTER = timedelta(minutes=30)
 
@@ -49,11 +51,11 @@ async def start_audit(
         ).scalar_one_or_none()
         if doc is None or doc.status == DocumentStatus.DELETED:
             raise AuditRefused(404, "not_found", "We could not find that document.")
-        if doc.kind != "pdf":
+        if doc.kind not in ("pdf", "docx", "pptx"):
             raise AuditRefused(
                 422,
                 "unsupported_kind",
-                "Accessibility checks are available for PDF files so far. Word, PowerPoint and EPUB are coming.",
+                "Accessibility checks are available for PDF, Word and PowerPoint files so far. EPUB is coming.",
             )
         if doc.status != DocumentStatus.CLEAN:
             raise AuditRefused(
@@ -78,6 +80,7 @@ async def start_audit(
             document_id=doc_id,
             pages=pages,
             created_by=user_id,
+            standard=STANDARDS[doc.kind],
         )
         db.add(audit)
         await db.flush()

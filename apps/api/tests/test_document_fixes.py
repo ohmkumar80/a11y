@@ -3,6 +3,7 @@
 
 import io
 import uuid
+import zipfile
 
 import pikepdf
 import pytest
@@ -281,7 +282,7 @@ async def test_a_fix_that_makes_things_worse_is_not_delivered_and_the_pages_come
     await client.put(f"/documents/{did}/fix", headers=h, json={"language": "en"})
     fid = (await client.post(f"/documents/{did}/fix/build", headers=h)).json()["id"]
 
-    real = fix_task.audit_pdf
+    real = audit_task.audit_pdf
 
     def worse(data, **kw):
         r = real(data, **kw)
@@ -303,7 +304,7 @@ async def test_a_fix_that_makes_things_worse_is_not_delivered_and_the_pages_come
         )
         return r
 
-    monkeypatch.setattr(fix_task, "audit_pdf", worse)
+    monkeypatch.setattr(audit_task, "audit_pdf", worse)
     assert await fix_task.run_fix(org, uuid.UUID(fid)) == "FAILED"
     fix = (await client.get(f"/documents/{did}/fix", headers=h)).json()["fix"]
     assert fix["error_code"] == "regressed" and "did not produce a file" in fix["error_detail"]
@@ -352,11 +353,15 @@ async def test_isolation_kinds_and_the_flag(client):
     org, user, _ = await make_org(plan="GROWTH")
     other, ouser, _ = await make_org(plan="GROWTH")
     h = auth(org, user)
-    from .test_documents import office_zip
+    from .test_documents import office_zip  # noqa: F401
 
-    word = await uploaded(client, org, user, "a.docx", office_zip())
-    assert await scan(org, word) == "CLEAN"
-    assert (await client.get(f"/documents/{word}/fix", headers=h)).json()[
+    book = io.BytesIO()
+    with zipfile.ZipFile(book, "w") as z:
+        z.writestr("mimetype", "application/epub+zip")
+        z.writestr("META-INF/container.xml", "<c/>")
+    epub = await uploaded(client, org, user, "a.epub", book.getvalue())
+    assert await scan(org, epub) == "CLEAN"
+    assert (await client.get(f"/documents/{epub}/fix", headers=h)).json()[
         "code"
     ] == "unsupported_kind"
     did = await uploaded(client, org, user, "a.pdf", pdf_bytes())

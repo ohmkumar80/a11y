@@ -1,4 +1,4 @@
-"""Guided fixes for PDFs: save the plan a person is editing, then queue the build (ADR 0022).
+"""Guided fixes for PDF, Word and PowerPoint files: save the plan a person is editing, then queue the build (ADR 0022).
 
 The build reads the ORIGINAL (only if CLEAN), applies the plan to a copy, re-checks the copy and stores it as a new
 document linked to the original. Pages are reserved when the build is requested (one reservation covers the build and its
@@ -36,9 +36,11 @@ async def _editable(db, doc_id: uuid.UUID):
     ).scalar_one_or_none()
     if doc is None or doc.status == DocumentStatus.DELETED:
         raise FixRefused(404, "not_found", "We could not find that document.")
-    if doc.kind != "pdf":
+    if doc.kind not in ("pdf", "docx", "pptx"):
         raise FixRefused(
-            422, "unsupported_kind", "Guided fixes are available for PDF files so far."
+            422,
+            "unsupported_kind",
+            "Guided fixes are available for PDF, Word and PowerPoint files.",
         )
     if doc.status != DocumentStatus.CLEAN:
         raise FixRefused(409, "not_ready", "This file has not passed our safety checks yet.")

@@ -204,7 +204,7 @@ class AuditList(BaseModel):
 class AuditOut(BaseModel):
     id: uuid.UUID
     document_id: uuid.UUID
-    standard: str = Field(description="`PDF_UA_1`")
+    standard: str = Field(description="`PDF_UA_1`, `DOCX_A11Y` or `PPTX_A11Y`")
     status: str = Field(description="`QUEUED`, `RUNNING`, `SUCCEEDED` or `FAILED`")
     pages: int = Field(
         description="Document pages this check uses from the plan's monthly allowance"
@@ -714,8 +714,8 @@ async def delete_document(
     tags=["Documents"],
     **op(
         "documents:write",
-        "Check a PDF for accessibility",
-        "Checks a `CLEAN` PDF against PDF/UA-1. The document's pages are reserved from the plan's monthly allowance when you ask (a plan limit is reported as `quota_exceeded`), "
+        "Check a document for accessibility",
+        "Checks a `CLEAN` PDF (against PDF/UA-1), Word (.docx) or PowerPoint (.pptx) file. For Word files the pages are estimated from the text; for PowerPoint they are slides. The document's pages are reserved from the plan's monthly allowance when you ask (a plan limit is reported as `quota_exceeded`), "
         "and given back if the check fails because of a problem on our side. Poll the audit until `SUCCEEDED`, then read its findings. "
         "A clean result means the automated checks found nothing; it is never a statement of conformance.",
     ),

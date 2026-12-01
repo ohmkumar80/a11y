@@ -7,10 +7,10 @@ name = "a11y-documents"
 version = "0.1.0"
 description = "Accessible document generation (PDF/UA) and validation"
 requires-python = ">=3.11"
-dependencies = ["a11y-core", "weasyprint==70.0", "pikepdf>=9", "jinja2>=3.1", "python-docx>=1.1", "defusedxml>=0.7", "pydantic>=2.10"]
+dependencies = ["a11y-core", "weasyprint==70.0", "pikepdf>=9", "jinja2>=3.1", "python-docx>=1.1", "defusedxml>=0.7", "lxml>=5", "pypdfium2>=4.30,<6", "pydantic>=2.10"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-asyncio>=0.25", "ruff>=0.9"]
+dev = ["pytest>=8", "pytest-asyncio>=0.25", "ruff>=0.9", "python-pptx>=1.0"]
 
 [tool.setuptools.packages.find]
 include = ["a11y_documents*"]
