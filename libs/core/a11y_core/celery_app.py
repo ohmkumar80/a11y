@@ -19,6 +19,8 @@ _include = [
     "a11y_core.billing_jobs",
     "a11y_core.scan_jobs",
     "a11y_core.notify",
+    "a11y_core.org_storage",
+    "a11y_core.ai_tools",
     "a11y_core.webhooks",
     "a11y_core.canaries",
     "a11y_core.documents",

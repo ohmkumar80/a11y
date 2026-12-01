@@ -25,6 +25,9 @@ class FeatureFlags(BaseModel):
         True, description="Document uploads and audits (PDF, Word, PowerPoint, EPUB)"
     )
     human_review: bool = Field(True, description="Asking a person on our team to check a document")
+    ai_tools: bool = Field(
+        True, description="The AI tools hub (generate text, translate, edit, assessments ...)"
+    )
 
 
 FLAG_USES = {
@@ -34,6 +37,7 @@ FLAG_USES = {
     "crawl_scans": "routers/scans.create_scan",
     "notification_center": "routers/notifications",
     "documents": "routers/documents (every endpoint), a11y_core.documents.accept_upload",
+    "ai_tools": "routers/tools (every endpoint), a11y_core.ai_tools.availability",
     "human_review": "routers/documents (review endpoints), a11y_core.document_reviews.request_review",
 }
 

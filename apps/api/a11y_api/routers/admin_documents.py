@@ -72,14 +72,15 @@ async def overview(p: Principal = Depends(require_super_admin)):
         region_rows = (
             await db.execute(
                 text(
-                    "SELECT region, count(*) AS n FROM documents WHERE storage_key IS NOT NULL GROUP BY region ORDER BY region"
+                    "SELECT region, count(*) AS n FROM documents WHERE storage_key IS NOT NULL AND storage_target = 'platform' "
+                    "GROUP BY region ORDER BY region"
                 )
             )
         ).all()
         stored = (
             await db.execute(
                 text(
-                    "SELECT coalesce(sum(size_bytes), 0) FROM documents WHERE storage_key IS NOT NULL"
+                    "SELECT coalesce(sum(size_bytes), 0) FROM documents WHERE storage_key IS NOT NULL AND storage_target = 'platform'"
                 )
             )
         ).scalar_one()

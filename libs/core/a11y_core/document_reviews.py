@@ -105,6 +105,14 @@ async def request_review(
                 "unsupported_kind",
                 'A person can check PDF files so far. For Word and PowerPoint files, use "Fix problems" and the steps under each problem.',
             )
+        if doc.storage_target == "org":
+            # A reviewer is one of our staff. They never get the keys to a customer's own bucket (ADR 0027).
+            raise ReviewRefused(
+                422,
+                "own_storage",
+                "This file is in your own storage, so people on our team cannot open it. "
+                'Use "Fix problems" instead.',
+            )
         open_here = (
             await db.execute(
                 text(

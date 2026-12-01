@@ -31,9 +31,10 @@ async def main() -> None:
     async with admin_session(actor_user_id=None, reason="dev seed", action="system.seed") as db:
         await db.execute(
             text(
+                # Only on first creation: a developer who upgrades the demo organisation (to try Enterprise features) must not
+                # have a restart put it back to Growth.
                 "INSERT INTO subscriptions (organization_id, plan_id, status) VALUES (:o, 'GROWTH', 'ACTIVE') "
-                "ON CONFLICT (organization_id) DO UPDATE SET plan_id='GROWTH', status='ACTIVE', "
-                "trial_ends_at=NULL, locks_at=NULL"
+                "ON CONFLICT (organization_id) DO NOTHING"
             ),
             {"o": DEMO_ORG_ID},
         )

@@ -63,12 +63,24 @@ class S3Store:
     """S3 API through boto3 (blocking), run in a worker thread so the event loop is never blocked."""
 
     def __init__(
-        self, *, endpoint_url: str, access_key: str, secret_key: str, bucket: str, region: str
+        self,
+        *,
+        endpoint_url: str,
+        access_key: str,
+        secret_key: str,
+        bucket: str,
+        region: str,
+        path_style: bool = True,
+        sse: bool | None = None,
+        max_attempts: int = 3,
+        connect_timeout: int = 5,
+        read_timeout: int = 60,
     ):
         import boto3
         from botocore.config import Config
 
         self.bucket = bucket
+        self._sse_forced = sse
         self._c = boto3.client(
             "s3",
             endpoint_url=endpoint_url or None,
@@ -76,12 +88,17 @@ class S3Store:
             aws_secret_access_key=secret_key,
             region_name=region,
             config=Config(
-                s3={"addressing_style": "path"},
-                retries={"max_attempts": 3, "mode": "standard"},
-                connect_timeout=5,
-                read_timeout=60,
+                s3={"addressing_style": "path" if path_style else "auto"},
+                retries={"max_attempts": max_attempts, "mode": "standard"},
+                connect_timeout=connect_timeout,
+                read_timeout=read_timeout,
             ),
         )
+
+    @property
+    def client(self):
+        """The boto3 client, for the connection test that needs to see the provider's own error codes."""
+        return self._c
 
     async def put(self, key: str, data: bytes) -> None:
         args = {
@@ -97,9 +114,10 @@ class S3Store:
         except Exception as e:  # noqa: BLE001
             raise StorageError(f"could not store object: {type(e).__name__}") from e
 
-    @staticmethod
-    def _sse() -> bool:
+    def _sse(self) -> bool:
         # Real S3 always encrypts at rest; RustFS in development may not implement the header.
+        if self._sse_forced is not None:
+            return self._sse_forced
         return get_settings().env == "production"
 
     async def get(self, key: str) -> bytes:
@@ -219,6 +237,13 @@ def open_bytes(blob: bytes, wrapped_key: str, key: str) -> bytes:
         raise ValueError("stored file failed its integrity check") from e
 
 
-def object_key(org_id, doc_id) -> str:
-    """Tenant-prefixed so a bucket policy or an audit can always tell whose file an object is."""
+def object_key(org_id, doc_id, target: str = "platform") -> str:
+    """Tenant-prefixed so a bucket policy or an audit can always tell whose file an object is. In an organisation's own
+    bucket everything of ours sits under `a11y/<organisation>/`, so its bucket policy can be limited to that one prefix."""
+    if target == "org":
+        return f"{org_prefix(org_id)}documents/{doc_id}/original"
     return f"documents/{org_id}/{doc_id}/original"
+
+
+def org_prefix(org_id) -> str:
+    return f"a11y/{org_id}/"

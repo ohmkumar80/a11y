@@ -77,13 +77,17 @@ function OrgContent({ name }: { name: string }) {
   return (
     <Page title="Organisation" intro={name}>
       {sub ? <PlanPanel sub={sub} onChanged={() => void load()} /> : <p role="status">{failed ? "We could not load your plan. Refresh the page to try again." : "Loading your plan."}</p>}
+      <section aria-labelledby="enterprise-security" className="flex flex-col gap-2">
+        <h2 id="enterprise-security" className="text-xl font-bold">Security: your own storage and AI</h2>
+        <p>Keep your files in your own bucket and use your own AI models, with a record of every change. <NextLink href="/org/security" className="underline">Open security settings</NextLink>.</p>
+      </section>
       <section aria-labelledby="privacy" className="flex flex-col gap-2">
         <h2 id="privacy" className="text-xl font-bold">Data policy</h2>
         <p>Choose how long your documents are kept, where they are stored, whether our team may open files you ask them to check, and whether AI may process them. <NextLink href="/org/data-policy" className="underline">Manage your data policy</NextLink>.</p>
       </section>
       <section aria-labelledby="ai" className="flex flex-col gap-2">
         <h2 id="ai" className="text-xl font-bold">AI provider</h2>
-        <p>On the Enterprise plan you can use your own OpenAI, Azure OpenAI or DeepSeek keys. <NextLink href="/org/ai" className="underline">Manage AI provider settings</NextLink>.</p>
+        <p>On the Enterprise plan you can use your own AI accounts. <NextLink href="/org/security/models" className="underline">Manage your own AI models</NextLink>, or the <NextLink href="/org/ai" className="underline">older provider list</NextLink>.</p>
       </section>
       <section aria-labelledby="api" className="flex flex-col gap-2">
         <h2 id="api" className="text-xl font-bold">API access</h2>

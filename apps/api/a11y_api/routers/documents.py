@@ -27,6 +27,7 @@ from a11y_core.models import (
     DocumentReview,
     DocumentStatus,
 )
+from a11y_core.org_storage import OwnStorageError
 from a11y_core.storage import StorageError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
@@ -47,6 +48,19 @@ SYSTEM_FAULT = "We could not store your file because of a problem on our side. N
 
 def _problem(http_status: int, detail: str, field: str | None = None, **extra) -> HTTPException:
     return HTTPException(http_status, detail={"detail": detail, "field": field, **extra})
+
+
+def _storage_problem(e: BaseException) -> HTTPException:
+    """A storage failure. For an organisation's own bucket we say what is wrong and how to fix it, and that nothing was kept
+    on our servers instead; for our own storage it is a plain system fault."""
+    if isinstance(e, OwnStorageError):
+        return _problem(
+            503,
+            f"{e.user_message} Nothing was stored on our servers instead.",
+            code="own_storage_unavailable",
+            reason=e.code,
+        )
+    return _problem(503, SYSTEM_FAULT, code="storage_unavailable")
 
 
 def _audit_json(a: DocumentAudit) -> dict:
@@ -183,8 +197,8 @@ async def upload(request: Request, filename: str, p: Principal = Depends(current
             detail={"detail": r.message, "code": r.code, "field": "file"},
             headers=headers,
         ) from None
-    except StorageError:
-        raise _problem(503, SYSTEM_FAULT, code="storage_unavailable") from None
+    except StorageError as e:
+        raise _storage_problem(e) from None
     return _json(doc)
 
 
@@ -239,8 +253,8 @@ async def download(doc_id: uuid.UUID, p: Principal = Depends(current_principal))
             )
         try:
             data = await documents.load_clean(db, d)
-        except (documents.NotReadable, StorageError, ValueError):
-            raise _problem(503, SYSTEM_FAULT, code="storage_unavailable") from None
+        except (documents.NotReadable, StorageError, ValueError) as e:
+            raise _storage_problem(e) from None
         name, kind = d.filename, d.kind
     safe = name.replace('"', "")
     return Response(
@@ -266,8 +280,8 @@ async def delete(doc_id: uuid.UUID, p: Principal = Depends(current_principal)):
             )
         try:
             await documents.erase(db, d, "customer")
-        except StorageError:
-            raise _problem(503, SYSTEM_FAULT, code="storage_unavailable") from None
+        except StorageError as e:
+            raise _storage_problem(e) from None
         db.add(
             AuditLog(
                 organization_id=p.org_id,

@@ -162,6 +162,7 @@ async def test_the_policy_page_is_for_administrators_and_shows_what_is_in_force(
     assert r["controls"]["can_enable_ai"] is False and r["documents"] == {
         "stored": 0,
         "by_region": {},
+        "in_own_storage": 0,
     }
     assert [x["id"] for x in r["regions"]] == ["default"]
 

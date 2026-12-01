@@ -9,6 +9,7 @@ from __future__ import annotations
 import httpx
 
 from ..config.definitions import AIModel, AIProvider
+from .http import post_limited
 from .types import CallParams, LLMRequest, Message, ProviderAdapter, ProviderError, RawResult
 
 DEFAULT_BASE_URL = "https://api.anthropic.com"
@@ -63,7 +64,9 @@ class AnthropicAdapter(ProviderAdapter):
                 timeout=httpx.Timeout(params.timeout_seconds, connect=10),
                 follow_redirects=False,
             ) as client:
-                r = await client.post(url, headers=headers, json=build_body(model, params, req))
+                r = await post_limited(
+                    client, url, headers=headers, body=build_body(model, params, req)
+                )
         except httpx.HTTPError as e:
             raise ProviderError(f"network error: {type(e).__name__}") from None
         if r.status_code in (401, 403):

@@ -44,11 +44,19 @@ async def read(p: Principal = Depends(require_company_admin)):
         rows = (
             await db.execute(
                 text(
-                    "SELECT region, count(*) AS n FROM documents WHERE status <> :s GROUP BY region"
+                    "SELECT region, count(*) AS n FROM documents WHERE status <> :s AND storage_target = 'platform' GROUP BY region"
                 ),
                 {"s": DocumentStatus.DELETED},
             )
         ).all()
+        own = (
+            await db.execute(
+                text(
+                    "SELECT count(*) FROM documents WHERE status <> :s AND storage_target = 'org'"
+                ),
+                {"s": DocumentStatus.DELETED},
+            )
+        ).scalar_one()
     return {
         "controls": eff.controls.model_dump(),
         "chosen": eff.chosen.model_dump(),
@@ -62,7 +70,11 @@ async def read(p: Principal = Depends(require_company_admin)):
                 for x in pr.data_policy.processing_regions
             }
         ),
-        "documents": {"stored": sum(r.n for r in rows), "by_region": {r.region: r.n for r in rows}},
+        "documents": {
+            "stored": sum(r.n for r in rows) + own,
+            "by_region": {r.region: r.n for r in rows},
+            "in_own_storage": own,
+        },
     }
 
 

@@ -134,3 +134,37 @@ async def check_url(
 ) -> Target:
     _, host, port = parse_url(url, ports=ports)
     return Target(url, host, port, await resolve_public(host, port, allow_hosts=allow_hosts))
+
+
+def customer_endpoint(url: str) -> tuple[str, str, int]:
+    """Static check of an address a CUSTOMER gives us for a service of theirs (their storage, their AI endpoint).
+    Only public HTTPS on port 443, no credentials, and no address that is plainly internal (a private IP address, localhost,
+    or a name ending in .local or .internal). Development hosts (``dev_allow_hosts``) may use plain HTTP, any port and be
+    local, so a test store or model can be used on a developer machine. Raises BlockedTarget. No DNS here."""
+    scheme, host, port = parse_url(url, ports=tuple(range(1, 65536)))
+    if host in dev_allow_hosts():
+        return scheme, host, port
+    if scheme != "https" or port != 443:
+        raise BlockedTarget("endpoint_not_allowed", "Only public HTTPS addresses can be used.")
+    try:
+        ip = ipaddress.ip_address(host.strip("[]"))
+    except ValueError:
+        if host == "localhost" or host.endswith(
+            (".localhost", ".local", ".internal", ".lan", ".home.arpa", ".localdomain")
+        ):
+            raise BlockedTarget(
+                "private_address", "That address points to a private or internal network."
+            ) from None
+    else:
+        if not ip_is_public(ip):
+            raise BlockedTarget(
+                "private_address", "That address points to a private or internal network."
+            )
+    return scheme, host, port
+
+
+async def check_customer_endpoint(url: str) -> Target:
+    """`customer_endpoint` plus: the host must resolve only to public addresses. Run at save time AND before every call, so
+    a name that is repointed at an internal address afterwards is caught."""
+    scheme, host, port = customer_endpoint(url)
+    return Target(url, host, port, await resolve_public(host, port))

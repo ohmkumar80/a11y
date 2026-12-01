@@ -18,6 +18,7 @@ from a11y_core.clamav import ScannerUnavailable, scan_bytes
 from a11y_core.config import get_config
 from a11y_core.db import dispose_engines, tenant_session
 from a11y_core.models import DocumentStatus
+from a11y_core.org_storage import OwnStorageError
 from a11y_core.settings import get_settings
 from a11y_core.storage import ObjectNotFound, StorageError
 from a11y_core.upload_checks import Refusal
@@ -52,13 +53,13 @@ async def scan_document(org_id: uuid.UUID, doc_id: uuid.UUID) -> str:
     ret = (await cfg.effective("documents.retention", org_id=org_id, plan_id=sub_plan)).value
     office = (await cfg.effective("documents.office_checks", org_id=org_id, plan_id=sub_plan)).value
 
-    async def fail_ours(why: str) -> str:
+    async def fail_ours(why: str, detail: str | None = None) -> str:
         async with tenant_session(org_id) as db:
             d = await documents.get_document(db, doc_id)
             d.status, d.reject_code, d.reject_detail = (
                 DocumentStatus.FAILED,
-                "system_fault",
-                SYSTEM_FAULT,
+                "own_storage" if detail else "system_fault",
+                detail or SYSTEM_FAULT,
             )
             d.inspection = {"system_fault": why}
             d.expires_at = datetime.now(UTC) + timedelta(days=ret.rejected_retention_days)
@@ -71,8 +72,14 @@ async def scan_document(org_id: uuid.UUID, doc_id: uuid.UUID) -> str:
             data = await documents.load_for_scan(db, d)
     except ObjectNotFound:
         return await fail_ours("stored object missing")
-    except StorageError:
+    except StorageError as e:
         if attempts >= safety.max_attempts:
+            if isinstance(
+                e, OwnStorageError
+            ):  # the customer's own bucket: say what to fix, and that nothing was charged
+                return await fail_ours(
+                    f"own storage: {e.code}", f"{e.user_message} Nothing was charged."
+                )
             return await fail_ours("object store unavailable")
         raise Retry(30 * attempts) from None
     except (documents.NotReadable, ValueError) as e:
@@ -112,7 +119,7 @@ async def scan_document(org_id: uuid.UUID, doc_id: uuid.UUID) -> str:
             if signature:
                 d.inspection = {"signature": signature}
             if r.code in DANGEROUS:
-                await documents.scrub_bytes(d)
+                await documents.scrub_bytes(d, db)
         return DocumentStatus.REJECTED
 
     async with tenant_session(org_id) as db:

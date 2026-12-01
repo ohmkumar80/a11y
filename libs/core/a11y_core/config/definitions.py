@@ -4,7 +4,7 @@ here); the admin API and forms pick them up automatically."""
 from __future__ import annotations
 
 from typing import Literal
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -70,6 +70,13 @@ AI_TASKS: dict[str, tuple[str, ...]] = {
     # Drafts for the guided document fix (ADR 0026): a title, a language, slide titles, and alternative text written from the
     # words around an image when no vision model is available. Alternative text from the picture itself uses `alt_text`.
     "doc_fix_suggest": ("text",),
+    # The AI tools hub (plan 3.23). One task per tool, so an administrator can give each its own model.
+    "tool_text": ("text",),
+    "tool_translate": ("text",),
+    "tool_edit": ("text",),
+    "tool_prompt": ("text",),
+    "tool_assessment": ("text",),
+    "tool_standards": ("text",),
 }
 
 
@@ -192,7 +199,10 @@ for _task, _needs in AI_TASKS.items():
         SettingDef(
             key=f"ai.route.{_task}",
             model=AIRoute,
-            default=AIRoute(),
+            # Writing tools produce longer answers than a code fix, so they start with more room.
+            default=AIRoute(max_tokens=4096, timeout_seconds=120)
+            if _task.startswith("tool_")
+            else AIRoute(),
             description=f"Primary model and fallback chain for '{_task}' (needs: {', '.join(_needs)}).",
             scopes=frozenset({Scope.GLOBAL, Scope.PLAN, Scope.ORG}),
             owner_role="AI_OPS",
@@ -201,19 +211,219 @@ for _task, _needs in AI_TASKS.items():
     )
 
 
+class AIDefaults(BaseModel):
+    """The platform's default model for each kind of work. A task with no model of its own (`ai.route.<task>`) uses the default
+    for its kind: text work goes to `text`, work that needs to see pictures goes to `image`. Setting two defaults therefore
+    switches on every task of those kinds, and a task can still be given its own model."""
+
+    text: str | None = Field(None, description="Model id for tasks that need text")
+    image: str | None = Field(None, description="Model id for tasks that need to see pictures")
+
+
+register(
+    SettingDef(
+        key="ai.defaults",
+        model=AIDefaults,
+        default=AIDefaults(),
+        description="Default model for text work and for picture work. Used by every task that has no model of its own.",
+        scopes=frozenset({Scope.GLOBAL, Scope.PLAN, Scope.ORG}),
+        owner_role="AI_OPS",
+        tags=("ai", "routing"),
+    )
+)
+
+
 # --- Enterprise bring-your-own-key (BYOK) -------------------------------------------------------
 # An Enterprise organisation admin may use their own AI accounts. Because a tenant is NOT trusted
 # the way a platform admin is, this setting is restricted: only provider types with a fixed or
 # allow-listed host (so a tenant cannot make our servers call arbitrary URLs: SSRF), only known
 # options, and a hard cap on size. The same guard applies whoever writes it.
 
-BYOK_TYPES = ("openai", "azure_openai", "deepseek")
-AZURE_HOSTS = (".openai.azure.com", ".cognitiveservices.azure.com")
-ADAPTER_OPTIONS = ("api_version", "token_param", "omit_temperature")
+BYOK_TYPES = ("openai", "azure_openai", "deepseek", "anthropic", "openai_compatible")
+AZURE_HOSTS = (".openai.azure.com", ".cognitiveservices.azure.com", ".services.ai.azure.com")
+ADAPTER_OPTIONS = ("api_version", "token_param", "omit_temperature", "api_style")
+API_STYLES = ("chat", "responses")
+# The kinds of input an organisation can give its own model for (plan 3.22). Text and image serve features today; audio and
+# video are saved and tested now and used from Phase 4.
+SLOT_KINDS = ("text", "image", "audio", "video")
+# Providers built from a slot get ids that start with this, so they can never collide with a hand-made provider.
+SLOT_PREFIX = "own-"
+
+
+def normalise_endpoint(ptype: str, url: str | None) -> tuple[str | None, dict[str, str]]:
+    """Accept the address the way a provider shows it, and work out the rest. A person can paste the full URL from their
+    provider's page, such as https://x.cognitiveservices.azure.com/openai/responses?api-version=2025-04-01-preview. We keep
+    only the address we need and the two facts the path and query carry: which API it speaks (`api_style`: chat or responses)
+    and, for Azure, its `api_version`. No network here. Returns (address, detected options)."""
+    if not url or not url.strip():
+        return url, {}
+    raw = url.strip()
+    u = urlparse(raw)
+    if not u.scheme or not u.netloc:
+        return raw, {}
+    found: dict[str, str] = {}
+    version = parse_qs(u.query).get("api-version")
+    if version:
+        found["api_version"] = version[0][:40]
+    path = u.path.rstrip("/")
+    for tail, style in (("/chat/completions", "chat"), ("/responses", "responses")):
+        if path.endswith(tail):
+            path, found["api_style"] = path[: -len(tail)], style
+            break
+    if ptype == "azure_openai":
+        i = path.find(
+            "/openai"
+        )  # Azure's own paths (/openai/responses, /openai/deployments/<name>/...) are not part of the address
+        if i != -1:
+            path = path[:i]
+    return f"{u.scheme}://{u.netloc}{path}", found
+
+
+def check_own_endpoint(ptype: str, base_url: str | None) -> None:
+    """Rules for the address a tenant gives for a provider. Raises ValueError with a message for the person.
+    (This is the static part; the address is also resolved and checked for private targets when it is saved and before
+    every call.)"""
+    if ptype == "azure_openai":
+        u = urlparse(base_url or "")
+        host = (u.hostname or "").lower()
+        if (
+            u.scheme != "https"
+            or u.username
+            or u.password
+            or u.port not in (None, 443)
+            or not host.endswith(AZURE_HOSTS)
+            or u.path not in ("", "/")
+        ):
+            raise ValueError(
+                "Azure OpenAI needs your resource address, like https://your-resource.openai.azure.com"
+            )
+        return
+    if ptype not in ("openai_compatible", "anthropic"):
+        if base_url:
+            raise ValueError(f"{ptype} uses a fixed address; leave the base URL empty.")
+        return
+    if not base_url:
+        if ptype == "openai_compatible":
+            raise ValueError(
+                "Enter the address of your endpoint, like https://models.example.com/v1"
+            )
+        return
+    from ..ssrf import BlockedTarget, customer_endpoint  # noqa: PLC0415
+
+    u = urlparse(base_url)
+    if u.query or u.fragment or u.params or len(u.path) > 200:
+        raise ValueError("The address must be a plain web address, without a query or fragment.")
+    try:
+        _, host, _ = customer_endpoint(base_url)
+    except BlockedTarget as e:
+        raise ValueError(e.message) from None
+    if "." not in host and host != "localhost":
+        raise ValueError("Use a full public host name, like models.example.com.")
+
+
+class OwnModel(BaseModel):
+    """One model of the organisation's own, with the kinds of input it handles. The provider, address, key and model name are
+    entered once, and the model ticks every kind it can do (a model that reads text and pictures ticks both), so nothing is
+    typed twice. Cost and context size are not asked, because the organisation pays its own provider."""
+
+    id: str = Field(
+        pattern=r"^[a-z0-9][a-z0-9-]{0,30}$", description="Short name used in settings and usage."
+    )
+    name: str = Field("", max_length=80, description="What people call it.")
+    provider_type: Literal[BYOK_TYPES]  # type: ignore[valid-type]
+    base_url: str | None = Field(None, max_length=300)
+    api_key: Secret = Field(default_factory=Secret)
+    model_name: str = Field(min_length=1, max_length=200)
+    options: dict[str, str] = Field(default_factory=dict)
+    kinds: list[Literal[SLOT_KINDS]] = Field(  # type: ignore[valid-type]
+        min_length=1, max_length=4, description="The kinds of input this model handles."
+    )
+    enabled: bool = True
+
+    @model_validator(mode="after")
+    def _endpoint(self):
+        if len(set(self.kinds)) != len(self.kinds):
+            raise ValueError("A kind can be ticked only once.")
+        base, found = normalise_endpoint(self.provider_type, self.base_url)
+        self.base_url = base
+        self.options = {
+            **found,
+            **self.options,
+        }  # what the person set wins over what we read from the address
+        bad = set(self.options) - set(ADAPTER_OPTIONS)
+        if bad:
+            raise ValueError(f"Unknown option(s): {', '.join(sorted(bad))}.")
+        if self.options.get("api_style", "chat") not in API_STYLES:
+            raise ValueError("The API style must be chat or responses.")
+        check_own_endpoint(self.provider_type, self.base_url)
+        return self
+
+
+class OwnDefaults(BaseModel):
+    """Which of the organisation's models is used first for each kind of input. A kind with one model needs no choice."""
+
+    text: str | None = None
+    image: str | None = None
+    audio: str | None = None
+    video: str | None = None
+
+
+def effective_defaults(models: list[OwnModel], chosen: OwnDefaults) -> dict[str, str | None]:
+    """The model used first for each kind: the one chosen, if it still exists, is on and handles that kind; otherwise the first
+    enabled model that handles it; otherwise none."""
+    by_id = {m.id: m for m in models}
+    out: dict[str, str | None] = {}
+    for kind in SLOT_KINDS:
+        pick = by_id.get(getattr(chosen, kind) or "")
+        if pick is None or not pick.enabled or kind not in pick.kinds:
+            pick = next((m for m in models if m.enabled and kind in m.kinds), None)
+        out[kind] = pick.id if pick else None
+    return out
+
+
+def _legacy_slots(data: dict) -> dict:
+    """Settings saved by the first version of the page held one entry per kind ("slots"), some pointing at another kind's model.
+    Turn them into the model list so nothing an organisation entered is lost."""
+    slots = data.get("slots") or []
+    models: dict[str, dict] = {}
+    for sl in slots:
+        if isinstance(sl, dict) and not sl.get("same_as") and sl.get("id"):
+            m = {k: v for k, v in sl.items() if k not in ("id", "same_as")}
+            m |= {
+                "id": sl["id"],
+                "name": f"{str(sl['id']).capitalize()} model",
+                "kinds": [sl["id"]],
+            }
+            models[sl["id"]] = m
+    defaults: dict[str, str] = {}
+    for sl in slots:
+        if not isinstance(sl, dict) or not sl.get("id"):
+            continue
+        src = sl.get("id") if not sl.get("same_as") else sl.get("same_as")
+        if src in models:
+            if sl.get("same_as") and sl["id"] not in models[src]["kinds"]:
+                models[src]["kinds"].append(sl["id"])
+            defaults[sl["id"]] = src
+    out = {k: v for k, v in data.items() if k != "slots"}
+    out["own_models"] = [*(out.get("own_models") or []), *models.values()]
+    out["defaults"] = {**(out.get("defaults") or {}), **defaults}
+    return out
 
 
 class ByokConfig(BaseModel):
     enabled: bool = Field(False, description="Use this organisation's own AI accounts.")
+    own_models: list[OwnModel] = Field(
+        default_factory=list,
+        max_length=10,
+        description="Your models. Tick the kinds of input each one handles.",
+    )
+    defaults: OwnDefaults = Field(
+        default_factory=OwnDefaults, description="The model used first for each kind of input."
+    )
+    own_models_only: bool = Field(
+        False,
+        description="Never use the platform's AI. If your own model cannot do the work, the AI step is skipped with a message.",
+    )
     providers: list[AIProvider] = Field(default_factory=list, max_length=3)
     models: list[AIModel] = Field(default_factory=list, max_length=10)
     model_order: list[str] = Field(
@@ -230,6 +440,11 @@ class ByokConfig(BaseModel):
         description="If your accounts fail, fall back to the platform's AI (counts toward platform usage).",
     )
 
+    @model_validator(mode="before")
+    @classmethod
+    def _migrate(cls, data):
+        return _legacy_slots(data) if isinstance(data, dict) and "slots" in data else data
+
     @model_validator(mode="after")
     def _check(self):
         pids = [p.id for p in self.providers]
@@ -241,22 +456,11 @@ class ByokConfig(BaseModel):
                 raise ValueError(
                     f"Provider type {p.type} is not available for your own accounts. Use one of: {', '.join(BYOK_TYPES)}."
                 )
-            if p.type == "azure_openai":
-                u = urlparse(p.base_url or "")
-                host = (u.hostname or "").lower()
-                if (
-                    u.scheme != "https"
-                    or u.username
-                    or u.password
-                    or u.port not in (None, 443)
-                    or not host.endswith(AZURE_HOSTS)
-                    or u.path not in ("", "/")
-                ):
-                    raise ValueError(
-                        "Azure OpenAI needs your resource address, like https://your-resource.openai.azure.com"
-                    )
-            elif p.base_url:
-                raise ValueError(f"{p.type} uses a fixed address; leave the base URL empty.")
+            if p.id.startswith(SLOT_PREFIX):
+                raise ValueError(f"Provider ids cannot start with {SLOT_PREFIX!r}.")
+            p.base_url, found = normalise_endpoint(p.type, p.base_url)
+            p.options = {**found, **p.options}
+            check_own_endpoint(p.type, p.base_url)
             bad = set(p.options) - set(ADAPTER_OPTIONS)
             if bad:
                 raise ValueError(f"Unknown option(s): {', '.join(sorted(bad))}.")
@@ -265,8 +469,22 @@ class ByokConfig(BaseModel):
                 raise ValueError(f"Model {m.id} refers to a provider that is not in your list.")
         if any(x not in mids for x in self.model_order):
             raise ValueError("model_order names a model that is not in your list.")
-        if self.enabled and not self.model_order:
-            raise ValueError("Choose at least one model in model_order before enabling.")
+        ids = [m.id for m in self.own_models]
+        if len(ids) != len(set(ids)):
+            raise ValueError("Your models must have different names.")
+        for kind in SLOT_KINDS:
+            chosen = getattr(self.defaults, kind)
+            if chosen is None:
+                continue
+            m = next((x for x in self.own_models if x.id == chosen), None)
+            if m is None or kind not in m.kinds:
+                raise ValueError(
+                    f"The default {kind} model must be one of your models that handles {kind}."
+                )
+        if self.enabled and not self.model_order and not any(m.enabled for m in self.own_models):
+            raise ValueError("Add at least one model before enabling.")
+        if self.own_models_only and not self.enabled:
+            raise ValueError("Switch on your own models before choosing to use only them.")
         return self
 
 
@@ -279,6 +497,30 @@ register(
         scopes=frozenset({Scope.ORG}),
         owner_role="ORG_ADMIN",
         tags=("ai", "byok"),
+    )
+)
+
+
+class SecurityKill(BaseModel):
+    """Platform switches, per organisation, for the Enterprise security features. Only a platform administrator can set them
+    (the organisation's own pages never write this setting). Used when a connection is abusing something or must be stopped."""
+
+    storage: bool = Field(
+        False, description="Stop reading and writing this organisation's own storage."
+    )
+    models: bool = Field(False, description="Stop using this organisation's own AI models.")
+    reason: str = Field("", max_length=300)
+
+
+register(
+    SettingDef(
+        key="security.kill",
+        model=SecurityKill,
+        default=SecurityKill(),
+        description="Per-organisation switches that stop its own storage or own AI models.",
+        scopes=frozenset({Scope.ORG}),
+        high_risk=True,
+        tags=("security",),
     )
 )
 
