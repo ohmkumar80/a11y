@@ -162,17 +162,23 @@ async def request_fix(
             await _rate_limit(p.org_id, policy.per_minute, bucket="fix", what="fixes")
             h = hashlib.sha256(f.html.encode()).hexdigest()
             # Rung 1: the same element with the same rule already has a validated fix in this organisation.
+            # A colour fix depends on the colours measured on the page, not on the tag, so two identical tags can need different
+            # fixes: contrast is never reused from a look-alike element (it costs nothing to work out again).
             hit = (
-                await db.execute(
-                    select(FixSuggestion)
-                    .where(
-                        FixSuggestion.rule == f.canonical_rule_id,
-                        FixSuggestion.input_hash == h,
-                        FixSuggestion.status == "READY",
+                None
+                if f.canonical_rule_id == "color-contrast"
+                else (
+                    await db.execute(
+                        select(FixSuggestion)
+                        .where(
+                            FixSuggestion.rule == f.canonical_rule_id,
+                            FixSuggestion.input_hash == h,
+                            FixSuggestion.status == "READY",
+                        )
+                        .limit(1)
                     )
-                    .limit(1)
-                )
-            ).scalar_one_or_none()
+                ).scalar_one_or_none()
+            )
             row = FixSuggestion(
                 id=uuid.uuid4(),
                 organization_id=p.org_id,

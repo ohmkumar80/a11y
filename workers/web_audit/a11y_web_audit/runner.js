@@ -35,6 +35,42 @@
     }
     return (fe ? cssOf(fe) + " >>> " : "") + ["html", ...parts].join(" > ");
   };
+  // What an element's text and background really look like on this page, measured once so a colour fix can be worked out later
+  // without the rest of the page. Background = the first opaque background colour going up the tree (translucent layers are
+  // blended). A picture or gradient on the way, or a faded ancestor, means we cannot know the real background: bg_solid=false.
+  const parseRgb = (s) => {
+    const m = /rgba?\(([^)]+)\)/.exec(s || "");
+    if (!m) return null;
+    const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
+    return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+  };
+  const over = (t, u) => ({ r: t.r * t.a + u.r * (1 - t.a), g: t.g * t.a + u.g * (1 - t.a), b: t.b * t.a + u.b * (1 - t.a), a: 1 });
+  const hex = (c) => "#" + [c.r, c.g, c.b].map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join("");
+  const paintOf = (el) => {
+    try {
+      const view = el.ownerDocument.defaultView;
+      const cs = view.getComputedStyle(el);
+      let fg = parseRgb(cs.color);
+      if (!fg) return null;
+      const layers = [];
+      let solid = true, opacity = 1;
+      for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+        const s = view.getComputedStyle(n);
+        opacity *= parseFloat(s.opacity) || 0;
+        if (s.backgroundImage && s.backgroundImage !== "none") solid = false;
+        const bg = parseRgb(s.backgroundColor);
+        if (bg && bg.a > 0) { layers.push(bg); if (bg.a >= 1) break; }
+      }
+      let acc = layers.length && layers[layers.length - 1].a >= 1 ? layers.pop() : { r: 255, g: 255, b: 255, a: 1 };
+      while (layers.length) acc = over(layers.pop(), acc);
+      if (fg.a < 1) fg = over(fg, acc);
+      if (opacity < 0.99) solid = false;
+      return {
+        fg: hex(fg), bg: hex(acc), bg_solid: solid, size_px: parseFloat(cs.fontSize) || 16, weight: parseInt(cs.fontWeight, 10) || 400,
+        text: (el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 60),
+      };
+    } catch (_) { return null; }
+  };
   const identity = (el) => {
     if (!el || el.nodeType !== 1) el = document.documentElement;
     const r = el.getBoundingClientRect();
@@ -51,6 +87,7 @@
       xpath: xpathOf(el), css: cssOf(el), tag: el.tagName.toLowerCase(), type: (el.getAttribute && el.getAttribute("type")) || null,
       html: html.slice(0, MAX_HTML),
       rect: { x: Math.round(r.x + ox + sx), y: Math.round(r.y + oy + sy), w: Math.round(r.width), h: Math.round(r.height) },
+      paint: paintOf(el),
     };
   };
   // Resolves an xpath, descending into same-origin iframes: ".../iframe[1]/html[1]/body[1]/p[1]".

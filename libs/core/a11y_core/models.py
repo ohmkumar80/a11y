@@ -515,6 +515,8 @@ class ScanFinding(Base):
     fingerprint: Mapped[str] = mapped_column(String(16))
     help_url: Mapped[str | None] = mapped_column(Text)
     mapped: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    # Measurements taken on the page when it was scanned (for a contrast finding: the text and background colours).
+    evidence: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
 
 
 class VerifiedDomain(Base):
