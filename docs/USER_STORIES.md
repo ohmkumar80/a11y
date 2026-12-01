@@ -30,12 +30,12 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 
 | Status | Stories |
 |---|---|
-| Done | 106 |
-| Partly | 11 |
+| Done | 107 |
+| Partly | 12 |
 | Not started | 22 |
 | Deferred | 27 |
-| Later | 61 |
-| **Total** | **227** |
+| Later | 60 |
+| **Total** | **228** |
 
 | Epic | Done | Partly | Not started | Deferred | Later |
 |---|---|---|---|---|---|
@@ -56,13 +56,13 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 | E15. Billing with Razorpay (plan 3.16) | 0 | 0 | 0 | 6 | 3 |
 | E16. Security and trust (plan 3.6, 3.18) | 2 | 0 | 1 | 6 | 1 |
 | E17. Knowledge base and Content Agent (plan 3.20) | 0 | 0 | 0 | 0 | 6 |
-| E18. Phase 2: deep web audit and monetisation (built after Phase 3) | 0 | 0 | 0 | 0 | 7 |
+| E18. Phase 2: deep web audit and monetisation (built after Phase 3) | 0 | 1 | 0 | 0 | 6 |
 | E19. Phase 3: documents and eBooks (built before Phase 2) | 0 | 0 | 0 | 0 | 8 |
 | E20. Phase 4: audio and video | 0 | 0 | 0 | 0 | 5 |
 | E21. Phase 5: mobile, refunds and support | 0 | 0 | 0 | 0 | 7 |
 | E22. Decisions the plan needs (plan section 5) | 4 | 1 | 0 | 5 | 0 |
 | E23. Enterprise security: own storage and own models (plan 3.22), first priority of Phase 2 | 12 | 2 | 0 | 0 | 4 |
-| E24. AI tools hub (plan 3.23) | 11 | 0 | 1 | 0 | 2 |
+| E24. AI tools hub (plan 3.23) | 12 | 0 | 1 | 0 | 2 |
 
 **What the numbers say.** The large Phase 1 features that need no outside input are built. The stories still open for Phase 1 are Razorpay billing and `price_quote`, the items that need a person (a specialist, an accountant, counsel, a human audit, the owner's decisions), and a list of small gaps (organisation logo, removing a team member, mark-as-fixed in the Workbench, a dead-letter queue, tracing and metrics, and similar). Phases 2 to 5 have not started, by design.
 
@@ -171,7 +171,7 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 | US-100 | Platform admin | to add AI providers and models as data and route each task | providers are swappable | 1a | Done | DeepSeek, Azure OpenAI, OpenAI, OpenAI-compatible, Anthropic and a fake provider |
 | US-101 | Platform admin | automatic fallback to another provider when one fails | an outage does not stop work | 1a | Done | Works across vendors |
 | US-102 | Platform admin | "Test connection" and quick-add for a provider | I do not save a broken key | 1a | Done | |
-| US-103 | Platform admin | per-task budgets and metering | AI cost is capped and visible | 1a | Partly | Metering and budgets exist; model prices start at 0 and need setting. Per-tenant cost view is Phase 2 |
+| US-103 | Platform admin | per-task budgets and metering | AI cost is capped and visible | 1a | Partly | Metering and budgets exist; model prices start at 0 and need setting (now editable in /admin > AI costs, which also lists models used without a price). The per-tenant cost view is built; per-tenant caps are not |
 | US-104 | Enterprise admin | to use my own AI provider key | my data stays under my own contract | 1a | Done | `/org/ai`, SSRF-guarded. Extended by US-296 to US-299 (custom endpoint, a slot per input kind) |
 | US-105 | Platform admin | an AWS Bedrock adapter | we can use Bedrock models | 1a | Deferred | Needs AWS request signing and an account to test against |
 | US-106 | Platform admin | a cheap model first, a stronger model only when needed, and an independent reviewer | quality is high and cost is low | 1a | Done | Ladder with escalation and reviewer (ADR 0011) |
@@ -322,7 +322,7 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 | US-232 | Member | a virtual screen reader transcript in the workbench | I hear what a user would hear | 2 | Later | |
 | US-233 | Member | a vision check for text in images, contrast over images and alt text quality | I find what code checks miss | 2 | Later | |
 | US-234 | Member | scheduled monitoring, a scan-to-scan difference and digests | I see progress over time | 2 | Later | |
-| US-235 | Platform admin | MRR and ARR, trial conversion, AI cost per tenant and budget caps | I run the business on data | 2 | Later | |
+| US-235 | Platform admin | MRR and ARR, trial conversion, AI cost per tenant and budget caps | I run the business on data | 2 | Partly | AI cost per tenant is built (2026-12-02): /admin > AI costs shows cost, tokens, errors, fallbacks and speed by task, model, organisation and day, CSV export, and model prices. NOT built: MRR and ARR, trial conversion, budget caps per tenant |
 | US-236 | Org admin | white-label reports with contrast-validated brand colours | reports carry our brand | 2 | Later | |
 
 ## E19. Phase 3: documents and eBooks (built before Phase 2)
@@ -393,6 +393,7 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 | US-321 | Content author | to generate images, audio and video | I can make media for my content | 2 | Not started | Listed as "Coming soon". Needs model adapters and storage |
 | US-322 | Platform admin | a standards catalogue import screen | I do not have to paste codes into a setting | 2 | Later | |
 | US-323 | Teacher | to export assessments to a document or a learning-system format | I can use them where I teach | 2 | Later | |
+| US-324 | Organisation admin | to see my organisation's AI use: requests, tokens, what for, by day, who ran which tool, and how far each tool is into its monthly limit | I can see what we use and when we will hit a limit | 2 | Done | `/org/ai-usage`. Usage only, never what the platform paid. Built 2026-12-02 |
 
 ---
 

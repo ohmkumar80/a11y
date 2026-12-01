@@ -6,6 +6,7 @@ export const ADMIN_TABS = [
   { id: "coupons", label: "Coupons", group: "Platform" },
   { id: "ai", label: "AI", group: "Product" },
   { id: "aitools", label: "AI tools", group: "Product" },
+  { id: "aicosts", label: "AI costs", group: "Product" },
   { id: "documents", label: "Documents", group: "Product" },
   { id: "reviews", label: "Reviews", group: "Product" },
   { id: "enterprise", label: "Enterprise security", group: "Product" },

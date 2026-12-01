@@ -81,6 +81,10 @@ function OrgContent({ name }: { name: string }) {
         <h2 id="enterprise-security" className="text-xl font-bold">Security: your own storage and AI</h2>
         <p>Keep your files in your own bucket and use your own AI models, with a record of every change. <NextLink href="/org/security" className="underline">Open security settings</NextLink>.</p>
       </section>
+      <section aria-labelledby="ai-usage" className="flex flex-col gap-2">
+        <h2 id="ai-usage" className="text-xl font-bold">AI usage</h2>
+        <p>See how much AI your organisation has used, for what, and how far each AI tool is into its monthly limit. <NextLink href="/org/ai-usage" className="underline">Open AI usage</NextLink>.</p>
+      </section>
       <section aria-labelledby="privacy" className="flex flex-col gap-2">
         <h2 id="privacy" className="text-xl font-bold">Data policy</h2>
         <p>Choose how long your documents are kept, where they are stored, whether our team may open files you ask them to check, and whether AI may process them. <NextLink href="/org/data-policy" className="underline">Manage your data policy</NextLink>.</p>

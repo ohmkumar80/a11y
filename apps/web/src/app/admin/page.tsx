@@ -8,6 +8,7 @@ import { OverviewTab } from "@/components/admin/OverviewTab";
 import { get } from "@/lib/api";
 import { SecurityTab } from "@/components/admin/SecurityTab";
 import { AiTab } from "@/components/admin/AiTab";
+import { AiCostsTab } from "@/components/admin/AiCostsTab";
 import { AiToolsTab } from "@/components/admin/AiToolsTab";
 import { EmailsTab } from "@/components/admin/EmailsTab";
 import { CouponsTab } from "@/components/admin/CouponsTab";
@@ -53,6 +54,7 @@ function Panels() {
     coupons: <CouponsTab />,
     ai: <AiTab />,
     aitools: <AiToolsTab />,
+    aicosts: <AiCostsTab />,
     documents: <DocumentsTab />,
     reviews: <ReviewsTab />,
     enterprise: <EnterpriseSecurityTab />,

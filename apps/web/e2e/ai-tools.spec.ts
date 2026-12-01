@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, mockApi, test } from "./fixtures";
-import { resetTools, tools } from "./tools-mocks";
+import { costs, resetCosts, resetTools, tools } from "./tools-mocks";
 
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
 async function audit(page: import("@playwright/test").Page, what: string) {
@@ -214,4 +214,85 @@ test("the administrator can give each tool its own name", async ({ page }) => {
   const sent = tools.admin?.puts.at(-1) as { items: { id: string; label: string }[] };
   expect(sent.items.find((i) => i.id === "text")?.label).toBe("Draft Desk");
   expect(sent.items.find((i) => i.id === "assessments")?.label).toBe("");
+});
+
+test("the AI cost report shows cost, errors, fallbacks and speed by task, model, organisation and day", async ({ page }) => {
+  resetCosts();
+  await mockApi(page, "SUPER_ADMIN");
+  await page.goto("/admin?tab=aicosts");
+  await expect(page.getByRole("heading", { name: "AI costs" })).toBeVisible();
+  const totals = page.getByRole("group", { name: /Totals for the last 30 days/ }).or(page.getByLabel("Totals for the last 30 days"));
+  await expect(totals).toContainText("$4.20");
+  await expect(totals).toContainText("120 (6 failed, 5%)");
+  await expect(totals).toContainText("20 calls, 12,000 tokens, not charged to us");
+  await expect(totals).toContainText("1.8 s and 6.2 s");
+  // a model with no price is called out in words
+  await expect(page.getByText(/Some costs are shown as \$0 because the model has no price/)).toBeVisible();
+  await expect(page.getByText(/deepseek-chat \(100 calls\)/)).toBeVisible();
+  const byTask = page.getByRole("table", { name: /Task: calls, errors/ });
+  await expect(byTask.getByRole("row", { name: /tool_text/ })).toContainText("$3.10");
+  await expect(byTask.getByRole("row", { name: /code_fix/ })).toContainText("8 (17%)");
+  await expect(page.getByText("Finished tool runs in this period: text 60, translations 8.")).toBeVisible();
+  await expect(page.getByRole("table", { name: /Model: calls, errors/ }).getByRole("row", { name: /azure-openai-gpt-6-luna/ })).toContainText("$0.21");
+  await expect(page.getByRole("table", { name: /Organisation: calls, errors/ }).getByRole("row", { name: /Beta Co/ })).toContainText("20 calls, 12,000 tokens");
+  await expect(page.getByRole("table", { name: "Cost and calls for each day" }).getByRole("row", { name: /2026-12-01/ })).toContainText("100 percent");
+  await audit(page, "admin ai costs");
+});
+
+test("the period can be changed and each table can be downloaded", async ({ page }) => {
+  resetCosts();
+  await mockApi(page, "SUPER_ADMIN");
+  await page.goto("/admin?tab=aicosts");
+  const asked: string[] = [];
+  page.on("request", (r) => { if (r.url().includes("/api/admin/ai-costs?")) asked.push(r.url()); });
+  await page.getByRole("button", { name: /Period/ }).click();
+  await page.getByRole("option", { name: "Last 90 days" }).click();
+  await expect.poll(() => asked.some((u) => u.includes("days=90"))).toBe(true);
+  const dl = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download by task as CSV" }).click();
+  expect((await dl).suggestedFilename()).toContain("ai-cost-by-task");
+  expect(costs.urls.at(-1)).toContain("group=task");
+});
+
+test("prices are set per model and saved with a reason", async ({ page }) => {
+  resetCosts();
+  await mockApi(page, "SUPER_ADMIN");
+  await page.goto("/admin?tab=aicosts");
+  await page.getByLabel("deepseek-chat (deepseek): input price per million tokens").fill("0.27");
+  await page.getByLabel("deepseek-chat (deepseek): output price per million tokens").fill("1.1");
+  await page.getByLabel("Why (for the audit log)").fill("DeepSeek list price");
+  await page.getByRole("button", { name: "Save prices" }).click();
+  await expect.poll(() => costs.puts.length).toBe(1);
+  const sent = costs.puts[0] as { prices: { model_id: string; input_per_1m: number; output_per_1m: number }[]; comment: string };
+  expect(sent.comment).toBe("DeepSeek list price");
+  expect(sent.prices.find((p) => p.model_id === "deepseek-chat")).toEqual({ model_id: "deepseek-chat", input_per_1m: 0.27, output_per_1m: 1.1 });
+  expect(sent.prices.find((p) => p.model_id === "azure-openai-gpt-6-luna")).toMatchObject({ input_per_1m: 2.5, output_per_1m: 10 });
+});
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`an organisation administrator sees their own AI usage, tool limits and who ran what, with no cost shown (${scheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await mockApi(page, "COMPANY_ADMIN");
+    await page.goto("/org/ai-usage");
+    await expect(page.getByRole("heading", { level: 1, name: "AI usage" })).toBeVisible();
+    const totals = page.getByLabel("Totals for the last 30 days");
+    await expect(totals).toContainText("55 (3 did not succeed)");
+    await expect(totals).toContainText("10 requests, 6,000 tokens, billed by your provider");
+    const tools = page.getByRole("table", { name: /Each AI tool, its runs this month/ });
+    await expect(tools.getByRole("row", { name: /Writing Studio/ })).toContainText("12");
+    await expect(tools.getByRole("row", { name: /Writing Studio/ })).toContainText("200");
+    await expect(tools.getByRole("row", { name: /Quiz Builder/ })).toContainText("Not part of your plan");
+    await expect(page.getByRole("table", { name: /AI requests and tokens for each kind of work/ }).getByRole("row", { name: /Code fixes/ })).toContainText("22,000");
+    await expect(page.getByRole("table", { name: /Finished AI tool runs for each person/ }).getByRole("row", { name: /ada@example.com/ })).toContainText("9");
+    expect(await page.locator("main").innerText()).not.toMatch(/\$|cost/i);
+    await audit(page, "org ai usage");
+  });
+}
+
+test("the organisation page and the AI tools page link to the usage page", async ({ page }) => {
+  await mockApi(page, "COMPANY_ADMIN");
+  await page.goto("/org");
+  await expect(page.getByRole("link", { name: "Open AI usage" })).toHaveAttribute("href", "/org/ai-usage");
+  await page.goto("/workspace/tools");
+  await expect(page.getByRole("link", { name: "AI usage" })).toHaveAttribute("href", "/org/ai-usage");
 });

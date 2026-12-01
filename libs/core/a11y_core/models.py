@@ -357,7 +357,10 @@ class AIUsage(Base):
     Append-only for the app role. Feeds per-tenant budgets and the FinOps view."""
 
     __tablename__ = "ai_usage"
-    __table_args__ = (CheckConstraint("status IN ('ok', 'error')", name="ck_ai_usage_status"),)
+    __table_args__ = (
+        CheckConstraint("status IN ('ok', 'error')", name="ck_ai_usage_status"),
+        Index("ix_ai_usage_task_created", "task_key", "created_at"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     organization_id: Mapped[uuid.UUID] = mapped_column(
@@ -370,6 +373,8 @@ class AIUsage(Base):
     status: Mapped[str] = mapped_column(String(8))
     # True when the call used the organisation's own account (not billed to / budgeted by us).
     byok: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    # True when this answer came from a model other than the one the configuration intended first.
+    fell_back: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     error_class: Mapped[str | None] = mapped_column(String(100))
     tokens_in: Mapped[int] = mapped_column(Integer, server_default="0")
     tokens_out: Mapped[int] = mapped_column(Integer, server_default="0")
