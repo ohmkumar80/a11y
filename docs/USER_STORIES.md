@@ -2,7 +2,7 @@
 
 This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row is one story. The plan stays the source of truth for scope and design. This file is the tracker for what is done.
 
-**Last updated:** 2026-12-01. Status comes from the repository (branch `phase-1`, not yet merged) and the test runs recorded in the plan.
+**Last updated:** 2026-12-02. Status comes from the repository (branch `phase-1`, not yet merged) and the test runs recorded in the plan.
 
 ## How to read this
 
@@ -32,10 +32,10 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 |---|---|
 | Done | 108 |
 | Partly | 14 |
-| Not started | 30 |
+| Not started | 55 |
 | Deferred | 27 |
-| Later | 69 |
-| **Total** | **248** |
+| Later | 77 |
+| **Total** | **281** |
 
 | Epic | Done | Partly | Not started | Deferred | Later |
 |---|---|---|---|---|---|
@@ -64,6 +64,7 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 | E23. Enterprise security: own storage and own models (plan 3.22), first priority of Phase 2 | 12 | 2 | 0 | 0 | 4 |
 | E24. AI tools hub (plan 3.23) | 12 | 0 | 1 | 0 | 2 |
 | E25. AI cost and usage visibility (plan 3.24) | 1 | 2 | 8 | 0 | 9 |
+| E26. Projects, page discovery and one consolidated report (plan 3.25) | 0 | 0 | 25 | 0 | 8 |
 
 **What the numbers say.** The large Phase 1 features that need no outside input are built. The stories still open for Phase 1 are Razorpay billing and `price_quote`, the items that need a person (a specialist, an accountant, counsel, a human audit, the owner's decisions), and a list of small gaps (organisation logo, removing a team member, mark-as-fixed in the Workbench, a dead-letter queue, tracing and metrics, and similar). Phases 2 to 5 have not started, by design.
 
@@ -449,3 +450,43 @@ Slice 1 is built next, with the Enterprise security track (E23). Slice 2 comes w
 | US-347 | Developer | a `/v1/usage/ai` read endpoint | I can pull usage into our own reports | 2 | Later | Slice 3. Scope `usage:read` |
 | US-348 | Org admin | an optional hard monthly stop for my own models, and an optional per-person breakdown | I can control spend and see who uses what | 2 | Later | Slice 3. Per-person view is an organisation opt-in for privacy |
 | US-349 | Platform admin | a read-only finance role for the cost screens | finance can look without being able to change settings | 2 | Later | Slice 3. Part of granular admin roles |
+
+## E26. Projects, page discovery and one consolidated report (plan 3.25)
+
+Built as the second priority track, before logged-in journeys, the browser extension and scheduled monitoring. Slices A to D come first; slice E follows.
+
+| ID | As a | I want | So that | Stage | Status | Notes |
+|---|---|---|---|---|---|---|
+| US-350 | Org admin | to create a project with a name, the site address and who can see it | my team has one place for this website | 2 | Not started | Slice A. Three fields; everything else has defaults |
+| US-351 | Org admin | to verify site ownership once, inside the project, with guided steps | every audit and crawl of this site is allowed without repeating it | 2 | Not started | Slice A. Reuses domain verification |
+| US-352 | Org admin | to share a project with the whole organisation or with named people, with manager, contributor and viewer roles | the right people can see and work on it | 2 | Not started | Slice A. Row-level security rule plus isolation tests |
+| US-353 | Member | a Projects entry in the navigation and a list of my projects with a health summary each | I find my site quickly | 2 | Not started | Slice A. Only projects I may see |
+| US-354 | Member | a project overview with health, trend, top issues, the last audit and a suggested next step | I know where to start | 2 | Not started | Slice A.  |
+| US-355 | Org admin | to save default standards, crawl rules, product details and branding on the project | nobody enters them again for each audit | 2 | Not started | Slice A. Product details feed the VPAT cover |
+| US-356 | Org admin | my existing audits to appear under projects grouped by site | my history is organised from day one | 2 | Not started | Slice A. Decided 2026-12-02: done inside the database migration if cheap, with no admin button and no undo (still in development); skipped if not |
+| US-357 | Member | to keep the single-address Quick check and save its result to a project afterwards | a fast check can become part of the project | 2 | Not started | Slice A.  |
+| US-358 | Org admin | to choose whether members may also create projects | I can delegate setting up sites | 2 | Later | Slice A follow-up. Not needed now: organisation admins create projects (decided 2026-12-02) |
+| US-359 | Org admin | to archive and restore a project and see its activity log | old sites stay tidy and changes are traceable | 2 | Not started | Slice A.  |
+| US-360 | Member | a Find pages action that discovers pages from the sitemap and links without running any accessibility engine | I see my site's pages before spending credits | 2 | Not started | Slice B. Honours robots.txt and politeness; no audit credits |
+| US-361 | Member | a page list with title, section, status and last result, with search and filters | I can find the pages that matter | 2 | Not started | Slice B.  |
+| US-362 | Member | to add pages by hand or from a CSV and to exclude patterns | the list matches how I think of my site | 2 | Not started | Slice B.  |
+| US-363 | Member | a re-crawl that shows new, removed and changed pages | I keep the list current | 2 | Not started | Slice B.  |
+| US-364 | Member | pages grouped by template | I can audit one of each kind instead of all of them | 2 | Not started | Slice B. Structural fingerprint |
+| US-365 | Platform admin | caps on pages indexed and projects per plan, and discovery rate limits | a large site cannot run unbounded | 2 | Not started | Slice B. Large discovery needs a verified domain |
+| US-366 | Member | to select pages with checkboxes, all that match a filter, or a whole section, and audit just those | I audit what I chose | 2 | Not started | Slice C. New audit mode for chosen pages |
+| US-367 | Member | a one page per template choice | I get good coverage for few credits | 2 | Not started | Slice C.  |
+| US-368 | Member | to see the page count, the credits and my balance before the run starts, with one credit per page audited | there are no surprises | 2 | Not started | Slice C. Decided 2026-12-02; platform faults return the credit |
+| US-369 | Member | per-page progress that I can leave and a notification when it finishes, and to re-run failed pages alone | a long audit does not hold me up | 2 | Not started | Slice C.  |
+| US-370 | Member | a page table that works fully by keyboard and screen reader, with select all and a spoken selected count | everyone on my team can use it | 2 | Not started | Slice C. Accessibility story. Fix the shared table's Tab trap first |
+| US-371 | Member | one consolidated report per audit with a cover, summary, scope and method, criteria table, issues by root cause with the pages affected, and a per-page appendix, as PDF, Word and CSV | I hand over one clear document | 2 | Not started | Slice D. One template, not one per page |
+| US-372 | Member | to choose the report scope (this audit, the latest result per page in the last N days, or chosen pages) and to see stale pages flagged with a date range | the report is honest about what it covers | 2 | Not started | Slice D.  |
+| US-373 | Org admin | a project-level VPAT draft built from all audited pages, with sign-off | I do not produce one per scan | 2 | Not started | Slice D. Same human sign-off rule as today |
+| US-374 | Org admin | the project's branding and product details on the report cover | the report looks like ours | 2 | Not started | Slice D.  |
+| US-375 | Business owner | the consolidated PDF to pass the PDF/UA check and the Word file the structure check | our own reports are accessible | 2 | Not started | Slice D. veraPDF gate, as today |
+| US-376 | Member | issues grouped by root cause across audits, with open, fixed, ignored and accepted-risk status that carries into the next audit | triage is done once | 2 | Later | Slice E. Issue fingerprint |
+| US-377 | Member | to assign an issue to a colleague and comment on it, with a notification | we fix things together | 2 | Later | Slice E.  |
+| US-378 | Member | fix suggestions to be reused when the same issue shows up again | we do not pay for the same fix twice | 2 | Later | Slice E.  |
+| US-379 | Org admin | a read-only share link with an expiry for an auditor or client | I can share results without adding a user | 2 | Later | Slice E. Revocable |
+| US-380 | Org admin | to schedule a re-audit of chosen pages and see what changed since last time | I can watch progress | 2 | Later | Slice E. Connects to monitoring in Phase 2 |
+| US-381 | Developer | `/v1/projects`, pages, audits and reports endpoints | I can automate project work | 2 | Later | Slice E.  |
+| US-382 | Org admin | projects to hold documents and mobile apps as well as websites | one project covers one product | 2 | Later | Slice E. Project type; follows the document and mobile phases |

@@ -1,6 +1,6 @@
 # Project Plan: Omni-Channel AI Accessibility Platform
 
-**Status:** Draft v4 · 2026-11-27. v2 added model tiering and validation, templates-first reporting and notifications, the self-healing Ops Agent and Razorpay billing (3.13 to 3.16). v3 added the Phase 1 staging (1a and 1b) around work already built, the public API and enterprise integrations (3.17), and positioning, unit economics and trust (3.18). v4 adds subscription, discount and coupon management (3.19), the accessibility knowledge base with AI-assisted article authoring (3.20), and refunds and support tickets in the admin area (3.21). All v4 additions are additive and do not change Phase 1 work in progress. v6 adds AI cost and usage visibility for organisation admins and the platform admin, including prices for customers' own models (3.24). v5 (2026-12-01) adds Enterprise security settings, own cloud storage (S3 first) and own AI models by input kind (3.22), and makes that the first priority of Phase 2.
+**Status:** Draft v4 · 2026-11-27. v2 added model tiering and validation, templates-first reporting and notifications, the self-healing Ops Agent and Razorpay billing (3.13 to 3.16). v3 added the Phase 1 staging (1a and 1b) around work already built, the public API and enterprise integrations (3.17), and positioning, unit economics and trust (3.18). v4 adds subscription, discount and coupon management (3.19), the accessibility knowledge base with AI-assisted article authoring (3.20), and refunds and support tickets in the admin area (3.21). All v4 additions are additive and do not change Phase 1 work in progress. v7 (2026-12-02) adds projects, page discovery and one consolidated report per audit (3.25). v6 adds AI cost and usage visibility for organisation admins and the platform admin, including prices for customers' own models (3.24). v5 (2026-12-01) adds Enterprise security settings, own cloud storage (S3 first) and own AI models by input kind (3.22), and makes that the first priority of Phase 2.
 **Progress snapshot (2026-12-01):** see "Overall progress" at the start of section 4. Phase 3 is paused with a numbered backlog (`P3-nn`) so the remaining items can be picked up later.
 **Inputs:** [MASTER_BUILD_PROMPT.md](MASTER_BUILD_PROMPT.md) (product spec) · [ARCHITECTURE.md](ARCHITECTURE.md) (blueprint)
 
@@ -31,6 +31,7 @@ This plan sets out the build order and the changes recommended to the spec. It a
 19. **Keep refunds and support in the admin area, small and auditable.** A policy-driven refund workflow with approvals and credit notes, and a lightweight built-in ticket system with SLA timers, both on the existing template, notification and audit systems. See [section 3.21](#321-refunds-and-support-tickets-admin-area).
 20. **Let Enterprise customers keep their data and their AI in their own accounts.** A `/org/security` hub with their own S3 bucket (no silent fallback to our storage) and their own model endpoints and keys for text, image, audio and video. It is the first priority of Phase 2, for an enterprise demo. See [section 3.22](#322-enterprise-security-settings-own-storage-and-own-models).
 21. **Show AI cost and usage to the people who pay for it.** Organisation admins see tokens, calls, latency, errors and estimated cost model by model; customers with their own models enter their own prices; the platform admin sees the whole platform by organisation and by model, with unpriced usage flagged so cost is never silently zero. See [section 3.24](#324-ai-cost-and-usage-visibility).
+22. **Organise web audits into shared projects.** An organisation admin creates a project once (site, verification, standards, branding, who can see it); the team discovers the site's pages, selects the ones to audit, and gets one consolidated report instead of one per page. Issue status carries across audits. See [section 3.25](#325-projects-page-discovery-and-one-consolidated-report).
 
 ---
 
@@ -314,6 +315,7 @@ AIUsage         org_id, job_id, task_key, model_id, tokens_in/out, cost, latency
 | **Payment gateway and tax** | Razorpay account (mode, keys, webhook secret), plan sync, GST settings, invoice series, dunning and grace periods (3.16) | 1 (payment links), 2 (subscriptions) |
 | **Enterprise own storage and own models** | Per organisation: connected S3 bucket (mode, bucket, region, endpoint, write-only credentials), own model slots for text, image, audio and video (provider type, endpoint, write-only key, model name), allowed tasks, platform fallback; platform side: entitlements `byo_storage` and `byok_ai`, per-organisation kill switches (3.22) | 2 (priority track) |
 | **AI cost visibility** | Whether organisations see a cost figure for platform AI (`finops.org_view` per plan), display currency and exchange rate, usage retention, budgets and alert thresholds, anomaly sensitivity (3.24) | 2 (slice 1 in the priority track) |
+| **Projects and discovery** | Projects per plan, pages indexed per plan, discovery rate limits, default crawl rules, how credits count pages (3.25) | 2 (priority track) |
 | **Auth and security policy** | SSO providers per tenant, MFA enforcement, session length, password policy, IP allow-lists | 1 (admin MFA), 2 (the rest) |
 | **White-label defaults** | Allowed customisations per plan, report branding | 2 |
 | **Data retention** | Retention period per plan and asset type, deletion schedules | 2 |
@@ -964,6 +966,77 @@ Each slot needs only: **provider type, endpoint (when the provider needs one), A
 
 **Stages.** **Slice 1, built next with the Enterprise security track:** own-model prices and "not priced" handling, the `price_snapshot`, the roll-up, `/org/ai/usage` (summary, by model, by task, by day, by source, CSV), and the rest of the platform admin screen (drill-downs, price coverage with backfill; the first version is built). **Slice 2, with the rest of Phase 2:** margin per organisation, budgets and caps, anomaly alerts, forecasts, own-spend threshold alerts, efficiency metrics and the scheduled report. **Slice 3:** invoice reconciliation, a `/v1/usage/ai` read endpoint (3.17), a hard stop for own models, an optional per-person view and a read-only finance role.
 
+### 3.25 Projects, page discovery and one consolidated report
+
+**Why.** The web audit is a flat list of scans. A scan is one address, or one crawl that audits up to N pages straight away. Each scan has its own report and its own VPAT draft, and the site's address, verification, standards and crawl settings are entered again each time. Colleagues cannot share work, and there is no step to find the pages first and then choose which to audit. Everything planned next (logged-in journeys, the browser extension, scheduled monitoring, documents beside a website) needs a container to attach to. That container is a **project**.
+
+**Model.** Organisation → **Project** (a site) → **Pages** → **Audits** → **Issues** → **Report**. In the screens we say *audit* for what the code calls a scan, and *issue* for a finding group.
+
+**What a project holds, once.** Name; site address and its domain verification; default standards; crawl rules (depth, exclusions, politeness); product details for the VPAT (name, version, contact); logo and report branding; visibility and members. Nobody re-enters these for each audit.
+
+**Sharing.**
+- **Organisation administrators create projects** (decided 2026-12-02: that is enough for now). Letting members create them, as an organisation setting, is a possible later option and is not built in the first version.
+- Visibility is **whole organisation** (default, viewers) or **named people**. Roles: manager, contributor (runs audits, triages issues) and viewer (reads results and reports). Organisation admins can always manage every project.
+- Seats are unchanged: a person is a user of the organisation whatever their project roles.
+- Read-only share links with an expiry, for auditors or clients outside the organisation, come later (slice E).
+
+**Navigation.** A **Projects** entry in the side navigation, then one page per project with six tabs.
+
+| Tab | Purpose |
+|---|---|
+| Overview | Health summary, trend, top issues, last audit, a "what to do next" suggestion |
+| Pages | The page inventory: search, filter, select, audit |
+| Audits | History of runs, live progress while one runs |
+| Issues | All issues grouped by root cause; status, assignee and comments (slice E) |
+| Reports | One consolidated report per audit, and the project VPAT |
+| Settings | Site and verification, standards, crawl rules, sharing, branding |
+
+Creating a project takes three fields: name, site address and who can see it. Verification is guided inline. The existing single-address form stays as a **Quick check** with a "Save to project" button after it.
+
+**Page discovery (crawl and index).** A *discovery run* finds pages without running any accessibility engine, so it is cheap and uses no audit credits.
+- Sources: `sitemap.xml` and same-site links, honouring `robots.txt`, the politeness delay, the port allow-list and the egress proxy (ADR 0007). Large discovery needs a verified domain, as for large crawls today (`scan.engines.unverified_crawl_pages`).
+- Each page records its normalised address, title, section (the first path segment), template group (a structural fingerprint, the same idea as the cluster key), HTTP status, depth and when it was first and last seen.
+- Add pages by hand or from a CSV; exclude patterns; mark pages excluded. A re-crawl shows new, removed and changed pages.
+- Cap: pages indexed per project and per plan (an entitlement), so a huge site cannot run unbounded. Discovery has its own rate limits.
+
+**Selecting and auditing.**
+- Choose pages with checkboxes, "select all that match the filter", or by section. **"One page per template"** picks a representative of each template group, which gives the best coverage for the fewest credits.
+- A **cost preview** appears before the run: pages, credits, and the balance left. Credits are counted **per page audited**, and the same price rule applies to every run. A failed page caused by the platform returns its credit, as today.
+- The audit runs the existing scanner (three engines in one page) on exactly the chosen pages. Progress is per page. The person can leave and is notified when it finishes. Failed pages can be re-run alone.
+- The audit stores which pages it covered, so any report can say so.
+
+**One consolidated report.** A single template is used for the whole audit, not one document per page.
+1. **Cover:** project, site, date range, standards, and the status "automated audit, draft".
+2. **Summary:** pages audited out of pages found, issues by severity, the top five issues, and change since the last audit.
+3. **Scope and method:** how the pages were chosen, the engines and their versions, and what automation cannot test (the coverage statement, never a compliance claim).
+4. **Criteria table:** a conformance snapshot by criterion, with automated coverage shown.
+5. **Issues by root cause:** each issue appears once, with its fix, one example element, and "affects 14 pages" with the page list. It is not repeated per page.
+6. **Appendix:** a one-row-per-page summary table.
+
+Formats are accessible PDF, Word and CSV; the CSV stays one row per issue and page, because developers filter it. **Scope choices:** this audit, the latest result for each page in the last N days, or chosen pages; pages older than the window are flagged, and the cover states the date range. The **project VPAT** draft is built from every audited page, with the same sign-off rule as today (3.14), so a project has one VPAT draft instead of one per scan. The report uses the existing template system, so its structure is versioned and gated by veraPDF and the Word structure check.
+
+**Issues carried across audits (slice E).** Findings already carry a cluster key. A project-level *issue* adds a fingerprint (rule and element or template), the first and last audit it was seen in, and a status (open, fixed, ignored, accepted risk), assignee and comments. When the same issue appears in the next audit it keeps its status, and fix suggestions are reused, so triage is done once.
+
+**Data model (all additive).**
+- `Project(organization_id, name, slug, type, base_url, origin, standards, crawl_settings, product_info, branding, visibility, archived_at, created_by)`. `type` is `website` now; documents and mobile apps can use the same container later.
+- `ProjectMember(project_id, user_id, role)`.
+- `ProjectPage(project_id, url, canonical_url, title, section, template_key, http_status, depth, source, excluded, first_seen, last_seen, last_audit_id, last_scanned_at, issue counts)`.
+- `DiscoveryRun(project_id, status, pages_found, started_at, finished_at, error)`.
+- `ScanJob.project_id` (nullable) and a new `mode='pages'` with a stored list of page ids. `Report` and `VpatReport` gain `project_id` and the audit ids they cover. `ProjectIssue` and its status history come in slice E.
+- Row-level security: the existing organisation rule, plus a project rule (visible if the project is organisation-wide, or the person is a member, or the person is an organisation admin). The isolation suite covers every new table, and a test proves a named-people project is invisible to non-members.
+
+**Migration of what exists (decided 2026-12-02).** The product is still in development, so there is no customer data to protect and no admin tool is needed. The database migration groups existing audits into projects by site address (host), one project per host in each organisation, with anything left over in a **Quick checks** project, and it does not delete anything. There is no undo button. If this turns out to cost more than a small migration, it is skipped and projects start empty; old audits and reports stay downloadable either way.
+
+**Public API (3.17).** `/v1/projects`, `/v1/projects/{id}/pages`, `/v1/projects/{id}/audits` and `/v1/projects/{id}/reports`, added with the other `/v1` resources (slice E).
+
+**Accessibility.** The page list is a data table with a checkbox column, a "select all" checkbox, a polite spoken count of selected rows and keyboard-only operation; range selection by Shift-click is an extra, never the only way. A sticky action bar must not hide the focused row (SC 2.4.11). Progress is announced at milestones. The plan already records that our shared table component traps Tab on rows (Phase 3 open item): it is fixed or replaced before this table ships. Screens meet section 2 in full, with light and dark checks.
+
+**Quotas and limits.** Audit credits per page audited; pages indexed per plan; projects per plan (an entitlement, generous by default); members per project follow organisation seats. All are plan settings (3.11.3).
+
+**Testing.** Crawl fixtures with a sitemap, links, robots rules, redirects and a loop; selection and credit-count tests (including platform-fault refunds); the consolidated report built from a fixed set of findings, golden-tested, passing veraPDF and the Word check; row-level-security tests for visibility; migration tests on existing data with the undo; axe and keyboard tests on every new screen.
+
+**Stages (each usable on its own).** **A:** projects, list, overview, sharing within the organisation, navigation, and (if cheap) grouping of existing audits by the migration. **B:** discovery crawl and the page list. **C:** multi-select, "one page per template", cost preview, audit selected pages. **D:** the consolidated report and project VPAT. **E:** persistent issues, assignees, comments, finer sharing, read-only share links, scheduled re-audits, the `/v1` project endpoints. Slices A to D come before logged-in journeys, the browser extension and scheduled monitoring, because those attach to a project.
+
 ---
 
 ## 4. Phased build plan
@@ -1107,7 +1180,10 @@ Work outside the phases: the interface redesign (pull request #4, side navigatio
 | Demo script and sandbox bucket | Script written (`docs/demo/enterprise-security-demo.md`); the bucket needs the owner's AWS account |
 | Cross-account role mode, move existing files, customer KMS, scheduled health checks, Bedrock | Follow-on, not started |
 
+**Second priority track (decided 2026-12-02): Projects (3.25).** Web audits become shared projects with page discovery, page selection and one consolidated report. It is built before logged-in journeys, the browser extension and scheduled monitoring, because they all attach to a project. Slices A to D first, then E.
+
 **Scope**
+- **Projects (3.25):** projects with sharing inside the organisation, a discovery-only crawl and page inventory, multi-select audits with a cost preview, one consolidated report and a project-level VPAT; persistent issues, assignees and share links follow.
 - **Enterprise security settings (3.22):** `/org/security` hub; own S3 storage with test connection, no silent fallback, audit and notifications; own AI models with a custom endpoint and a slot per input kind (text, image, audio, video); platform admin overview and kill switches. Follow-on: cross-account role mode, moving existing files, customer-managed keys.
 - Authenticated scans (encrypted `storageState`, recorded login scripts).
 - Deterministic keyboard and focus-trap agent, with LLM interpretation of anomalies.
@@ -1127,6 +1203,7 @@ Work outside the phases: the interface redesign (pull request #4, side navigatio
 
 **Exit criteria**
 - Enterprise security track (3.22): an Enterprise organisation connects its own S3 bucket, and new uploads, remediated files and reports are stored only there (verified by listing the platform store). Revoking the key mid-job ends in a clear failure, returned credits and a notification, with nothing written to platform storage. A customer-supplied model endpoint serves a real task, and the text, image, audio and video slots can each be saved and tested. No secret is ever returned by the API or logged, SSRF and cross-tenant tests pass, and the page passes the accessibility gates.
+- Projects (3.25): a project created by an organisation admin is visible to members according to its sharing setting and invisible to everyone else (isolation tests); discovery finds the pages of a fixture site without using audit credits; auditing selected pages charges one credit per page and returns it on a platform fault; one report covers the whole audit with each issue listed once and the pages affected; it passes veraPDF and the Word structure check; existing audits are grouped into projects by the migration, or the migration is skipped and old audits stay downloadable; the page table is fully keyboard operable and passes the accessibility gates.
 - AI cost visibility (3.24): a fixed set of simulated calls gives the exact expected tokens and cost on `/org/ai/usage` and the platform admin AI costs screen; the organisation figures sum to the platform figure; a customer's own-model prices produce an estimated cost and unpriced calls show "not priced", never zero; own-account usage is absent from platform totals; one organisation never sees another's usage; every chart has a matching table and the pages pass the accessibility gates.
 - Self-serve trial → paid conversion works end to end without staff involvement.
 - AI features pass the evaluation harness; per-tenant AI cost visible and capped.
@@ -1321,6 +1398,9 @@ Sizes are rough and relative: **S** a day or less, **M** a few days, **L** a wee
 | 28 | Private connectivity to a customer's storage or model endpoint | Public HTTPS only for now; private link or peering only when a customer requires it (3.22) |
 | 29 | Cost shown to organisations for platform AI | Default: show an estimate at list price, because customers asked for a cost breakdown. Showing it tells customers our margin, so the owner confirms, and it is a per-plan setting (`finops.org_view`) that can be switched to usage only (3.24) |
 | 30 | Currency and exchange rate for cost screens | Store USD; show INR using a platform-set rate with its date, labelled approximate. Confirm with the chartered accountant if these figures will ever appear on invoices (3.24) |
+| 31 | Who creates projects | **Decided 2026-12-02:** organisation admins only. Member creation as an organisation setting is a later option (3.25) |
+| 32 | How audit credits count pages | **Decided 2026-12-02:** one credit per page audited, shown before the run; discovery uses no credits but is capped by pages indexed per plan (3.25). Check how quotas count URLs today when building slice C |
+| 33 | Grouping existing audits into projects | **Decided 2026-12-02:** the product is still in development, so there is no customer data to protect. Group by site inside the migration if that is cheap, with no admin button and no undo; if it is not cheap, skip it and start with empty projects (3.25) |
 
 ## 6. Top risks
 
@@ -1355,6 +1435,11 @@ Sizes are rough and relative: **S** a day or less, **M** a few days, **L** a wee
 | Cost screens understate spend (prices at 0, or unpriced own models) | `price_snapshot` per call, "not priced" shown instead of zero, price-coverage list for the platform admin, backfill with preview, roll-up checked against raw rows (3.24) |
 | Showing platform AI cost to customers exposes our margin or is misread as a bill | Per-plan `finops.org_view` setting, labels "estimated" and "list price", own-account and platform-paid always separate (3.24) |
 | A customer's own-model prices are wrong, so its estimate is wrong | Labelled "estimated from your prices"; no effect on billing or platform budgets; price history is versioned (3.24) |
+| Discovery crawls become a way to hammer or map a site we do not control | Domain verification for large discovery, robots.txt, politeness delay, page caps per plan, rate limits, egress proxy (3.25) |
+| A project's visibility setting leaks pages or reports to the wrong colleague | Row-level security rule for projects plus isolation tests for named-people projects (3.25) |
+| A consolidated report mixes old and new results and is misread as current | Date range on the cover, stale pages flagged, report scope chosen explicitly (3.25) |
+| Grouping existing audits into projects goes wrong | Grouping by host only, inside a tested migration, nothing deleted; can be skipped while there is no customer data (3.25) |
+| Issue matching merges different problems or splits one problem (slice E) | Fingerprint on rule and element or template, manual split and merge, review of the first results before relying on it (3.25) |
 | A customer's storage credentials leak, or are used against another tenant | Write-only encrypted secrets, never logged or returned, least-privilege policy limited to one prefix, role mode with External ID, per-organisation isolation tests, kill switch, audit and email on change (3.22) |
 | A customer-supplied endpoint is abused to reach our internal network (SSRF) | Public HTTPS only, resolution and IP checks, no private ranges or redirects to them, size and time limits, same guard as the scanner (3.6, 3.22) |
 | Customer storage fails and files silently land elsewhere | No fallback to platform storage; the job fails with a reason, credits return, admins are notified, plus a health check (3.22) |
