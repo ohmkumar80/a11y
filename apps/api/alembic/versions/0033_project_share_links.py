@@ -24,11 +24,23 @@ def upgrade() -> None:
     op.create_table(
         "project_share_links",
         sa.Column("id", pg.UUID(as_uuid=True), primary_key=True),
-        sa.Column("organization_id", pg.UUID(as_uuid=True), sa.ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False),
-        sa.Column("project_id", pg.UUID(as_uuid=True), sa.ForeignKey("projects.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "organization_id",
+            pg.UUID(as_uuid=True),
+            sa.ForeignKey("organizations.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column(
+            "project_id",
+            pg.UUID(as_uuid=True),
+            sa.ForeignKey("projects.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("label", sa.String(100), nullable=False),
         sa.Column("token_hash", sa.String(64), nullable=False),
-        sa.Column("created_by", pg.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="SET NULL")),
+        sa.Column(
+            "created_by", pg.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="SET NULL")
+        ),
         sa.Column("created_at", TS, server_default=sa.func.now(), nullable=False),
         sa.Column("expires_at", TS, nullable=False),
         sa.Column("revoked_at", TS),
@@ -36,15 +48,23 @@ def upgrade() -> None:
         sa.Column("use_count", sa.Integer, server_default="0", nullable=False),
         sa.UniqueConstraint("token_hash", name="uq_share_token"),
     )
-    op.create_index("ix_project_share_links_organization_id", "project_share_links", ["organization_id"])
-    op.create_index("ix_project_share_links_project", "project_share_links", ["project_id", "created_at"])
+    op.create_index(
+        "ix_project_share_links_organization_id", "project_share_links", ["organization_id"]
+    )
+    op.create_index(
+        "ix_project_share_links_project", "project_share_links", ["project_id", "created_at"]
+    )
     on_project = "organization_id = app_org_id() AND EXISTS (SELECT 1 FROM projects p WHERE p.id = project_id)"
     op.execute("ALTER TABLE project_share_links ENABLE ROW LEVEL SECURITY")
     op.execute("ALTER TABLE project_share_links FORCE ROW LEVEL SECURITY")
-    op.execute(f"CREATE POLICY project_rows ON project_share_links USING ({on_project}) WITH CHECK ({on_project})")
+    op.execute(
+        f"CREATE POLICY project_rows ON project_share_links USING ({on_project}) WITH CHECK ({on_project})"
+    )
     # A link's identity never changes (create another instead); only its use and its withdrawal are recorded.
     op.execute("REVOKE UPDATE, DELETE ON project_share_links FROM a11y_app")
-    op.execute("GRANT UPDATE (revoked_at, last_used_at, use_count) ON project_share_links TO a11y_app")
+    op.execute(
+        "GRANT UPDATE (revoked_at, last_used_at, use_count) ON project_share_links TO a11y_app"
+    )
 
 
 def downgrade() -> None:
