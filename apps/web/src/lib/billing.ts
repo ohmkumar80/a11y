@@ -21,6 +21,8 @@ const FEATURE_LABEL: Record<string, string> = {
   urls_monthly: "Website scans this month",
   ai_code_fixes_monthly: "AI code fixes this month",
   pages_per_scan: "Pages per scan",
+  pages_per_project: "Pages indexed per project",
+  projects_max: "Projects",
   document_pages_monthly: "Document pages checked this month",
 };
 /** Unknown feature keys (admins can add new ones) fall back to a readable form of the key. */

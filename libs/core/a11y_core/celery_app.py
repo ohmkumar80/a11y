@@ -30,6 +30,7 @@ _include = [
 ]
 if importlib.util.find_spec("a11y_web_audit"):
     _include.append("a11y_web_audit.tasks")
+    _include.append("a11y_web_audit.discovery_task")
 if importlib.util.find_spec("a11y_documents"):
     _include.append("a11y_documents.tasks")
     _include.append("a11y_documents.scan_upload")

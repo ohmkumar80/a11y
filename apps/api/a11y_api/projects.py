@@ -124,3 +124,53 @@ async def ensure_fix_visible(p: Principal, fix_id: uuid.UUID) -> None:
         {"i": fix_id},
         "fix",
     )
+
+
+# --- sites and plan limits ---------------------------------------------------------------------------------------------------
+def host_variants(host: str) -> list[str]:
+    """A site's bare and ``www.`` spelling are one site."""
+    bare = host[4:] if host.startswith("www.") else host
+    return [bare, f"www.{bare}"]
+
+
+async def domain_verified(db, host: str | None) -> bool:
+    if not host:
+        return False
+    return (
+        await db.execute(
+            text(
+                "SELECT 1 FROM verified_domains WHERE verified_at IS NOT NULL AND host = ANY(:hs)"
+            ),
+            {"hs": host_variants(host)},
+        )
+    ).first() is not None
+
+
+async def check_project_limit(db, plan_id: str) -> None:
+    """Projects in an organisation are capped by the plan (``projects_max``). Archived projects and Quick checks do not count."""
+    from a11y_core import billing  # noqa: PLC0415
+
+    ent = await billing.entitlement(db, plan_id, "projects_max")
+    if not ent.enabled:
+        raise billing.FeatureNotInPlan(
+            "Your plan does not include projects.",
+            feature="projects_max",
+            upgrade_url=billing.UPGRADE_PATH,
+        )
+    if ent.limit is None:
+        return
+    n = (
+        await db.execute(
+            text(
+                "SELECT count(*) FROM projects WHERE archived_at IS NULL AND NOT (slug = 'quick-checks' AND base_url IS NULL)"
+            )
+        )
+    ).scalar_one()
+    if n >= ent.limit:
+        raise billing.QuotaExceeded(
+            f"Your plan allows {ent.limit} {'project' if ent.limit == 1 else 'projects'}. Archive one or upgrade to add another.",
+            feature="projects_max",
+            used=n,
+            limit=ent.limit,
+            upgrade_url=billing.UPGRADE_PATH,
+        )

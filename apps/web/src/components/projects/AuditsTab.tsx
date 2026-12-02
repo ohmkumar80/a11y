@@ -21,19 +21,21 @@ export function AuditsTab({ project }: { project: Project }) {
     <div className="flex flex-col gap-6">
       <Section id="audits-h" title="Audits" intro={canAdd ? "To add an audit, run a quick check from the workspace and choose “Save to project” on its results." : "Audits that were saved to this project."}>
         {canAdd && <p><NextLink href="/workspace#new-scan" className="underline underline-offset-4">Run a quick check</NextLink></p>}
+        <p className="max-w-3xl text-sm text-fg-muted">Failures are problems the automated tests are sure about. “To review and best practice” are items a person still needs to judge and suggestions beyond the standard. The Overview counts failures.</p>
         <p role="status">{data.total === 0 ? "No audits in this project yet." : `${data.total} ${data.total === 1 ? "audit" : "audits"}.`}</p>
         {data.scans.length > 0 && (
           <div className="relative overflow-x-auto">
-            <table className="w-full min-w-[34rem] border-collapse text-left">
+            <table className="w-full min-w-[40rem] border-collapse text-left">
               <caption className="a11y-sr-only">Audits in {project.name}, newest first</caption>
-              <thead><tr><th scope="col" className={th}>Address</th><th scope="col" className={th}>Status</th><th scope="col" className={th}>Pages</th><th scope="col" className={th}>Issues found</th><th scope="col" className={th}>Started</th></tr></thead>
+              <thead><tr><th scope="col" className={th}>Address</th><th scope="col" className={th}>Status</th><th scope="col" className={th}>Pages</th><th scope="col" className={th}>Failures</th><th scope="col" className={th}>To review and best practice</th><th scope="col" className={th}>Started</th></tr></thead>
               <tbody>
                 {data.scans.map((s) => (
                   <tr key={s.id}>
                     <th scope="row" className={`${td} font-normal [overflow-wrap:anywhere]`}><NextLink href={`/workspace/scan?id=${s.id}`} className="font-bold underline underline-offset-4 hover:text-accent">{s.url}</NextLink></th>
                     <td className={td}>{STATUS_LABEL[s.status]}</td>
                     <td className={td}>{s.pages_scanned}</td>
-                    <td className={td}>{s.status === "SUCCEEDED" ? s.findings_count : "Not available"}</td>
+                    <td className={td}>{s.status === "SUCCEEDED" ? s.failures : "Not available"}</td>
+                    <td className={td}>{s.status === "SUCCEEDED" ? s.to_review + s.best_practice : "Not available"}</td>
                     <td className={td}>{formatDate(s.created_at)}</td>
                   </tr>
                 ))}

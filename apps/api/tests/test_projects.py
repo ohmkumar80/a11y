@@ -616,3 +616,25 @@ async def test_the_app_role_is_still_bound_by_row_security_after_the_migration_t
             )
         ).all()
     assert flags and all(f[0] for f in flags)
+
+
+async def test_audits_list_separates_failures_from_items_to_review(client):
+    """The Overview counts failures; the audit list gives failures, items to review and best-practice notes as separate numbers, so a
+    scan's grand total (which includes all three) is never shown next to a figure that means something else."""
+    org, admin, _ = await make_org()
+    h = auth(org, admin)
+    pid = await add_project(org)
+    scan = await add_scan(org, pid)
+    page_id = await add_finding(org, scan, "serious")
+    for kind, n in (("needs_review", 3), ("best_practice", 2)):
+        for _ in range(n):
+            await sql(
+                "INSERT INTO scan_findings (id, organization_id, scan_id, page_id, canonical_rule_id, title, sc, kind, severity, confidence, "
+                "engines, xpath, css, tag, html, message, cluster_key, fingerprint) "
+                "VALUES ($1, $2, $3, $4, 'r', 't', ARRAY[]::varchar[], $5, 'minor', 'low', ARRAY['axe'], '/a', 'a', 'p', '<p>', 'm', 'k', 'f')",
+                uuid.uuid4(), org, scan, page_id, kind,
+            )  # fmt: skip
+    audit = (await client.get(f"/projects/{pid}/audits", headers=h)).json()["scans"][0]
+    assert (audit["failures"], audit["to_review"], audit["best_practice"]) == (1, 3, 2)
+    overview = (await client.get(f"/projects/{pid}/overview", headers=h)).json()
+    assert overview["trend"][0]["violations"] == audit["failures"]  # the two tabs agree

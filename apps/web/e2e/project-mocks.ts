@@ -14,6 +14,83 @@ const base = (id: string, name: string, over: object = {}) => ({
   role: "manager", member_count: 0, audit_count: 2, health, ...over,
 });
 
+
+const BASE = "https://example.com";
+interface PageFixture {
+  id: string; url: string; title: string | null; section: string; template_key: string | null; state: string; excluded: boolean;
+  excluded_by: string | null; removed_at: string | null; [k: string]: unknown;
+}
+const row = (id: string, path: string, title: string | null, over: object = {}): PageFixture => ({
+  id, url: BASE + path, canonical_url: null, title, section: path.split("/")[1] ?? "", template_key: "t1", http_status: 200, error_code: null, error_detail: null,
+  redirect_to: null, depth: 1, source: "link", state: "ok", excluded: false, excluded_by: null, first_seen: "2026-11-20T00:00:00Z", last_seen: "2026-11-27T00:00:00Z",
+  removed_at: null, last_audited_at: null, last_issues: null, ...over,
+});
+export const PAGE_ROWS = [
+  row("pg1", "/", "Home", { depth: 0, template_key: "t0", last_audited_at: "2026-11-27T01:00:00Z", last_issues: 8 }),
+  row("pg2", "/about", "About us", { template_key: "t2" }),
+  row("pg3", "/blog/one", "First post"),
+  row("pg4", "/blog/two", "Second post"),
+  row("pg5", "/old", null, { state: "redirect", http_status: 301, redirect_to: BASE + "/about", template_key: null }),
+  row("pg6", "/missing", null, { state: "error", http_status: 404, error_code: "http_404", error_detail: "The site answered with HTTP 404.", template_key: null }),
+  row("pg7", "/private/x", null, { state: "blocked", http_status: null, error_code: "robots", template_key: null }),
+  row("pg8", "/extra", null, { state: "unchecked", http_status: null, source: "manual", template_key: null }),
+];
+const RUN = { id: "r1", status: "SUCCEEDED", max_pages: 50, max_depth: 3, verified: false, pages_found: 8, pages_new: 2, pages_removed: 1, pages_changed: 1, capped: false, sources: { link: 6, sitemap: 2 }, error_code: null, error_detail: null, created_at: "2026-11-27T01:00:00Z", started_at: "2026-11-27T01:00:00Z", finished_at: "2026-11-27T01:02:00Z" };
+const DIFF = { new: [BASE + "/blog/two", BASE + "/extra"], removed: [BASE + "/gone"], changed: [{ url: BASE + "/about", what: ["title"] }], skipped_for_plan_cap: 0, sitemaps_read: 1, robots_blocked: 1, excluded_by_patterns: 0 };
+
+/** Pages and discovery for a project: a stateful fake. */
+export async function mockPages(page: Page, role: string) {
+  const canRun = role === "COMPANY_ADMIN";
+  const calls: string[] = [];
+  const rows = PAGE_ROWS.map((r) => ({ ...r }));
+  let phase: "idle" | "running" | "done" = "idle";
+  let polls = 0;
+  await page.route("**/api/projects/*/pages?*", (r) => {
+    const q = new URL(r.request().url()).searchParams;
+    calls.push("list " + q.toString());
+    let list = rows.filter((x) => x.removed_at === null);
+    const state = q.get("state");
+    if (state && state !== "new") list = rows.filter((x) => x.state === state || (state === "excluded" && x.excluded));
+    if (q.get("q")) list = list.filter((x) => (x.url + (x.title ?? "")).toLowerCase().includes(q.get("q")!.toLowerCase()));
+    if (q.get("section") !== null) list = list.filter((x) => x.section === (q.get("section") === "(home)" ? "" : q.get("section")));
+    if (q.get("template")) list = list.filter((x) => x.template_key === q.get("template"));
+    const counts = { all: rows.length, ok: 0, redirect: 0, error: 0, blocked: 0, excluded: 0, removed: 0, unchecked: 0 } as Record<string, number>;
+    for (const x of rows) counts[x.excluded ? "excluded" : x.state] = (counts[x.excluded ? "excluded" : x.state] ?? 0) + 1;
+    return r.fulfill({ json: {
+      total: list.length, pages: list, counts,
+      sections: [{ section: "blog", pages: 2 }, { section: "", pages: 1 }, { section: "about", pages: 1 }],
+      templates: [{ key: "t1", pages: 2, sample_url: BASE + "/blog/one", sample_title: "First post", sections: 1 }, { key: "t0", pages: 1, sample_url: BASE + "/", sample_title: "Home", sections: 1 }],
+    } });
+  });
+  await page.route("**/api/projects/*/pages", (r) => {
+    if (r.request().method() !== "POST") return r.fallback();
+    const b = r.request().postDataJSON() as { urls: string[] };
+    calls.push("add " + b.urls.join(","));
+    const bad = b.urls.filter((u) => !u.startsWith(BASE));
+    return r.fulfill({ json: { added: b.urls.length - bad.length, already_in_list: 0, rejected: bad.map((u) => ({ url: u, reason: "That address is not on example.com." })), rejected_count: bad.length, note: null } });
+  });
+  await page.route("**/api/projects/*/pages/import", (r) => { calls.push("import"); return r.fulfill({ json: { added: 2, already_in_list: 1, rejected: [], rejected_count: 0, note: null } }); });
+  await page.route(/\/api\/projects\/[0-9a-f-]{36}\/pages\/pg\d$/, (r) => {
+    const id = r.request().url().split("/").pop()!;
+    const b = r.request().postDataJSON() as { excluded: boolean };
+    const x = rows.find((y) => y.id === id)!;
+    x.excluded = b.excluded; x.excluded_by = b.excluded ? "manual" : null; x.state = b.excluded ? "excluded" : "ok";
+    calls.push(`exclude ${id} ${b.excluded}`);
+    return r.fulfill({ json: { id, excluded: b.excluded } });
+  });
+  await page.route("**/api/projects/*/discovery", (r) => {
+    if (r.request().method() === "POST") {
+      if (!canRun) return r.fulfill({ status: 403, json: { detail: "You do not have the role this needs in this project." } });
+      calls.push("find"); phase = "running"; polls = 0;
+      return r.fulfill({ status: 202, json: { id: "r2", status: "QUEUED", max_pages: 50, verified: false } });
+    }
+    if (phase === "running") { polls += 1; if (polls > 1) phase = "done"; }
+    const active = phase === "running" ? { ...RUN, id: "r2", status: "RUNNING", pages_found: 30, finished_at: null } : null;
+    return r.fulfill({ json: { verified: false, active, last: { ...RUN, diff: DIFF }, history: [RUN] } });
+  });
+  return { calls, rows };
+}
+
 /** A stateful fake of /projects. The signed-in role decides what the list says you can do. */
 export async function mockProjects(page: Page, role: Exclude<Role, "ANON" | "SUPER_ADMIN" | "REVIEWER"> | string = "COMPANY_ADMIN") {
   const admin = role === "COMPANY_ADMIN";
@@ -53,8 +130,8 @@ export async function mockProjects(page: Page, role: Exclude<Role, "ANON" | "SUP
     next_step: { code: "verify_domain", text: "Confirm that you own example.com. After that, larger crawls of this site are allowed." },
   } }));
   await page.route("**/api/projects/*/audits?*", (r) => r.fulfill({ json: { total: 2, scans: [
-    { id: "11111111-aaaa-4bbb-8ccc-111111111111", url: "https://example.com/", mode: "single", max_pages: 1, standards: ["WCAG_2_2_AA"], status: "SUCCEEDED", error_code: null, error_detail: null, pages_scanned: 1, findings_count: 8, created_at: "2026-11-27T01:00:00Z", started_at: null, finished_at: null, project_id: PROJECT_ID },
-    { id: "22222222-aaaa-4bbb-8ccc-222222222222", url: "https://example.com/pricing", mode: "single", max_pages: 1, standards: ["WCAG_2_2_AA"], status: "RUNNING", error_code: null, error_detail: null, pages_scanned: 0, findings_count: 0, created_at: "2026-11-28T01:00:00Z", started_at: null, finished_at: null, project_id: PROJECT_ID },
+    { id: "11111111-aaaa-4bbb-8ccc-111111111111", url: "https://example.com/", mode: "single", max_pages: 1, standards: ["WCAG_2_2_AA"], status: "SUCCEEDED", error_code: null, error_detail: null, pages_scanned: 1, findings_count: 539, failures: 37, to_review: 494, best_practice: 8, created_at: "2026-11-27T01:00:00Z", started_at: null, finished_at: null, project_id: PROJECT_ID },
+    { id: "22222222-aaaa-4bbb-8ccc-222222222222", url: "https://example.com/pricing", mode: "single", max_pages: 1, standards: ["WCAG_2_2_AA"], status: "RUNNING", error_code: null, error_detail: null, pages_scanned: 0, findings_count: 0, failures: 0, to_review: 0, best_practice: 0, created_at: "2026-11-28T01:00:00Z", started_at: null, finished_at: null, project_id: PROJECT_ID },
   ] } }));
   await page.route("**/api/projects/*/members", (r) => {
     if (r.request().method() === "PUT") {
@@ -82,5 +159,6 @@ export async function mockProjects(page: Page, role: Exclude<Role, "ANON" | "SUP
     calls.push(`save ${(r.request().postDataJSON() as { project_id: string }).project_id}`);
     return r.fulfill({ json: { id: "x", project_id: PARTNER_ID } });
   });
-  return { calls, projects };
+  const pageMock = await mockPages(page, role);
+  return { calls, projects, pageMock };
 }

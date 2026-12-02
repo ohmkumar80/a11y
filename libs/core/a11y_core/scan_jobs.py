@@ -172,6 +172,28 @@ async def sweep_orphaned_reservations() -> dict[str, int]:
     return out
 
 
+async def sweep_stuck_discovery() -> int:
+    """Fail discovery runs whose worker stopped, or that were never picked up. No credit is involved."""
+    async with admin_session(
+        actor_user_id=None, reason="stuck discovery sweep", action="system.sweep_discovery"
+    ) as db:
+        rows = (
+            await db.execute(
+                text(
+                    "UPDATE discovery_runs SET status='FAILED', error_code='worker_lost', finished_at=now(), "
+                    "error_detail=CASE status WHEN 'RUNNING' THEN 'The worker stopped responding. Try again.' "
+                    "ELSE 'The run was never started. Try again.' END "
+                    "WHERE (status='RUNNING' AND coalesce(heartbeat_at, started_at) < now() - CAST(:run AS interval)) "
+                    "OR (status='QUEUED' AND created_at < now() - CAST(:queued AS interval)) RETURNING id"
+                ),
+                {"run": STALE_AFTER, "queued": QUEUED_STALE_AFTER},
+            )
+        ).all()
+    if rows:
+        log.warning("failed %s stuck discovery run(s)", len(rows))
+    return len(rows)
+
+
 @celery_app.task(name="scans.sweep_stuck")
 def sweep_stuck_task() -> int:
     from .db import dispose_engines
@@ -179,6 +201,19 @@ def sweep_stuck_task() -> int:
     async def run() -> int:
         try:
             return await sweep_stuck_scans()
+        finally:
+            await dispose_engines()
+
+    return asyncio.run(run())
+
+
+@celery_app.task(name="scans.sweep_discovery")
+def sweep_discovery_task() -> int:
+    from .db import dispose_engines
+
+    async def run() -> int:
+        try:
+            return await sweep_stuck_discovery()
         finally:
             await dispose_engines()
 
@@ -201,5 +236,6 @@ def sweep_reservations_task() -> dict[str, int]:
 celery_app.conf.beat_schedule = {
     **(celery_app.conf.beat_schedule or {}),
     "sweep-stuck-scans": {"task": "scans.sweep_stuck", "schedule": 120.0},
+    "sweep-stuck-discovery": {"task": "scans.sweep_discovery", "schedule": 120.0},
     "sweep-orphaned-reservations": {"task": "scans.sweep_reservations", "schedule": 600.0},
 }

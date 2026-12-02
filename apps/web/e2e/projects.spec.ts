@@ -40,8 +40,13 @@ for (const scheme of ["light", "dark"] as const) {
     await audit(page, "overview");
     await page.getByRole("tab", { name: "Audits" }).click();
     await expect(page.getByRole("row", { name: /example\.com\/pricing/ })).toBeVisible();
+    // Failures and the rest are separate numbers: 37 failures, and 494 + 8 items that are not failures. 539 never appears as one figure.
+    const done = page.getByRole("row", { name: /example\.com\/ Done/ });
+    await expect(done).toContainText("37");
+    await expect(done).toContainText("502");
+    await expect(page.getByText("539")).toHaveCount(0);
     await audit(page, "audits");
-    for (const [tab, text] of [["Pages", /choosing which to audit is coming/], ["Issues", /grouped by root cause/], ["Reports", /one VPAT for the project/]] as const) {
+    for (const [tab, text] of [["Issues", /grouped by root cause/], ["Reports", /one VPAT for the project/]] as const) {
       await page.getByRole("tab", { name: tab }).click();
       await expect(page.getByText(text)).toBeVisible();
     }
@@ -154,4 +159,91 @@ test("quick check: Save to project after the results", async ({ page }) => {
   await page.getByRole("button", { name: "Save to project" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Saved to Partner portal." })).toBeVisible();
   expect(m.calls).toContain(`save ${PARTNER_ID}`);
+});
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`pages: list, filters, template groups, find pages, add and exclude (${scheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await mockApi(page, "COMPANY_ADMIN");
+    const m = await mockProjects(page, "COMPANY_ADMIN");
+    await page.goto(`/workspace/projects/view?id=${PROJECT_ID}&tab=pages`);
+    await expect(page.getByRole("heading", { level: 2, name: "Find pages" })).toBeVisible();
+    await expect(page.getByText(/It does not run any accessibility checks and uses no audit credits/)).toBeVisible();
+    await expect(page.getByText(/Until you verify that you own example\.com/)).toBeVisible();
+    await expect(page.getByText(/2 new, 1 gone from the site, 1 changed/)).toBeVisible();
+    await expect(page.getByRole("row", { name: /First post/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /Home.*8 issues/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /Redirects to \/about/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /The site answered with HTTP 404/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /Blocked by robots\.txt/ })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "8 pages." })).toBeVisible();
+    await audit(page, "pages tab");
+
+    await page.getByText("What changed since the search before").click();
+    await expect(page.getByRole("heading", { level: 3, name: "Gone from the site (1)" })).toBeVisible();
+    await audit(page, "pages tab, changes open");
+
+    // Search, a state filter and a template group narrow the list; the count is announced.
+    await page.getByLabel("Search", { exact: true }).fill("blog");
+    await expect(page.getByRole("status").filter({ hasText: "2 pages match." })).toBeVisible();
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await page.getByRole("button", { name: /All pages \(8\) Show/ }).click();
+    await page.getByRole("option", { name: /Problems \(1\)/ }).click();
+    await expect(page.getByRole("status").filter({ hasText: "1 page match." })).toBeVisible();
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await page.getByText(/Template groups \(2\)/).click();
+    await page.getByRole("button", { name: /Show pages in group 1/ }).click();
+    await expect(page.getByRole("status").filter({ hasText: /Showing the 2 pages of group 1/ })).toBeVisible();
+    await audit(page, "pages tab, template groups");
+    await page.getByRole("button", { name: "Show all templates" }).click();
+
+    // Exclude by hand, with the page named for a screen reader.
+    await page.getByRole("button", { name: "Exclude /about" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "/about is now excluded." })).toBeVisible();
+    expect(m.pageMock.calls).toContain("exclude pg2 true");
+
+    // Add pages: one is on the site, one is not.
+    await page.getByLabel("Web addresses").fill("https://example.com/new\nhttps://other.example.org/x");
+    await page.getByRole("button", { name: "Add pages" }).click();
+    await expect(page.getByText(/1 added, 1 not added/)).toBeVisible();
+    await expect(page.getByText(/That address is not on example\.com/)).toBeVisible();
+
+    // Find pages: waits, announces progress, then reports.
+    await page.getByRole("button", { name: "Find pages again" }).click();
+    await expect(page.getByText("Looking for pages: 30 found so far.").first()).toBeVisible();
+    await expect(page.getByText(/Last search:/)).toBeVisible();
+    expect(m.pageMock.calls).toContain("find");
+    await audit(page, "pages tab, after a search");
+  });
+}
+
+test("pages: members who only read see the list and no actions", async ({ page }) => {
+  await mockApi(page, "STANDARD_USER");
+  await page.goto(`/workspace/projects/view?id=${PROJECT_ID}&tab=pages`);
+  await expect(page.getByRole("row", { name: /First post/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Find pages/ })).toHaveCount(0);
+  await expect(page.getByText(/Contributors and managers can look for pages/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Exclude/ })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 2, name: "Add pages" })).toHaveCount(0);
+});
+
+test("pages: keyboard only, and the tab reflows at 320px", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await mockApi(page, "COMPANY_ADMIN");
+  const m = await mockProjects(page, "COMPANY_ADMIN");
+  await page.goto(`/workspace/projects/view?id=${PROJECT_ID}&tab=pages`);
+  await expect(page.getByRole("row", { name: /First post/ })).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+  // An Exclude button can be reached with Tab and pressed with Enter.
+  const btn = page.getByRole("button", { name: "Exclude /blog/one" });
+  await btn.focus();
+  await expect(btn).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => m.pageMock.calls.includes("exclude pg3 true")).toBe(true);
+  for (const b of await page.getByRole("button", { name: /^(Exclude|Include|Find pages)/ }).all()) {
+    const box = await b.boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(24);
+    expect(box!.width).toBeGreaterThanOrEqual(24);
+  }
 });

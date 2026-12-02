@@ -10,6 +10,7 @@ import re
 import uuid
 from urllib.parse import urldefrag, urlsplit
 
+from a11y_core import billing
 from a11y_core.models import AuditLog
 from a11y_core.rules import get_registry
 from a11y_core.ssrf import BlockedTarget, parse_url
@@ -18,8 +19,18 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import text
 
 from ..deps import current_principal, ensure_flag, require_company_admin
-from ..projects import RANK, is_org_admin, load_project, problem, psession
+from ..projects import (
+    RANK,
+    check_project_limit,
+    domain_verified,
+    host_variants,
+    is_org_admin,
+    load_project,
+    problem,
+    psession,
+)
 from ..security import Principal
+from .project_pages import apply_exclusions
 from .scans import DEFAULT_STANDARD, _scan_json
 
 router = APIRouter(prefix="/projects", tags=["projects"])
@@ -235,6 +246,8 @@ async def create_project(body: ProjectIn, p: Principal = Depends(require_company
     )
     pid = uuid.uuid4()
     async with psession(p) as db:
+        sub = await billing.require_writable(db, lock=True)
+        await check_project_limit(db, sub.plan_id)
         base = _slugify(body.name)
         taken = {
             r[0]
@@ -309,6 +322,8 @@ async def update_project(
         await db.execute(
             text(f"UPDATE projects SET {', '.join(sets)}, updated_at = now() WHERE id = :i"), params
         )
+        if "crawl_settings" in changes:
+            await apply_exclusions(db, project_id, changes["crawl_settings"].get("exclude", []))
         _audit(db, p, "project.update", project_id, fields=sorted(changes))
     return await get_project(project_id, p)
 
@@ -328,6 +343,9 @@ async def _set_archived(project_id: uuid.UUID, p: Principal, archive: bool) -> d
                 "This project is already archived." if archive else "This project is not archived.",
                 code="project_state",
             )
+        if not archive:
+            sub = await billing.require_writable(db, lock=True)
+            await check_project_limit(db, sub.plan_id)
         await db.execute(
             text(
                 "UPDATE projects SET archived_at = CASE WHEN :a THEN now() ELSE NULL END, updated_at = now() WHERE id = :i"
@@ -524,7 +542,11 @@ async def project_audits(
         rows = (
             await db.execute(
                 text(
-                    "SELECT * FROM scan_jobs WHERE project_id = :p ORDER BY created_at DESC LIMIT :l OFFSET :o"
+                    "SELECT j.*, "
+                    "(SELECT count(*) FROM scan_findings f WHERE f.scan_id = j.id AND f.kind = 'violation') AS failures, "
+                    "(SELECT count(*) FROM scan_findings f WHERE f.scan_id = j.id AND f.kind = 'needs_review') AS to_review, "
+                    "(SELECT count(*) FROM scan_findings f WHERE f.scan_id = j.id AND f.kind = 'best_practice') AS best_practice "
+                    "FROM scan_jobs j WHERE j.project_id = :p ORDER BY j.created_at DESC LIMIT :l OFFSET :o"
                 ),
                 {"p": project_id, "l": limit, "o": offset},
             )
@@ -534,7 +556,16 @@ async def project_audits(
                 text("SELECT count(*) FROM scan_jobs WHERE project_id = :p"), {"p": project_id}
             )
         ).scalar_one()
-    return {"total": total, "scans": [_scan_json(r) for r in rows]}
+    # Failures are what the Overview counts. "Found" in a scan's own total also includes items to review and best-practice notes, so
+    # the three are given separately and the screens never show one number under two meanings.
+    return {
+        "total": total,
+        "scans": [
+            _scan_json(r)
+            | {"failures": r.failures, "to_review": r.to_review, "best_practice": r.best_practice}
+            for r in rows
+        ],
+    }
 
 
 NEXT_STEPS = {
@@ -581,16 +612,7 @@ async def overview(project_id: uuid.UUID, p: Principal = Depends(current_princip
                     {"s": one.last_audit_id},
                 )
             ).all()
-        verified = None
-        if row.host:
-            verified = (
-                await db.execute(
-                    text(
-                        "SELECT 1 FROM verified_domains WHERE verified_at IS NOT NULL AND host = ANY(:hs)"
-                    ),
-                    {"hs": _host_variants(row.host)},
-                )
-            ).first()
+        verified = await domain_verified(db, row.host)
     health = _list_json(one, is_org_admin(p))["health"]
     if one.last_audit_id is None:
         step = "first_audit"
@@ -631,11 +653,6 @@ async def overview(project_id: uuid.UUID, p: Principal = Depends(current_princip
     }
 
 
-def _host_variants(host: str) -> list[str]:
-    bare = host[4:] if host.startswith("www.") else host
-    return [bare, f"www.{bare}"]
-
-
 @router.get("/{project_id}/domain")
 async def project_domain(project_id: uuid.UUID, p: Principal = Depends(current_principal)):
     """Ownership of the site's host, from the existing domain verification (the Verify action stays with organisation
@@ -651,7 +668,7 @@ async def project_domain(project_id: uuid.UUID, p: Principal = Depends(current_p
                     "SELECT id, host, token, verified_at, method FROM verified_domains WHERE host = ANY(:hs) "
                     "ORDER BY verified_at NULLS LAST, created_at LIMIT 1"
                 ),
-                {"hs": _host_variants(row.host)},
+                {"hs": host_variants(row.host)},
             )
         ).first()
     out = {

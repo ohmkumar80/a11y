@@ -31,7 +31,9 @@ FIX_FEATURE = (
     "ai_code_fixes_monthly"  # one credit per fix an AI model produced and our checks accepted
 )
 # Entitlements that are switches, not monthly counters: they never appear as usage meters.
-NON_METERS = frozenset({"api_access", "byok_ai"})
+NON_METERS = frozenset(
+    {"api_access", "byok_ai", "projects_max"}
+)  # pages_per_* limits are skipped by their prefix
 
 
 class BillingError(Exception):

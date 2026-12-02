@@ -30,9 +30,9 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 
 | Status | Stories |
 |---|---|
-| Done | 117 |
+| Done | 123 |
 | Partly | 14 |
-| Not started | 46 |
+| Not started | 40 |
 | Deferred | 27 |
 | Later | 77 |
 | **Total** | **281** |
@@ -64,7 +64,7 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 | E23. Enterprise security: own storage and own models (plan 3.22), first priority of Phase 2 | 12 | 2 | 0 | 0 | 4 |
 | E24. AI tools hub (plan 3.23) | 12 | 0 | 1 | 0 | 2 |
 | E25. AI cost and usage visibility (plan 3.24) | 1 | 2 | 8 | 0 | 9 |
-| E26. Projects, page discovery and one consolidated report (plan 3.25) | 9 | 0 | 16 | 0 | 8 |
+| E26. Projects, page discovery and one consolidated report (plan 3.25) | 15 | 0 | 10 | 0 | 8 |
 
 **What the numbers say.** The large Phase 1 features that need no outside input are built. The stories still open for Phase 1 are Razorpay billing and `price_quote`, the items that need a person (a specialist, an accountant, counsel, a human audit, the owner's decisions), and a list of small gaps (organisation logo, removing a team member, mark-as-fixed in the Workbench, a dead-letter queue, tracing and metrics, and similar). Phases 2 to 5 have not started, by design.
 
@@ -467,12 +467,12 @@ Built as the second priority track, before logged-in journeys, the browser exten
 | US-357 | Member | to keep the single-address Quick check and save its result to a project afterwards | a fast check can become part of the project | 2 | Done | Slice A.  |
 | US-358 | Org admin | to choose whether members may also create projects | I can delegate setting up sites | 2 | Later | Slice A follow-up. Not needed now: organisation admins create projects (decided 2026-12-02) |
 | US-359 | Org admin | to archive and restore a project and see its activity log | old sites stay tidy and changes are traceable | 2 | Done | Slice A.  |
-| US-360 | Member | a Find pages action that discovers pages from the sitemap and links without running any accessibility engine | I see my site's pages before spending credits | 2 | Not started | Slice B. Honours robots.txt and politeness; no audit credits |
-| US-361 | Member | a page list with title, section, status and last result, with search and filters | I can find the pages that matter | 2 | Not started | Slice B.  |
-| US-362 | Member | to add pages by hand or from a CSV and to exclude patterns | the list matches how I think of my site | 2 | Not started | Slice B.  |
-| US-363 | Member | a re-crawl that shows new, removed and changed pages | I keep the list current | 2 | Not started | Slice B.  |
-| US-364 | Member | pages grouped by template | I can audit one of each kind instead of all of them | 2 | Not started | Slice B. Structural fingerprint |
-| US-365 | Platform admin | caps on pages indexed and projects per plan, and discovery rate limits | a large site cannot run unbounded | 2 | Not started | Slice B. Large discovery needs a verified domain |
+| US-360 | Member | a Find pages action that discovers pages from the sitemap and links without running any accessibility engine | I see my site's pages before spending credits | 2 | Done | Slice B. Honours robots.txt and politeness; no audit credits. A plain HTTP crawl: pages that exist only after JavaScript runs are found through the sitemap or added by hand (ADR 0031) |
+| US-361 | Member | a page list with title, section, status and last result, with search and filters | I can find the pages that matter | 2 | Done | Slice B.  |
+| US-362 | Member | to add pages by hand or from a CSV and to exclude patterns | the list matches how I think of my site | 2 | Done | Slice B.  |
+| US-363 | Member | a re-crawl that shows new, removed and changed pages | I keep the list current | 2 | Done | Slice B.  |
+| US-364 | Member | pages grouped by template | I can audit one of each kind instead of all of them | 2 | Done | Slice B. Structural fingerprint |
+| US-365 | Platform admin | caps on pages indexed and projects per plan, and discovery rate limits | a large site cannot run unbounded | 2 | Done | Slice B. Plan limits `pages_per_project` and `projects_max` in the admin plan screen; ceilings and rate limits in the `discovery.limits` setting. Above 50 pages (setting) a site must be verified |
 | US-366 | Member | to select pages with checkboxes, all that match a filter, or a whole section, and audit just those | I audit what I chose | 2 | Not started | Slice C. New audit mode for chosen pages |
 | US-367 | Member | a one page per template choice | I get good coverage for few credits | 2 | Not started | Slice C.  |
 | US-368 | Member | to see the page count, the credits and my balance before the run starts, with one credit per page audited | there are no surprises | 2 | Not started | Slice C. Decided 2026-12-02; platform faults return the credit |

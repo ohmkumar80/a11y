@@ -40,6 +40,8 @@ TENANT_TABLES = [
     "user_preferences",
     "projects",
     "project_members",
+    "project_pages",
+    "discovery_runs",
 ]
 # Tables that carry organization_id but intentionally also hold platform-wide rows (see policy).
 PLATFORM_AND_TENANT_TABLES = ["setting_versions"]

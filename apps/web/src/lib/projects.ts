@@ -41,7 +41,8 @@ export interface Member { user_id: string; email: string; role: ProjectRole }
 export interface Person { user_id: string; email: string; admin: boolean }
 export interface MembersResponse { visibility: Visibility; members: Member[]; people: Person[] }
 export interface ActivityEvent { id: string; action: string; actor: string | null; detail: Record<string, unknown>; at: string }
-export interface AuditsResponse { total: number; scans: ScanRow[] }
+export interface AuditRow extends ScanRow { failures: number; to_review: number; best_practice: number }
+export interface AuditsResponse { total: number; scans: AuditRow[] }
 
 export const ROLE_LABEL: Record<ProjectRole, string> = { manager: "Manager", contributor: "Contributor", viewer: "Viewer" };
 export const ROLE_HELP: Record<ProjectRole, string> = {
@@ -70,3 +71,43 @@ export const ACTION_LABEL: Record<string, string> = {
   "project.scan_saved": "saved a quick check into the project",
 };
 export const QUICK_CHECKS = "quick-checks";
+
+// --- pages and discovery (slice B) -----------------------------------------------------------------------------------------
+export type PageState = "ok" | "redirect" | "error" | "blocked" | "excluded" | "removed" | "unchecked";
+export interface PageRow {
+  id: string; url: string; canonical_url: string | null; title: string | null; section: string; template_key: string | null;
+  http_status: number | null; error_code: string | null; error_detail: string | null; redirect_to: string | null; depth: number | null;
+  source: "sitemap" | "link" | "manual" | "csv"; state: PageState; excluded: boolean; excluded_by: "manual" | "pattern" | null;
+  first_seen: string; last_seen: string | null; removed_at: string | null; last_audited_at: string | null; last_issues: number | null;
+}
+export interface TemplateGroup { key: string; pages: number; sample_url: string; sample_title: string | null; sections: number }
+export interface PagesResponse {
+  total: number; pages: PageRow[];
+  counts: Record<PageState | "all", number>;
+  sections: Array<{ section: string; pages: number }>;
+  templates: TemplateGroup[];
+}
+export interface DiscoveryRun {
+  id: string; status: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED"; max_pages: number; max_depth: number; verified: boolean;
+  pages_found: number; pages_new: number; pages_removed: number; pages_changed: number; capped: boolean;
+  sources: Record<string, number>; error_code: string | null; error_detail: string | null;
+  created_at: string; started_at: string | null; finished_at: string | null;
+}
+export interface RunDiff {
+  new: string[]; removed: string[]; changed: Array<{ url: string; what: string[] }>;
+  skipped_for_plan_cap: number; sitemaps_read: number; robots_blocked: number; excluded_by_patterns: number;
+}
+export interface DiscoveryStatus {
+  verified: boolean; active: DiscoveryRun | null; last: (DiscoveryRun & { diff: RunDiff | null }) | null; history: DiscoveryRun[];
+}
+export interface AddPagesResult {
+  added: number; already_in_list: number; rejected: Array<{ url: string; reason: string }>; rejected_count: number; note: string | null;
+}
+
+export const STATE_LABEL: Record<PageState, string> = {
+  ok: "Found", redirect: "Redirects", error: "Problem", blocked: "Blocked by robots.txt", excluded: "Excluded",
+  removed: "Gone from the site", unchecked: "Not checked yet",
+};
+export const SOURCE_LABEL: Record<PageRow["source"], string> = {
+  sitemap: "Sitemap", link: "Link on the site", manual: "Added by hand", csv: "Added from a file",
+};
