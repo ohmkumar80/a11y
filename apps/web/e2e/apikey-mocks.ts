@@ -3,6 +3,8 @@ import type { Page } from "@playwright/test";
 export const SCOPES = {
   "scans:read": "List scans and read their results and findings",
   "scans:write": "Start scans (uses scan credits)",
+  "projects:read": "List projects and read their pages, audits, issues and reports",
+  "projects:write": "Find pages, start audits of chosen pages (uses scan credits) and change issues in projects",
   "reports:read": "List and download reports",
   "reports:write": "Create reports",
   "audit:read": "Read your organisation's audit log",

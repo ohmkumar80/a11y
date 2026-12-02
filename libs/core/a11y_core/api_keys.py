@@ -19,6 +19,8 @@ SCOPES: dict[str, str] = {
     "scans:write": "Start scans (uses scan credits)",
     "reports:read": "List and download reports",
     "reports:write": "Create reports",
+    "projects:read": "List projects and read their pages, audits, issues and reports",
+    "projects:write": "Find pages, start audits of chosen pages (uses scan credits) and change issues in projects",
     "documents:read": "List documents and read their accessibility check results",
     "documents:write": "Upload and delete documents, and start accessibility checks (uses document pages)",
     "audit:read": "Read your organisation's audit log",

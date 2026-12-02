@@ -29,6 +29,11 @@ from sqlalchemy import select, text
 from ..api_auth import ApiCaller, any_valid_key, require_scope
 from ..security import Principal
 from . import documents as documents_router
+from . import project_audits as project_audits_router
+from . import project_issues as project_issues_router
+from . import project_pages as project_pages_router
+from . import project_reports as project_reports_router
+from . import projects as projects_router
 from . import reports as reports_router
 from . import scans as scans_router
 
@@ -164,7 +169,10 @@ class ReportCreated(BaseModel):
 
 class ReportOut(BaseModel):
     id: uuid.UUID
-    scan_id: uuid.UUID
+    scan_id: uuid.UUID | None = Field(
+        None, description="The scan a scan report is about; empty for a project report"
+    )
+    project_id: uuid.UUID | None = Field(None, description="The project a project report is about")
     kind: str
     standard: str
     status: str = Field(description="`QUEUED`, `RUNNING`, `READY` or `FAILED`")
@@ -175,6 +183,102 @@ class ReportOut(BaseModel):
     )
     created_at: datetime
     finished_at: datetime | None = None
+
+
+# -- projects --------------------------------------------------------------------------------------
+class ProjectOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    slug: str
+    type: str = Field(description="`website` or `documents`")
+    url: str | None = None
+    host: str | None = None
+    standards: list[str]
+    visibility: str = Field(
+        description="`organisation` (everyone in the organisation can read it) or `members` (only named people and administrators)"
+    )
+    archived: bool
+    role: str | None = Field(
+        None,
+        description="What the person behind the key can do here: `viewer`, `contributor` or `manager`",
+    )
+    audit_count: int
+    member_count: int
+    health: dict[str, Any] = Field(
+        description="The latest audit's failures by severity. Never a pass or a score: `attention` says what to look at"
+    )
+    created_at: datetime
+    updated_at: datetime
+
+
+class ProjectList(BaseModel):
+    projects: list[ProjectOut]
+
+
+class ProjectPages(BaseModel):
+    total: int
+    pages: list[dict[str, Any]]
+    counts: dict[str, int]
+    sections: list[dict[str, Any]]
+    templates: list[dict[str, Any]] = Field(description="Groups of pages that share a layout")
+
+
+class ProjectIssues(BaseModel):
+    total: int
+    issues: list[dict[str, Any]]
+    counts: dict[str, int]
+    last_audit: dict[str, int] = Field(
+        description="What the latest audit changed: `detected`, `resolved`, `reopened`"
+    )
+
+
+class ProjectAudits(BaseModel):
+    total: int
+    scans: list[dict[str, Any]]
+
+
+class ProjectAuditIn(BaseModel):
+    page_ids: list[uuid.UUID] = Field(
+        min_length=1, max_length=1000, description="Ids of pages from `GET /v1/projects/{id}/pages`"
+    )
+    standards: list[str] | None = Field(None, min_length=1, max_length=8)
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "page_ids": ["00000000-0000-0000-0000-000000000000"],
+                "standards": ["WCAG_2_2_AA"],
+            }
+        }
+    )
+
+
+class ProjectAuditCreated(BaseModel):
+    id: uuid.UUID
+    status: str = "QUEUED"
+    pages: int
+    credits_reserved: int = Field(
+        description="One credit for each page. A credit is kept for each page that is audited and returned for the rest"
+    )
+
+
+class ProjectReportIn(project_reports_router.ProjectReportIn):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {"kind": "project_pdf", "scope": {"mode": "latest", "days": 30}}
+        }
+    )
+
+
+class IssueChange(BaseModel):
+    status: str | None = Field(None, pattern="^(open|fixed|ignored|accepted_risk)$")
+    note: str | None = Field(
+        None,
+        max_length=1000,
+        description="Required (a few words) for `ignored` and `accepted_risk`",
+    )
+    assignee_id: uuid.UUID | None = Field(
+        None, description="A person who can see the project, or null to remove the assignment"
+    )
 
 
 class Me(BaseModel):
@@ -587,6 +691,268 @@ async def download_report(
     report_id: uuid.UUID, p: Principal = Depends(require_scope("reports:read"))
 ):
     return await reports_router.download(report_id, p)
+
+
+# -- projects --------------------------------------------------------------------------------------
+@router.get(
+    "/projects",
+    response_model=ProjectList,
+    tags=["Projects"],
+    **op(
+        "projects:read",
+        "List projects",
+        "The projects the person who made the key can see: organisation-wide projects, and the ones that person is named in. Each has a health summary from its latest audit.",
+    ),
+)
+async def list_projects(
+    archived: str = Query(
+        "no", pattern="^(no|yes|all)$", description="`no` hides archived projects"
+    ),
+    p: Principal = Depends(require_scope("projects:read")),
+):
+    return await projects_router.list_projects(archived, p)
+
+
+@router.get(
+    "/projects/{project_id}",
+    response_model=ProjectOut,
+    tags=["Projects"],
+    **op("projects:read", "Get a project"),
+)
+async def get_project(
+    project_id: uuid.UUID, p: Principal = Depends(require_scope("projects:read"))
+):
+    return await projects_router.get_project(project_id, p)
+
+
+@router.get(
+    "/projects/{project_id}/pages",
+    response_model=ProjectPages,
+    tags=["Projects"],
+    **op(
+        "projects:read",
+        "List a project's pages",
+        "The page list found by discovery, with filters. `state` is one of `ok`, `redirect`, `error`, `blocked`, `excluded`, `removed`, `unchecked` or `new`. Only pages that are `ok` or `unchecked` can be audited.",
+    ),
+)
+async def list_project_pages(
+    project_id: uuid.UUID,
+    q: str | None = Query(None, max_length=200, description="Part of the address or the title"),
+    section: str | None = Query(None, max_length=120),
+    template: str | None = Query(
+        None, max_length=16, description="A template key from `templates`"
+    ),
+    state: str | None = Query(
+        None, pattern="^(ok|redirect|error|blocked|excluded|removed|unchecked|new)$"
+    ),
+    source: str | None = Query(None, pattern="^(sitemap|link|manual|csv)$"),
+    sort: str = Query("address", pattern="^(address|title|section|depth|seen|added)$"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    p: Principal = Depends(require_scope("projects:read")),
+):
+    return await project_pages_router.list_pages(
+        project_id, q, section, template, state, source, sort, limit, offset, p
+    )
+
+
+@router.post(
+    "/projects/{project_id}/discovery",
+    status_code=202,
+    tags=["Projects"],
+    **op(
+        "projects:write",
+        "Find a project's pages",
+        "Starts a search of the sitemap and the site's links. It runs no accessibility checks and uses no credits. Poll `GET /v1/projects/{id}/discovery` until `active` is null.",
+    ),
+)
+async def start_discovery(
+    project_id: uuid.UUID, p: Principal = Depends(require_scope("projects:write"))
+):
+    return await project_pages_router.start_discovery(project_id, p)
+
+
+@router.get(
+    "/projects/{project_id}/discovery",
+    tags=["Projects"],
+    **op(
+        "projects:read",
+        "The state of the page search",
+        "The search in progress (`active`), the last one that finished (`last`, with what changed) and the few before it.",
+    ),
+)
+async def discovery_status(
+    project_id: uuid.UUID, p: Principal = Depends(require_scope("projects:read"))
+):
+    return await project_pages_router.discovery_status(project_id, p)
+
+
+@router.get(
+    "/projects/{project_id}/audits",
+    response_model=ProjectAudits,
+    tags=["Projects"],
+    **op(
+        "projects:read",
+        "List a project's audits",
+        "Newest first. Each has its failures, items to review and best-practice notes counted separately.",
+    ),
+)
+async def list_project_audits(
+    project_id: uuid.UUID,
+    limit: int = Query(25, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    p: Principal = Depends(require_scope("projects:read")),
+):
+    return await projects_router.project_audits(project_id, limit, offset, p)
+
+
+@router.post(
+    "/projects/{project_id}/audits",
+    status_code=202,
+    response_model=ProjectAuditCreated,
+    tags=["Projects"],
+    **op(
+        "projects:write",
+        "Audit chosen pages",
+        "Audits exactly the pages you name, and nothing else. One credit is reserved for each page; a credit is kept for each page that is audited and returned for every other page. Pages that cannot be audited (errors, redirects, excluded, gone) are left out. Poll `GET /v1/scans/{id}` until `status` is `SUCCEEDED` or `FAILED`.",
+    ),
+)
+async def start_project_audit(
+    project_id: uuid.UUID,
+    body: ProjectAuditIn,
+    response: Response,
+    p: Principal = Depends(require_scope("projects:write")),
+    idempotency_key: str | None = IDEM_HEADER,
+):
+    idem = Idem(p.org_id, f"project-audits:{project_id}", idem_key(idempotency_key))
+    await idem.start()
+    if idem.replay is not None:
+        response.headers["Idempotent-Replay"] = "true"
+        return idem.replay
+    try:
+        out = await project_audits_router.start_audit(
+            project_id, project_audits_router.PageIds(**body.model_dump()), p
+        )
+    except BaseException:
+        await idem.finish(None, ok=False)
+        raise
+    await idem.finish(out, ok=True)
+    return out
+
+
+@router.get(
+    "/projects/{project_id}/issues",
+    response_model=ProjectIssues,
+    tags=["Projects"],
+    **op(
+        "projects:read",
+        "List a project's issues",
+        "Each problem is one issue however many pages and audits it appears in, with a status (`open`, `fixed`, `ignored`, `accepted_risk`) that carries from audit to audit. `status=active` means open.",
+    ),
+)
+async def list_project_issues(
+    project_id: uuid.UUID,
+    status: str | None = Query(None, pattern="^(open|fixed|ignored|accepted_risk|active)$"),
+    severity: str | None = Query(None, pattern="^(critical|serious|moderate|minor)$"),
+    assignee: str | None = Query(None, pattern="^(me|none|[0-9a-f-]{36})$"),
+    q: str | None = Query(None, max_length=200),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    p: Principal = Depends(require_scope("projects:read")),
+):
+    return await project_issues_router.list_issues(
+        project_id, status, severity, assignee, q, limit, offset, p
+    )
+
+
+@router.get(
+    "/projects/{project_id}/issues/{issue_id}",
+    tags=["Projects"],
+    **op(
+        "projects:read",
+        "Get an issue",
+        "With its pages, its history, an example element and any fix that was worked out.",
+    ),
+)
+async def get_project_issue(
+    project_id: uuid.UUID,
+    issue_id: uuid.UUID,
+    p: Principal = Depends(require_scope("projects:read")),
+):
+    return await project_issues_router.get_issue(project_id, issue_id, p)
+
+
+@router.patch(
+    "/projects/{project_id}/issues/{issue_id}",
+    tags=["Projects"],
+    **op(
+        "projects:write",
+        "Change an issue",
+        "Set its status (a reason is needed for `ignored` and `accepted_risk`) or assign it. The assignee is told, like a change made in the app.",
+    ),
+)
+async def change_project_issue(
+    project_id: uuid.UUID,
+    issue_id: uuid.UUID,
+    body: IssueChange,
+    p: Principal = Depends(require_scope("projects:write")),
+):
+    return await project_issues_router.update_issue(
+        project_id,
+        issue_id,
+        project_issues_router.IssuePatch(**body.model_dump(exclude_unset=True)),
+        p,
+    )
+
+
+@router.get(
+    "/projects/{project_id}/reports",
+    response_model=list[ReportOut],
+    tags=["Projects"],
+    **op(
+        "projects:read",
+        "List a project's reports",
+        "Project reports and the exports of its VPAT, newest first. Download one with `GET /v1/reports/{id}/download`.",
+    ),
+)
+async def list_project_reports(
+    project_id: uuid.UUID, p: Principal = Depends(require_scope("projects:read"))
+):
+    return await project_reports_router.list_project_reports(project_id, 50, p)
+
+
+@router.post(
+    "/projects/{project_id}/reports",
+    status_code=202,
+    response_model=ReportCreated,
+    tags=["Projects"],
+    **op(
+        "reports:write",
+        "Create a project report",
+        "One report for what you choose: one audit, the latest result for each page, or chosen pages. The scope is fixed when you ask. PDF, Word and CSV; a file that fails its accessibility check is never offered. Poll `GET /v1/reports/{id}` until `READY`.",
+    ),
+)
+async def create_project_report(
+    project_id: uuid.UUID,
+    body: ProjectReportIn,
+    response: Response,
+    p: Principal = Depends(require_scope("reports:write")),
+    idempotency_key: str | None = IDEM_HEADER,
+):
+    idem = Idem(p.org_id, f"project-reports:{project_id}", idem_key(idempotency_key))
+    await idem.start()
+    if idem.replay is not None:
+        response.headers["Idempotent-Replay"] = "true"
+        return idem.replay
+    try:
+        out = await project_reports_router.create_project_report(
+            project_id, project_reports_router.ProjectReportIn(**body.model_dump()), p
+        )
+    except BaseException:
+        await idem.finish(None, ok=False)
+        raise
+    await idem.finish(out, ok=True)
+    return out
 
 
 # -- documents -------------------------------------------------------------------------------------
