@@ -46,7 +46,7 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(done).toContainText("502");
     await expect(page.getByText("539")).toHaveCount(0);
     await audit(page, "audits");
-    for (const [tab, text] of [["Issues", /grouped by root cause/], ["Reports", /one VPAT for the project/]] as const) {
+    for (const [tab, text] of [["Issues", /grouped by root cause/]] as const) {
       await page.getByRole("tab", { name: tab }).click();
       await expect(page.getByText(text)).toBeVisible();
     }
@@ -383,4 +383,91 @@ test("audit pages: viewers see no checkboxes or audit actions", async ({ page })
   await expect(page.getByRole("row", { name: /First post/ })).toBeVisible();
   await expect(page.getByRole("checkbox")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Select all that match|One page per template/ })).toHaveCount(0);
+});
+
+// --- slice D: one report for an audit, and one VPAT for the project --------------------------------------------------------------------
+for (const scheme of ["light", "dark"] as const) {
+  test(`reports: choose what to cover, see it before creating, create and download (${scheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await mockApi(page, "COMPANY_ADMIN");
+    const m = await mockProjects(page, "COMPANY_ADMIN");
+    await page.goto(`/workspace/projects/view?id=${PROJECT_ID}&tab=reports`);
+    await expect(page.getByRole("heading", { level: 2, name: "Create a report" })).toBeVisible();
+    await expect(page.getByText(/never claims that a site conforms/)).toBeVisible();
+    // The scope is described before anything is created: pages, audits, dates and stale results.
+    const note = page.getByRole("status").filter({ hasText: /This report would cover/ });
+    await expect(note).toContainText("12 pages from 3 audits");
+    await expect(note).toContainText("2 results are older than 30 days and will be marked as stale");
+    await expect(note).toContainText("The project lists 40 pages; the others are not covered");
+    await audit(page, "reports tab");
+    await page.getByLabel("Mark results older than this as stale").fill("7");
+    await expect.poll(() => m.reportMock.calls.filter((c) => c === "preview latest").length).toBeGreaterThan(1);
+    await page.getByRole("button", { name: /Create Project report \(PDF\)/ }).click();
+    await expect(page.getByText("Report requested")).toBeVisible();
+    expect(m.reportMock.calls).toContain("create project_pdf latest");
+    await expect(page.getByRole("row", { name: /Project report \(PDF\).*12 pages, audited .* 2 stale.*Passed \(veraPDF PDF\/UA-1\)/ })).toBeVisible();
+    await page.getByRole("button", { name: /Download Project report \(PDF\)/ }).first().click();
+    await expect.poll(() => m.reportMock.calls.includes("download")).toBe(true);
+    await audit(page, "reports tab with reports");
+  });
+
+  test(`reports: one audit, and the pages chosen on the Pages tab (${scheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await mockApi(page, "COMPANY_ADMIN");
+    const m = await mockProjects(page, "COMPANY_ADMIN");
+    await page.goto(`/workspace/projects/view?id=${PROJECT_ID}&tab=reports`);
+    await page.getByRole("button", { name: /What should it cover/ }).click();
+    await page.getByRole("option", { name: /^The pages chosen on the Pages tab \(0\)/ }).click();
+    await expect(page.getByText("Choose pages on the Pages tab first.").first()).toBeVisible();
+    await expect(page.getByRole("button", { name: /Create Project report \(PDF\)/ })).toBeDisabled();
+    await page.getByRole("button", { name: /What should it cover/ }).click();
+    await page.getByRole("option", { name: "One audit" }).click();
+    await expect(page.getByRole("status").filter({ hasText: /4 pages from 1 audit/ })).toBeVisible();
+    await expect(page.getByLabel("Mark results older than this as stale")).toHaveCount(0); // a single audit has no stale results
+    await page.getByRole("button", { name: /Create Project report \(Word\)/ }).click();
+    await expect.poll(() => m.reportMock.calls.includes("create project_docx audit")).toBe(true);
+  });
+
+  test(`project VPAT: open the draft, see where it came from, rebuild with a warning (${scheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await mockApi(page, "COMPANY_ADMIN");
+    const m = await mockProjects(page, "COMPANY_ADMIN");
+    await page.goto(`/workspace/projects/view?id=${PROJECT_ID}&tab=reports`);
+    await expect(page.getByRole("heading", { level: 2, name: "Accessibility Conformance Report (VPAT)" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /WCAG edition, WCAG 2 2 AA/ })).toBeVisible();
+    await page.getByRole("button", { name: "Open the project VPAT draft" }).click();
+    await expect(page).toHaveURL(/\/workspace\/vpat\?id=abababab/);
+    expect(m.reportMock.calls).toContain("vpat open");
+    await expect(page.getByText(/the latest result of 12 audited pages in 3 audits/)).toBeVisible();
+    await audit(page, "project VPAT");
+    await page.getByRole("button", { name: "Rebuild from the latest results" }).click();
+    const dialog = page.getByRole("dialog", { name: "Rebuild from the latest results?" });
+    await expect(dialog.getByText(/replaces the drafted rows, including your edits/)).toBeVisible();
+    await audit(page, "rebuild warning");
+    await dialog.getByRole("button", { name: "Replace the draft" }).click();
+    await expect(page.getByText("VPAT rebuilt")).toBeVisible();
+    expect(m.reportMock.calls).toContain("vpat rebuild");
+  });
+}
+
+test("reports: a viewer reads and downloads reports but cannot create them, and has no VPAT section", async ({ page }) => {
+  await mockApi(page, "STANDARD_USER");
+  await page.goto(`/workspace/projects/view?id=${PROJECT_ID}&tab=reports`);
+  await expect(page.getByText(/Contributors and managers can create reports/)).toBeVisible();
+  await expect(page.getByRole("row", { name: /Project report \(PDF\)/ })).toBeVisible();
+  for (const b of await page.getByRole("button", { name: /Create Project report/ }).all()) await expect(b).toBeDisabled();
+  await expect(page.getByRole("heading", { name: "Accessibility Conformance Report (VPAT)" })).toHaveCount(0);
+});
+
+test("reports: the Reports tab reflows at 320px and its buttons are large enough", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await mockApi(page, "COMPANY_ADMIN");
+  await page.goto(`/workspace/projects/view?id=${PROJECT_ID}&tab=reports`);
+  await expect(page.getByRole("row", { name: /Project report \(PDF\)/ })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  for (const b of await page.getByRole("button", { name: /^(Create|Download|Open the project)/ }).all()) {
+    const box = await b.boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(24);
+    expect(box!.width).toBeGreaterThanOrEqual(24);
+  }
 });

@@ -23,6 +23,7 @@ export const ROUTES: Array<{ path: string; roles: Role[] }> = [
   { path: "/workspace/projects", roles: ["COMPANY_ADMIN", "STANDARD_USER"] },
   { path: "/workspace/projects/new", roles: ["COMPANY_ADMIN", "STANDARD_USER"] }, // standard user sees the no-access page
   { path: "/workspace/projects/view?id=44444444-aaaa-4bbb-8ccc-444444444444", roles: ["COMPANY_ADMIN", "STANDARD_USER"] },
+  { path: "/workspace/vpat?id=abababab-aaaa-4bbb-8ccc-abababababab", roles: ["COMPANY_ADMIN", "STANDARD_USER"] }, // a project VPAT
   { path: "/workspace/tools", roles: ["COMPANY_ADMIN", "STANDARD_USER"] },
   { path: "/workspace/tools/run?tool=text", roles: ["COMPANY_ADMIN", "STANDARD_USER"] },
   { path: "/workspace/tools/run?tool=assessments", roles: ["COMPANY_ADMIN"] },

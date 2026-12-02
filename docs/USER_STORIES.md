@@ -30,9 +30,9 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 
 | Status | Stories |
 |---|---|
-| Done | 128 |
+| Done | 133 |
 | Partly | 14 |
-| Not started | 35 |
+| Not started | 30 |
 | Deferred | 27 |
 | Later | 77 |
 | **Total** | **281** |
@@ -64,7 +64,7 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 | E23. Enterprise security: own storage and own models (plan 3.22), first priority of Phase 2 | 12 | 2 | 0 | 0 | 4 |
 | E24. AI tools hub (plan 3.23) | 12 | 0 | 1 | 0 | 2 |
 | E25. AI cost and usage visibility (plan 3.24) | 1 | 2 | 8 | 0 | 9 |
-| E26. Projects, page discovery and one consolidated report (plan 3.25) | 20 | 0 | 5 | 0 | 8 |
+| E26. Projects, page discovery and one consolidated report (plan 3.25) | 25 | 0 | 0 | 0 | 8 |
 
 **What the numbers say.** The large Phase 1 features that need no outside input are built. The stories still open for Phase 1 are Razorpay billing and `price_quote`, the items that need a person (a specialist, an accountant, counsel, a human audit, the owner's decisions), and a list of small gaps (organisation logo, removing a team member, mark-as-fixed in the Workbench, a dead-letter queue, tracing and metrics, and similar). Phases 2 to 5 have not started, by design.
 
@@ -478,11 +478,11 @@ Built as the second priority track, before logged-in journeys, the browser exten
 | US-368 | Member | to see the page count, the credits and my balance before the run starts, with one credit per page audited | there are no surprises | 2 | Done | Slice C. Decided 2026-12-02; a credit is kept for each page that got a result and returned for every other page (ADR 0032). Single and crawl scans still cost one credit |
 | US-369 | Member | per-page progress that I can leave and a notification when it finishes, and to re-run failed pages alone | a long audit does not hold me up | 2 | Done | Slice C.  |
 | US-370 | Member | a page table that works fully by keyboard and screen reader, with select all and a spoken selected count | everyone on my team can use it | 2 | Done | Slice C. Accessibility story. The shared table is now a native table, so Tab reaches controls in cells (P3-24 fixed); select-all, spoken count, and a sticky bar that never covers the focused row |
-| US-371 | Member | one consolidated report per audit with a cover, summary, scope and method, criteria table, issues by root cause with the pages affected, and a per-page appendix, as PDF, Word and CSV | I hand over one clear document | 2 | Not started | Slice D. One template, not one per page |
-| US-372 | Member | to choose the report scope (this audit, the latest result per page in the last N days, or chosen pages) and to see stale pages flagged with a date range | the report is honest about what it covers | 2 | Not started | Slice D.  |
-| US-373 | Org admin | a project-level VPAT draft built from all audited pages, with sign-off | I do not produce one per scan | 2 | Not started | Slice D. Same human sign-off rule as today |
-| US-374 | Org admin | the project's branding and product details on the report cover | the report looks like ours | 2 | Not started | Slice D.  |
-| US-375 | Business owner | the consolidated PDF to pass the PDF/UA check and the Word file the structure check | our own reports are accessible | 2 | Not started | Slice D. veraPDF gate, as today |
+| US-371 | Member | one consolidated report per audit with a cover, summary, scope and method, criteria table, issues by root cause with the pages affected, and a per-page appendix, as PDF, Word and CSV | I hand over one clear document | 2 | Done | Slice D. One template, not one per page |
+| US-372 | Member | to choose the report scope (this audit, the latest result per page in the last N days, or chosen pages) and to see stale pages flagged with a date range | the report is honest about what it covers | 2 | Done | Slice D.  |
+| US-373 | Org admin | a project-level VPAT draft built from all audited pages, with sign-off | I do not produce one per scan | 2 | Done | Slice D. Same human sign-off rule as today; built from the latest result of every audited page; rebuilding needs the VPAT reopened and replaces the drafted rows (ADR 0033) |
+| US-374 | Org admin | the project's branding and product details on the report cover | the report looks like ours | 2 | Done | Slice D.  |
+| US-375 | Business owner | the consolidated PDF to pass the PDF/UA check and the Word file the structure check | our own reports are accessible | 2 | Done | Slice D. veraPDF gate, as today |
 | US-376 | Member | issues grouped by root cause across audits, with open, fixed, ignored and accepted-risk status that carries into the next audit | triage is done once | 2 | Later | Slice E. Issue fingerprint |
 | US-377 | Member | to assign an issue to a colleague and comment on it, with a notification | we fix things together | 2 | Later | Slice E.  |
 | US-378 | Member | fix suggestions to be reused when the same issue shows up again | we do not pay for the same fix twice | 2 | Later | Slice E.  |

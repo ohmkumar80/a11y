@@ -109,11 +109,25 @@ async def ensure_scan_visible(p: Principal, scan_id: uuid.UUID) -> None:
 
 
 async def ensure_report_visible(p: Principal, report_id: uuid.UUID) -> None:
+    """A report of one scan follows its scan; a report of a project follows its project."""
     await _exists(
         p,
-        f"SELECT 1 FROM reports r JOIN scan_jobs j ON j.id = r.scan_id WHERE r.id=:i AND {SCAN_VISIBLE}",
+        "SELECT 1 FROM reports r LEFT JOIN scan_jobs j ON j.id = r.scan_id "
+        "WHERE r.id=:i AND (r.project_id IS NULL OR EXISTS (SELECT 1 FROM projects pr WHERE pr.id = r.project_id)) "
+        f"AND (j.id IS NULL OR {SCAN_VISIBLE})",
         {"i": report_id},
         "report",
+    )
+
+
+async def ensure_vpat_visible(p: Principal, vpat_id: uuid.UUID) -> None:
+    await _exists(
+        p,
+        "SELECT 1 FROM vpat_reports v LEFT JOIN scan_jobs j ON j.id = v.scan_id "
+        "WHERE v.id=:i AND (v.project_id IS NULL OR EXISTS (SELECT 1 FROM projects pr WHERE pr.id = v.project_id)) "
+        f"AND (j.id IS NULL OR {SCAN_VISIBLE})",
+        {"i": vpat_id},
+        "VPAT",
     )
 
 

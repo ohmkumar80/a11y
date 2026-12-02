@@ -40,6 +40,7 @@ from .routers import (
     org_webhooks,
     project_audits,
     project_pages,
+    project_reports,
     projects,
     reports,
     review,
@@ -141,6 +142,7 @@ app.include_router(domains.router)
 app.include_router(projects.router)
 app.include_router(project_pages.router)
 app.include_router(project_audits.router)
+app.include_router(project_reports.router)
 app.include_router(reports.router)
 
 

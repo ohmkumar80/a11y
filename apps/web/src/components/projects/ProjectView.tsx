@@ -2,6 +2,7 @@
 
 import NextLink from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useMemo, useState } from "react";
 import { StatusMessage, Tabs } from "@a11y/ui";
 import { Page } from "@/components/Page";
 import type { User } from "@/lib/api";
@@ -11,6 +12,7 @@ import { AuditsTab } from "./AuditsTab";
 import { ComingSoon } from "./ComingSoon";
 import { OverviewTab } from "./OverviewTab";
 import { PagesTab } from "./PagesTab";
+import { ReportsTab } from "./ReportsTab";
 import { SettingsTab } from "./SettingsTab";
 
 const TABS = ["overview", "pages", "audits", "issues", "reports", "settings"];
@@ -18,6 +20,9 @@ const TABS = ["overview", "pages", "audits", "issues", "reports", "settings"];
 export function ProjectView({ id, user }: { id: string; user: User }) {
   const { data: project, error, reload } = useApi<Project>(`/projects/${id}`);
   const tab = useSearchParams().get("tab");
+  // Pages chosen on the Pages tab stay chosen while the person looks at another tab, so a report can cover exactly those pages.
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const chosen = useMemo(() => [...selected], [selected]);
   if (error) {
     return (
       <Page title="Project not found">
@@ -36,10 +41,10 @@ export function ProjectView({ id, user }: { id: string; user: User }) {
         defaultSelectedKey={tab && TABS.includes(tab) ? tab : "overview"}
         items={[
           { id: "overview", label: "Overview", content: <OverviewTab project={project} /> },
-          { id: "pages", label: "Pages", content: <PagesTab project={project} reload={() => void reload()} /> },
+          { id: "pages", label: "Pages", content: <PagesTab project={project} reload={() => void reload()} selected={selected} setSelectedRaw={setSelected} /> },
           { id: "audits", label: "Audits", content: <AuditsTab project={project} /> },
           { id: "issues", label: "Issues", content: <ComingSoon id="issues-h" title="Issues">One list of issues, grouped by root cause, with a status for each, is coming. For now, open an audit to see its issues.</ComingSoon> },
-          { id: "reports", label: "Reports", content: <ComingSoon id="reports-h" title="Reports">One report for a whole audit, and one VPAT for the project, is coming. For now, create a report from an audit&apos;s results.</ComingSoon> },
+          { id: "reports", label: "Reports", content: <ReportsTab project={project} chosen={chosen} isAdmin={isAdmin} /> },
           { id: "settings", label: "Settings", content: <SettingsTab project={project} isAdmin={isAdmin} reload={() => void reload()} /> },
         ]}
       />

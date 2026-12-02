@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from ..deps import current_principal, ensure_flag, require_company_admin
-from ..projects import ensure_report_visible, ensure_scan_visible
+from ..projects import ensure_report_visible, ensure_scan_visible, ensure_vpat_visible
 from ..security import Principal
 
 router = APIRouter(tags=["reports"])
@@ -46,7 +46,9 @@ def _ext(kind: str) -> str:
 def _report_json(r) -> dict:
     return {
         "id": str(r.id),
-        "scan_id": str(r.scan_id),
+        "scan_id": str(r.scan_id) if r.scan_id else None,
+        "project_id": str(r.project_id) if getattr(r, "project_id", None) else None,
+        "scope": getattr(r, "scope", None) or None,
         "kind": r.kind,
         "standard": r.standard,
         "status": r.status,
@@ -93,22 +95,36 @@ async def _enqueue(org_id: uuid.UUID, report_id: uuid.UUID) -> None:
 
 async def _create_report(
     p: Principal,
-    scan_id: uuid.UUID,
+    scan_id: uuid.UUID | None,
     kind: str,
     standard: str,
     vpat_id: uuid.UUID | None,
     *,
     regenerate: bool = False,
+    project_id: uuid.UUID | None = None,
+    scope: dict | None = None,
+    scan_ids: list[uuid.UUID] | None = None,
+    result_ids: list[uuid.UUID] | None = None,
 ) -> tuple[uuid.UUID, bool]:
+    """Queue a report. A report of one scan names the scan; a report of a project names the project and the exact results it was built
+    from, frozen now (ADR 0033), so asking again for the same results reuses the report."""
     async with tenant_session(p.org_id) as db:
         if not regenerate:
             same = (
                 await db.execute(
                     text(
-                        "SELECT id FROM reports WHERE scan_id=:s AND kind=:k AND standard=:st AND vpat_id IS NOT DISTINCT FROM :v AND status IN ('QUEUED','RUNNING','READY') "
+                        "SELECT id FROM reports WHERE scan_id IS NOT DISTINCT FROM :s AND project_id IS NOT DISTINCT FROM :pr AND kind=:k AND standard=:st "
+                        "AND vpat_id IS NOT DISTINCT FROM :v AND result_ids = CAST(:res AS uuid[]) AND status IN ('QUEUED','RUNNING','READY') "
                         "ORDER BY created_at DESC LIMIT 1"
                     ),
-                    {"s": scan_id, "k": kind, "st": standard, "v": vpat_id},
+                    {
+                        "s": scan_id,
+                        "pr": project_id,
+                        "k": kind,
+                        "st": standard,
+                        "v": vpat_id,
+                        "res": result_ids or [],
+                    },
                 )
             ).first()
             if same:
@@ -130,16 +146,21 @@ async def _create_report(
         rid = uuid.uuid4()
         await db.execute(
             text(
-                "INSERT INTO reports (id, organization_id, scan_id, vpat_id, kind, standard, created_by) VALUES (:i, :o, :s, :v, :k, :st, :u)"
+                "INSERT INTO reports (id, organization_id, scan_id, project_id, vpat_id, kind, standard, created_by, scope, scan_ids, result_ids) "
+                "VALUES (:i, :o, :s, :pr, :v, :k, :st, :u, CAST(:sc AS jsonb), CAST(:sids AS uuid[]), CAST(:res AS uuid[]))"
             ),
             {
                 "i": rid,
                 "o": p.org_id,
                 "s": scan_id,
+                "pr": project_id,
                 "v": vpat_id,
                 "k": kind,
                 "st": standard,
                 "u": p.user_id,
+                "sc": json.dumps(scope or {}),
+                "sids": scan_ids or [],
+                "res": result_ids or [],
             },
         )
     await _enqueue(p.org_id, rid)
@@ -183,7 +204,7 @@ async def list_reports(scan_id: uuid.UUID, p: Principal = Depends(current_princi
         rows = (
             await db.execute(
                 text(
-                    "SELECT id, scan_id, vpat_id, kind, standard, status, error_code, error_detail, size_bytes, template_version, validation, created_at, finished_at FROM reports WHERE scan_id=:s ORDER BY created_at DESC LIMIT 50"
+                    "SELECT id, scan_id, project_id, scope, vpat_id, kind, standard, status, error_code, error_detail, size_bytes, template_version, validation, created_at, finished_at FROM reports WHERE scan_id=:s ORDER BY created_at DESC LIMIT 50"
                 ),
                 {"s": scan_id},
             )
@@ -198,7 +219,7 @@ async def get_report(report_id: uuid.UUID, p: Principal = Depends(current_princi
         r = (
             await db.execute(
                 text(
-                    "SELECT id, scan_id, vpat_id, kind, standard, status, error_code, error_detail, size_bytes, template_version, validation, created_at, finished_at FROM reports WHERE id=:i"
+                    "SELECT id, scan_id, project_id, scope, vpat_id, kind, standard, status, error_code, error_detail, size_bytes, template_version, validation, created_at, finished_at FROM reports WHERE id=:i"
                 ),
                 {"i": report_id},
             )
@@ -215,7 +236,9 @@ async def download(report_id: uuid.UUID, p: Principal = Depends(current_principa
         r = (
             await db.execute(
                 text(
-                    "SELECT r.kind, r.standard, r.status, r.content, r.created_at, s.start_url FROM reports r JOIN scan_jobs s ON s.id = r.scan_id WHERE r.id=:i"
+                    "SELECT r.kind, r.standard, r.status, r.content, r.created_at, coalesce(s.start_url, pr.base_url, '') AS start_url, "
+                    "(r.project_id IS NOT NULL) AS is_project FROM reports r LEFT JOIN scan_jobs s ON s.id = r.scan_id "
+                    "LEFT JOIN projects pr ON pr.id = r.project_id WHERE r.id=:i"
                 ),
                 {"i": report_id},
             )
@@ -225,7 +248,11 @@ async def download(report_id: uuid.UUID, p: Principal = Depends(current_principa
     if r.status != "READY" or r.content is None:
         raise _problem(409, "This report is not ready to download.", code="report_not_ready")
     host = re.sub(r"[^a-z0-9.-]", "-", (urlsplit(r.start_url).hostname or "site").lower())
-    base = "vpat" if r.kind.startswith("vpat") else "audit"
+    base = (
+        "vpat"
+        if r.kind.startswith("vpat")
+        else ("project" if r.kind.startswith("project") else "audit")
+    )
     name = f"a11y-{base}-{host}-{r.created_at:%Y-%m-%d}.{_ext(r.kind)}"
     return Response(
         bytes(r.content),
@@ -282,7 +309,11 @@ def _vpat_json(v, problems: list[str]) -> dict:
     crit = v.criteria
     return {
         "id": str(v.id),
-        "scan_id": str(v.scan_id),
+        "scan_id": str(v.scan_id) if v.scan_id else None,
+        "project_id": str(v.project_id) if getattr(v, "project_id", None) else None,
+        "evidence": {"pages": len(v.result_ids), "audits": len(v.scan_ids)}
+        if getattr(v, "project_id", None)
+        else None,
         "standard": v.standard,
         "edition": v.edition,
         "status": v.status,
@@ -349,6 +380,7 @@ async def create_vpat(
 
 @router.get("/vpats/{vpat_id}")
 async def get_vpat(vpat_id: uuid.UUID, p: Principal = Depends(current_principal)):
+    await ensure_vpat_visible(p, vpat_id)
     async with tenant_session(p.org_id) as db:
         v = await _load_vpat(db, vpat_id)
     return _vpat_json(v, _problems(v))
@@ -488,6 +520,14 @@ async def export_vpat(
             code="vpat_not_signed_off",
         )
     rid, reused = await _create_report(
-        p, v.scan_id, f"vpat_{body.format}", v.standard, vpat_id, regenerate=body.regenerate
+        p,
+        v.scan_id,
+        f"vpat_{body.format}",
+        v.standard,
+        vpat_id,
+        regenerate=body.regenerate,
+        project_id=v.project_id,
+        scan_ids=list(v.scan_ids),
+        result_ids=list(v.result_ids),
     )
     return {"id": str(rid), "status": "QUEUED", "reused": reused}

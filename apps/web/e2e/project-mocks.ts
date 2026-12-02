@@ -1,10 +1,12 @@
 import type { Page } from "@playwright/test";
 import type { Role } from "./fixtures";
+import { vpatBody } from "./report-mocks";
 
 export const PROJECT_ID = "44444444-aaaa-4bbb-8ccc-444444444444";
 export const PARTNER_ID = "55555555-aaaa-4bbb-8ccc-555555555555";
 export const PAGES_SCAN_ID = "88888888-aaaa-4bbb-8ccc-888888888888";
 export const NEW_AUDIT_ID = "99999999-aaaa-4bbb-8ccc-999999999999";
+export const PROJECT_VPAT_ID = "abababab-aaaa-4bbb-8ccc-abababababab";
 export const OLD_ID = "66666666-aaaa-4bbb-8ccc-666666666666";
 
 const none = { attention: "none_yet", last_audit_id: null, last_audit_at: null, pages_audited: null, issues: { critical: 0, serious: 0, moderate: 0, minor: 0, total: 0 } };
@@ -149,6 +151,48 @@ export async function mockAudits(page: Page) {
   return { calls, setMode: (m: "running" | "done") => { mode = m; } };
 }
 
+
+const projectReport = (id: string, kind: string, status: string, over: object = {}) => ({
+  id, scan_id: null, project_id: PROJECT_ID, kind, standard: "WCAG_2_2_AA", status, error_code: null, error_detail: null, size_bytes: 120_000,
+  template_version: "project_report@v1+abc12345", validation: status === "READY" ? { gate: "veraPDF PDF/UA-1", passed: true } : {},
+  created_at: "2026-11-27T01:00:00Z", finished_at: null, vpat_id: null,
+  scope: { mode: "latest", days: 30, results: 12, audits: 3, pages_found: 40, first_at: "2026-11-01T00:00:00Z", last_at: "2026-11-26T00:00:00Z", stale: 2 }, ...over,
+});
+
+/** Project reports and the project VPAT: a stateful fake. */
+export async function mockProjectReports(page: Page, role: string) {
+  const calls: string[] = [];
+  const admin = role === "COMPANY_ADMIN";
+  const reports = [projectReport("pr1", "project_pdf", "READY"), projectReport("pr2", "project_docx", "RUNNING", { validation: {} })];
+  const projectVpat = () => ({ ...vpatBody("DRAFT"), id: PROJECT_VPAT_ID, scan_id: null, project_id: PROJECT_ID, evidence: { pages: 12, audits: 3 } });
+  await page.route("**/api/projects/*/reports/preview", (r) => {
+    const b = r.request().postDataJSON() as { mode: string; days?: number; page_ids?: string[] };
+    calls.push(`preview ${b.mode}`);
+    if (b.mode === "pages" && !(b.page_ids ?? []).length) return r.fulfill({ status: 422, json: { detail: "Choose pages on the Pages tab first.", code: "no_pages_chosen" } });
+    if (b.mode === "audit") return r.fulfill({ json: { mode: "audit", days: null, pages_found: 40, results: 4, audits: 1, first_at: "2026-11-27T01:00:00Z", last_at: "2026-11-27T01:05:00Z", stale: 0 } });
+    return r.fulfill({ json: { mode: b.mode, days: b.days ?? 30, pages_found: 40, results: b.mode === "pages" ? (b.page_ids ?? []).length : 12, audits: 3, first_at: "2026-11-01T00:00:00Z", last_at: "2026-11-26T00:00:00Z", stale: 2 } });
+  });
+  await page.route(/\/api\/projects\/[0-9a-f-]{36}\/reports$/, (r) => {
+    if (r.request().method() === "POST") {
+      const b = r.request().postDataJSON() as { kind: string; standard: string; scope: { mode: string } };
+      calls.push(`create ${b.kind} ${b.scope.mode}`);
+      reports.unshift(projectReport(`pr${reports.length + 1}`, b.kind, "QUEUED", { validation: {} }));
+      return r.fulfill({ status: 202, json: { id: "pr-new", status: "QUEUED", reused: false } });
+    }
+    return r.fulfill({ json: reports });
+  });
+  await page.route("**/api/reports/pr1/download", (r) => { calls.push("download"); return r.fulfill({ status: 200, body: "%PDF-1.7 fake", headers: { "content-type": "application/pdf", "content-disposition": 'attachment; filename="a11y-project-example.com-2026-11-27.pdf"' } }); });
+  await page.route("**/api/projects/*/vpats", (r) => r.fulfill(admin ? { json: [{ id: PROJECT_VPAT_ID, standard: "WCAG_2_2_AA", edition: "WCAG", status: "DRAFT", updated_at: "2026-11-27T10:00:00Z", pages: 12, audits: 3 }] } : { status: 403, json: { detail: "Administrator access required" } }));
+  await page.route("**/api/projects/*/vpat", (r) => {
+    const b = r.request().postDataJSON() as { rebuild?: boolean };
+    calls.push(b.rebuild ? "vpat rebuild" : "vpat open");
+    return r.fulfill({ status: 201, json: { id: PROJECT_VPAT_ID, pages: 12, audits: 3 } });
+  });
+  await page.route(`**/api/vpats/${PROJECT_VPAT_ID}`, (r) => r.fulfill({ json: projectVpat() }));
+  await page.route(`**/api/vpats/${PROJECT_VPAT_ID}/export`, (r) => r.fulfill({ status: 202, json: { id: "r-new", status: "QUEUED", reused: false } }));
+  return { calls };
+}
+
 /** A stateful fake of /projects. The signed-in role decides what the list says you can do. */
 export async function mockProjects(page: Page, role: Exclude<Role, "ANON" | "SUPER_ADMIN" | "REVIEWER"> | string = "COMPANY_ADMIN") {
   const admin = role === "COMPANY_ADMIN";
@@ -219,5 +263,6 @@ export async function mockProjects(page: Page, role: Exclude<Role, "ANON" | "SUP
   });
   const pageMock = await mockPages(page, role);
   const auditMock = await mockAudits(page);
-  return { calls, projects, pageMock, auditMock };
+  const reportMock = await mockProjectReports(page, role);
+  return { calls, projects, pageMock, auditMock, reportMock };
 }

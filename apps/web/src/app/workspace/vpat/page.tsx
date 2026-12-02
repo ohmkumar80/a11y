@@ -3,7 +3,7 @@
 import NextLink from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
-import { Button, Checkbox, ErrorSummary, Form, Select, StatusMessage, Table, Tabs, TextArea, TextField, notify } from "@a11y/ui";
+import { Button, Checkbox, Dialog, ErrorSummary, Form, Select, StatusMessage, Table, Tabs, TextArea, TextField, notify } from "@a11y/ui";
 import { useAuth } from "@/components/AuthProvider";
 import { Page } from "@/components/Page";
 import { ReportsPanel } from "@/components/ReportsPanel";
@@ -32,6 +32,8 @@ function Editor({ id }: { id: string }) {
   const [name, setName] = useState("");
   const [role, setRole] = useState("");
   const [confirm, setConfirm] = useState(false);
+  const [rebuildOpen, setRebuildOpen] = useState(false);
+  const [rebuildError, setRebuildError] = useState<string | null>(null);
   const save = useForm();
   const sign = useForm();
   useEffect(() => { if (vpat) setProduct(vpat.product); }, [vpat]);
@@ -90,6 +92,28 @@ function Editor({ id }: { id: string }) {
         <p>{vpat.not_evaluated} of {vpat.total} criteria are still &ldquo;Not Evaluated&rdquo;. {vpat.not_evaluated > 0 && "The exported document will say that it is incomplete."}</p>
         {vpat.mapping_review === "draft" && <p>The mapping of this standard to criteria has not yet been signed off by an accessibility expert. The exported document says so.</p>}
         {!canEdit && <StatusMessage>Only an administrator can edit, sign off or export this VPAT. You can read it here.</StatusMessage>}
+        {vpat.project_id && vpat.evidence && (
+          <p>
+            <span className="font-semibold">Built from:</span> the latest result of {vpat.evidence.pages} audited {vpat.evidence.pages === 1 ? "page" : "pages"} in {vpat.evidence.audits} {vpat.evidence.audits === 1 ? "audit" : "audits"} of{" "}
+            <NextLink href={`/workspace/projects/view?id=${vpat.project_id}&tab=reports`} className="underline underline-offset-4">this project</NextLink>.
+          </p>
+        )}
+        {vpat.project_id && canEdit && !locked && (
+          <div>
+            <Button variant="secondary" onPress={() => { setRebuildError(null); setRebuildOpen(true); }}>Rebuild from the latest results</Button>
+            <Dialog title="Rebuild from the latest results?" isOpen={rebuildOpen} onOpenChange={setRebuildOpen}>
+              <div className="flex flex-col gap-3">
+                <p><strong>This replaces the drafted rows, including your edits to levels and remarks.</strong> Use it when pages have been audited again and you want the draft to reflect them.</p>
+                {rebuildError && <StatusMessage>{rebuildError}</StatusMessage>}
+                <div><Button variant="danger" onPress={async () => {
+                  const r = await post(`/projects/${vpat.project_id}/vpat`, { standard: vpat.standard, edition: vpat.edition, rebuild: true });
+                  if (r.ok) { setRebuildOpen(false); setEdits({}); notify({ title: "VPAT rebuilt", description: "The draft now reflects the latest results.", kind: "success" }); await reload(); }
+                  else setRebuildError(r.problem.detail);
+                }}>Replace the draft</Button></div>
+              </div>
+            </Dialog>
+          </div>
+        )}
       </section>
 
       <section aria-labelledby="product" className="flex max-w-2xl flex-col gap-3">
@@ -140,7 +164,7 @@ function Editor({ id }: { id: string }) {
         </section>
       )}
 
-      {locked && <ReportsPanel scanId={vpat.scan_id} standard={vpat.standard} vpatId={vpat.id} />}
+      {locked && <ReportsPanel scanId={vpat.scan_id ?? undefined} projectId={vpat.project_id ?? undefined} standard={vpat.standard} vpatId={vpat.id} />}
       {locked && canEdit && (
         <div><Button variant="secondary" onPress={async () => { const r = await post(`/vpats/${id}/reopen`); if (r.ok) { notify({ title: "Reopened", description: "The sign-off was cleared.", kind: "success" }); await reload(); } }}>Reopen to edit</Button></div>
       )}
@@ -157,8 +181,8 @@ export default function VpatPage() {
   return (
     <RequireAuth>
       {() => (
-        <Page title="VPAT draft" intro="Accessibility Conformance Report. Prefilled from your scan; completed and signed off by a person.">
-          <p><NextLink href="/workspace" className="underline">Back to your scans</NextLink></p>
+        <Page title="VPAT draft" intro="Accessibility Conformance Report. Prefilled from your audit results; completed and signed off by a person.">
+          <p><NextLink href="/workspace" className="underline">Back to your scans</NextLink> · <NextLink href="/workspace/projects" className="underline">Projects</NextLink></p>
           <Suspense><Content /></Suspense>
         </Page>
       )}

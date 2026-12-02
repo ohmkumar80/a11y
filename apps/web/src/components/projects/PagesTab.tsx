@@ -419,17 +419,16 @@ function ActionBar({ count, onReview, onClear }: { count: number; onReview: () =
   );
 }
 
-export function PagesTab({ project, reload }: { project: Project; reload: () => void }) {
+export function PagesTab({ project, reload, selected, setSelectedRaw }: { project: Project; reload: () => void; selected: Set<string>; setSelectedRaw: (s: Set<string>) => void }) {
   const [version, setVersion] = useState(0);
   const bump = useCallback(() => setVersion((v) => v + 1), []);
-  const [selected, setSelectedRaw] = useState<Set<string>>(new Set());
   const [announce, setAnnounce] = useState("");
   const [open, setOpen] = useState(false);
   // Every change says how many pages are chosen now, politely, so a screen reader hears the count without moving focus.
   const setSelected = useCallback((next: Set<string>, why?: string) => {
     setSelectedRaw(next);
     setAnnounce(why ?? `${next.size} ${next.size === 1 ? "page" : "pages"} selected.`);
-  }, []);
+  }, [setSelectedRaw]);
   const ids = useMemo(() => [...selected], [selected]);
   const canRun = (project.role === "manager" || project.role === "contributor") && !project.archived;
   return (

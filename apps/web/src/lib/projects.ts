@@ -124,3 +124,10 @@ export interface AuditPreview {
   problems: Array<{ code: string; detail: string }>;
   page_list: Array<{ id?: string; url: string; title: string | null }>;
 }
+
+// --- reports (slice D) ------------------------------------------------------------------------------------------------------------
+export interface ScopeBody { mode: "audit" | "latest" | "pages"; audit_id?: string; days?: number; page_ids?: string[] }
+export interface ScopePreview {
+  mode: string; days: number | null; pages_found: number; results: number; audits: number; first_at: string | null; last_at: string | null; stale: number;
+}
+export interface ProjectVpat { id: string; standard: string; edition: string; status: "DRAFT" | "SIGNED_OFF"; updated_at: string; pages: number; audits: number }
