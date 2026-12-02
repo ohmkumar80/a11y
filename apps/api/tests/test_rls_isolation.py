@@ -38,6 +38,8 @@ TENANT_TABLES = [
     "webhook_deliveries",
     "user_notifications",
     "user_preferences",
+    "projects",
+    "project_members",
 ]
 # Tables that carry organization_id but intentionally also hold platform-wide rows (see policy).
 PLATFORM_AND_TENANT_TABLES = ["setting_versions"]

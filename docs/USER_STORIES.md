@@ -30,9 +30,9 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 
 | Status | Stories |
 |---|---|
-| Done | 108 |
+| Done | 117 |
 | Partly | 14 |
-| Not started | 55 |
+| Not started | 46 |
 | Deferred | 27 |
 | Later | 77 |
 | **Total** | **281** |
@@ -64,7 +64,7 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 | E23. Enterprise security: own storage and own models (plan 3.22), first priority of Phase 2 | 12 | 2 | 0 | 0 | 4 |
 | E24. AI tools hub (plan 3.23) | 12 | 0 | 1 | 0 | 2 |
 | E25. AI cost and usage visibility (plan 3.24) | 1 | 2 | 8 | 0 | 9 |
-| E26. Projects, page discovery and one consolidated report (plan 3.25) | 0 | 0 | 25 | 0 | 8 |
+| E26. Projects, page discovery and one consolidated report (plan 3.25) | 9 | 0 | 16 | 0 | 8 |
 
 **What the numbers say.** The large Phase 1 features that need no outside input are built. The stories still open for Phase 1 are Razorpay billing and `price_quote`, the items that need a person (a specialist, an accountant, counsel, a human audit, the owner's decisions), and a list of small gaps (organisation logo, removing a team member, mark-as-fixed in the Workbench, a dead-letter queue, tracing and metrics, and similar). Phases 2 to 5 have not started, by design.
 
@@ -457,16 +457,16 @@ Built as the second priority track, before logged-in journeys, the browser exten
 
 | ID | As a | I want | So that | Stage | Status | Notes |
 |---|---|---|---|---|---|---|
-| US-350 | Org admin | to create a project with a name, the site address and who can see it | my team has one place for this website | 2 | In progress | Slice A. Three fields; everything else has defaults |
-| US-351 | Org admin | to verify site ownership once, inside the project, with guided steps | every audit and crawl of this site is allowed without repeating it | 2 | In progress | Slice A. Reuses domain verification |
-| US-352 | Org admin | to share a project with the whole organisation or with named people, with manager, contributor and viewer roles | the right people can see and work on it | 2 | In progress | Slice A. Row-level security rule plus isolation tests |
-| US-353 | Member | a Projects entry in the navigation and a list of my projects with a health summary each | I find my site quickly | 2 | In progress | Slice A. Only projects I may see |
-| US-354 | Member | a project overview with health, trend, top issues, the last audit and a suggested next step | I know where to start | 2 | In progress | Slice A.  |
-| US-355 | Org admin | to save default standards, crawl rules, product details and branding on the project | nobody enters them again for each audit | 2 | In progress | Slice A. Product details feed the VPAT cover |
-| US-356 | Org admin | my existing audits to appear under projects grouped by site | my history is organised from day one | 2 | In progress | Slice A. Decided 2026-12-02: done inside the database migration if cheap, with no admin button and no undo (still in development); skipped if not |
-| US-357 | Member | to keep the single-address Quick check and save its result to a project afterwards | a fast check can become part of the project | 2 | In progress | Slice A.  |
+| US-350 | Org admin | to create a project with a name, the site address and who can see it | my team has one place for this website | 2 | Done | Slice A. Three fields; everything else has defaults |
+| US-351 | Org admin | to verify site ownership once, inside the project, with guided steps | every audit and crawl of this site is allowed without repeating it | 2 | Done | Slice A. Reuses domain verification. The Verify action stays with organisation administrators; managers see the steps and ask one (ADR 0030) |
+| US-352 | Org admin | to share a project with the whole organisation or with named people, with manager, contributor and viewer roles | the right people can see and work on it | 2 | Done | Slice A. Row-level security rule plus isolation tests |
+| US-353 | Member | a Projects entry in the navigation and a list of my projects with a health summary each | I find my site quickly | 2 | Done | Slice A. Only projects I may see |
+| US-354 | Member | a project overview with health, trend, top issues, the last audit and a suggested next step | I know where to start | 2 | Done | Slice A.  |
+| US-355 | Org admin | to save default standards, crawl rules, product details and branding on the project | nobody enters them again for each audit | 2 | Done | Slice A. Product details feed the VPAT cover |
+| US-356 | Org admin | my existing audits to appear under projects grouped by site | my history is organised from day one | 2 | Done | Slice A. Decided 2026-12-02: done inside the database migration if cheap, with no admin button and no undo (still in development); skipped if not |
+| US-357 | Member | to keep the single-address Quick check and save its result to a project afterwards | a fast check can become part of the project | 2 | Done | Slice A.  |
 | US-358 | Org admin | to choose whether members may also create projects | I can delegate setting up sites | 2 | Later | Slice A follow-up. Not needed now: organisation admins create projects (decided 2026-12-02) |
-| US-359 | Org admin | to archive and restore a project and see its activity log | old sites stay tidy and changes are traceable | 2 | In progress | Slice A.  |
+| US-359 | Org admin | to archive and restore a project and see its activity log | old sites stay tidy and changes are traceable | 2 | Done | Slice A.  |
 | US-360 | Member | a Find pages action that discovers pages from the sitemap and links without running any accessibility engine | I see my site's pages before spending credits | 2 | Not started | Slice B. Honours robots.txt and politeness; no audit credits |
 | US-361 | Member | a page list with title, section, status and last result, with search and filters | I can find the pages that matter | 2 | Not started | Slice B.  |
 | US-362 | Member | to add pages by hand or from a CSV and to exclude patterns | the list matches how I think of my site | 2 | Not started | Slice B.  |

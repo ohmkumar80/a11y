@@ -5,7 +5,7 @@ export type Kind = "violation" | "needs_review" | "best_practice";
 export interface ScanRow {
   id: string; url: string; mode: "single" | "crawl"; max_pages: number; standards: string[]; status: ScanStatus;
   error_code: string | null; error_detail: string | null; pages_scanned: number; findings_count: number;
-  created_at: string; started_at: string | null; finished_at: string | null;
+  created_at: string; started_at: string | null; finished_at: string | null; project_id?: string | null;
 }
 export interface PageShotMeta { width: number; height: number; page_height: number; truncated: boolean }
 export interface Rect { x: number; y: number; w: number; h: number }

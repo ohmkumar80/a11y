@@ -9,6 +9,7 @@ from a11y_core.celery_app import celery_app
 from a11y_core.config import definitions as _definitions  # noqa: F401
 from a11y_core.config import get_config
 from a11y_core.db import tenant_session
+from a11y_core.models import AuditLog
 from a11y_core.rules import get_registry
 from a11y_core.scan_jobs import USAGE_FEATURE, fail_scan
 from a11y_core.settings import get_settings
@@ -19,6 +20,14 @@ from redis.asyncio import Redis
 from sqlalchemy import text
 
 from ..deps import current_principal, ensure_flag
+from ..projects import (
+    SCAN_VISIBLE,
+    ensure_scan_visible,
+    is_org_admin,
+    load_project,
+    problem,
+    psession,
+)
 from ..security import Principal
 
 router = APIRouter(prefix="/scans", tags=["scans"])
@@ -191,6 +200,7 @@ def _scan_json(r) -> dict:
         "pages_scanned": r.pages_scanned,
         "findings_count": r.findings_count,
         "created_at": r.created_at,
+        "project_id": str(r.project_id) if getattr(r, "project_id", None) else None,
         "started_at": r.started_at,
         "finished_at": r.finished_at,
     }
@@ -202,14 +212,19 @@ async def list_scans(
     offset: int = Query(0, ge=0),
     p: Principal = Depends(current_principal),
 ):
-    async with tenant_session(p.org_id) as db:
+    # Run as the person: scans that belong to a project they cannot see are left out (ADR 0030).
+    async with psession(p) as db:
         rows = (
             await db.execute(
-                text("SELECT * FROM scan_jobs ORDER BY created_at DESC LIMIT :l OFFSET :o"),
+                text(
+                    f"SELECT j.* FROM scan_jobs j WHERE {SCAN_VISIBLE} ORDER BY j.created_at DESC LIMIT :l OFFSET :o"
+                ),
                 {"l": limit, "o": offset},
             )
         ).all()
-        total = (await db.execute(text("SELECT count(*) FROM scan_jobs"))).scalar_one()
+        total = (
+            await db.execute(text(f"SELECT count(*) FROM scan_jobs j WHERE {SCAN_VISIBLE}"))
+        ).scalar_one()
     return {"total": total, "scans": [_scan_json(r) for r in rows]}
 
 
@@ -247,6 +262,7 @@ async def get_scan(
     scan_id: uuid.UUID, standard: str | None = None, p: Principal = Depends(current_principal)
 ):
     reg = get_registry()
+    await ensure_scan_visible(p, scan_id)
     async with tenant_session(p.org_id) as db:
         job = await _load(db, scan_id)
         pages = (
@@ -313,6 +329,52 @@ async def get_scan(
     }
 
 
+class SaveToProjectIn(BaseModel):
+    project_id: uuid.UUID
+
+
+@router.patch("/{scan_id}")
+async def save_to_project(
+    scan_id: uuid.UUID, body: SaveToProjectIn, p: Principal = Depends(current_principal)
+):
+    """ "Save to project": a quick check (a scan with no project) joins a project. Only the person who ran it, or an
+    organisation administrator, can do this, and only as a contributor or manager of that project. It cannot move a scan
+    that already belongs to a project."""
+    await ensure_flag("projects", p)
+    await ensure_scan_visible(p, scan_id)
+    async with psession(p) as db:
+        job = await _load(db, scan_id)
+        if job.created_by != p.user_id and not is_org_admin(p):
+            raise problem(
+                403,
+                "Only the person who ran this check or an administrator can save it to a project.",
+            )
+        proj, _ = await load_project(db, p, body.project_id, "contributor")
+        if proj.type != "website":
+            raise problem(422, "That project cannot hold website audits.", "project_id")
+        moved = (
+            await db.execute(
+                text(
+                    "UPDATE scan_jobs SET project_id=:p WHERE id=:i AND project_id IS NULL RETURNING id"
+                ),
+                {"p": body.project_id, "i": scan_id},
+            )
+        ).first()
+        if moved is None:
+            raise problem(
+                409, "This audit already belongs to a project.", code="already_in_project"
+            )
+        db.add(
+            AuditLog(
+                organization_id=p.org_id,
+                actor_user_id=p.user_id,
+                action="project.scan_saved",
+                detail={"project_id": str(body.project_id), "scan_id": str(scan_id)},
+            )
+        )
+    return {"id": str(scan_id), "project_id": str(body.project_id)}
+
+
 def _group_counts(counts) -> dict:
     out: dict = {}
     for r in counts:
@@ -337,6 +399,7 @@ async def findings(
     """Filter by standard re-filters EXISTING data (no rescan): a finding counts toward a standard if
     any of its criteria are in that standard's scope."""
     reg = get_registry()
+    await ensure_scan_visible(p, scan_id)
     where, params = (
         ["f.scan_id = :scan", "f.kind = :kind"],
         {"scan": scan_id, "kind": kind, "l": limit, "o": offset},
@@ -457,6 +520,7 @@ async def page_screenshot(
     scan_id: uuid.UUID, page_id: uuid.UUID, p: Principal = Depends(current_principal)
 ):
     """The saved picture of one page (top of the page, in page pixels). Private to the organisation."""
+    await ensure_scan_visible(p, scan_id)
     async with tenant_session(p.org_id) as db:
         row = (
             await db.execute(
@@ -483,6 +547,7 @@ async def summary(
     reg = get_registry()
     if standard not in reg.standards:
         raise _problem(422, f"Unknown standard {standard}.", "standard")
+    await ensure_scan_visible(p, scan_id)
     async with tenant_session(p.org_id) as db:
         await _load(db, scan_id)
         rows = (

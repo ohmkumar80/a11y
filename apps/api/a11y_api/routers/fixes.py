@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from sqlalchemy import select, text, update
 
 from ..deps import current_principal
+from ..projects import ensure_fix_visible, ensure_scan_visible
 from ..security import Principal
 from .scans import _rate_limit
 
@@ -103,6 +104,7 @@ async def request_fix(
     """Idempotent: asking again returns the existing suggestion. ``retry`` re-runs one that failed or needed review
     (for example after an admin configured a model)."""
     cfg = get_config()
+    await ensure_scan_visible(p, scan_id)
     async with tenant_session(p.org_id) as db:
         plan_id = (await db.execute(text("SELECT plan_id FROM subscriptions"))).scalar_one_or_none()
         f = (
@@ -216,6 +218,7 @@ async def request_fix(
 
 @router.get("/fixes/{fix_id}")
 async def get_fix(fix_id: uuid.UUID, p: Principal = Depends(current_principal)):
+    await ensure_fix_visible(p, fix_id)
     async with tenant_session(p.org_id) as db:
         r = (
             await db.execute(select(FixSuggestion).where(FixSuggestion.id == fix_id))

@@ -11,6 +11,7 @@ import { mockDocumentApi } from "./document-mocks";
 import { mockReportApi } from "./report-mocks";
 import { mockReviewApi } from "./review-mocks";
 import { mockScanApi } from "./scan-mocks";
+import { mockProjects } from "./project-mocks";
 
 const LEGAL_BODY = `# 1. Who we are
 
@@ -45,7 +46,7 @@ export async function mockApi(page: Page, role: Role) {
   await page.route("**/api/org/users", (r) =>
     r.fulfill({ json: [user("COMPANY_ADMIN"), { ...user("STANDARD_USER"), id: "33333333-3333-4333-8333-333333333333", email: "member@example.com" }] }),
   );
-  await page.route("**/api/org/flags", (r) => r.fulfill({ json: { public_api: true, webhooks: true, vpat: true, crawl_scans: true, notification_center: true, documents: true, human_review: true, ai_tools: true } }));
+  await page.route("**/api/org/flags", (r) => r.fulfill({ json: { public_api: true, webhooks: true, vpat: true, crawl_scans: true, notification_center: true, documents: true, human_review: true, ai_tools: true, projects: true } }));
   await page.route("**/api/legal", (r) => r.fulfill({ json: [{ slug: "terms", title: "Terms of service" }, { slug: "privacy", title: "Privacy policy" }] }));
   await page.route("**/api/legal/*", (r) => {
     if (r.request().url().endsWith("/privacy")) return r.fulfill({ status: 404, json: { detail: "This page has not been published." } });
@@ -57,6 +58,7 @@ export async function mockApi(page: Page, role: Role) {
   await mockAdminApi(page);
   await page.route("**/api/auth/mfa/status", (r) => r.fulfill({ json: { enabled: false, mode: "optional", required: false, recovery_codes_left: 0, available: role === "COMPANY_ADMIN" || role === "SUPER_ADMIN" } }));
   await mockScanApi(page);
+  await mockProjects(page, role);
   await mockReportApi(page);
   await mockDocumentApi(page);
   await mockReviewApi(page);

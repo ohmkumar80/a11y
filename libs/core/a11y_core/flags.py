@@ -28,6 +28,10 @@ class FeatureFlags(BaseModel):
     ai_tools: bool = Field(
         True, description="The AI tools hub (generate text, translate, edit, assessments ...)"
     )
+    projects: bool = Field(
+        True,
+        description="Projects: one place per website for its pages, audits, people and reports",
+    )
 
 
 FLAG_USES = {
@@ -38,6 +42,7 @@ FLAG_USES = {
     "notification_center": "routers/notifications",
     "documents": "routers/documents (every endpoint), a11y_core.documents.accept_upload",
     "ai_tools": "routers/tools (every endpoint), a11y_core.ai_tools.availability",
+    "projects": "routers/projects (every endpoint), routers/scans.save_to_project",
     "human_review": "routers/documents (review endpoints), a11y_core.document_reviews.request_review",
 }
 

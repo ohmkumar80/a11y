@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from ..deps import current_principal, ensure_flag, require_company_admin
+from ..projects import ensure_report_visible, ensure_scan_visible
 from ..security import Principal
 
 router = APIRouter(tags=["reports"])
@@ -156,6 +157,7 @@ async def create_report(
     scan_id: uuid.UUID, body: ReportIn, p: Principal = Depends(current_principal)
 ):
     reg = get_registry()
+    await ensure_scan_visible(p, scan_id)
     async with tenant_session(p.org_id) as db:
         s = await _scan(db, scan_id)
     if s.status != "SUCCEEDED":
@@ -175,6 +177,7 @@ async def create_report(
 
 @router.get("/scans/{scan_id}/reports")
 async def list_reports(scan_id: uuid.UUID, p: Principal = Depends(current_principal)):
+    await ensure_scan_visible(p, scan_id)
     async with tenant_session(p.org_id) as db:
         await _scan(db, scan_id)
         rows = (
@@ -190,6 +193,7 @@ async def list_reports(scan_id: uuid.UUID, p: Principal = Depends(current_princi
 
 @router.get("/reports/{report_id}")
 async def get_report(report_id: uuid.UUID, p: Principal = Depends(current_principal)):
+    await ensure_report_visible(p, report_id)
     async with tenant_session(p.org_id) as db:
         r = (
             await db.execute(
@@ -206,6 +210,7 @@ async def get_report(report_id: uuid.UUID, p: Principal = Depends(current_princi
 
 @router.get("/reports/{report_id}/download")
 async def download(report_id: uuid.UUID, p: Principal = Depends(current_principal)):
+    await ensure_report_visible(p, report_id)
     async with tenant_session(p.org_id) as db:
         r = (
             await db.execute(

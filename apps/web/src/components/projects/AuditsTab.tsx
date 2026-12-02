@@ -1,0 +1,54 @@
+"use client";
+
+import NextLink from "next/link";
+import { useState } from "react";
+import { Button, StatusMessage } from "@a11y/ui";
+import { formatDate } from "@/lib/billing";
+import type { AuditsResponse, Project } from "@/lib/projects";
+import { STATUS_LABEL } from "@/lib/scans";
+import { useApi } from "@/lib/useApi";
+import { Section, td, th } from "./shared";
+
+const PAGE = 25;
+
+export function AuditsTab({ project }: { project: Project }) {
+  const [offset, setOffset] = useState(0);
+  const { data, error } = useApi<AuditsResponse>(`/projects/${project.id}/audits?limit=${PAGE}&offset=${offset}`);
+  if (error) return <StatusMessage>{error.detail}</StatusMessage>;
+  if (!data) return <p role="status">Loading audits.</p>;
+  const canAdd = project.role === "manager" || project.role === "contributor";
+  return (
+    <div className="flex flex-col gap-6">
+      <Section id="audits-h" title="Audits" intro={canAdd ? "To add an audit, run a quick check from the workspace and choose “Save to project” on its results." : "Audits that were saved to this project."}>
+        {canAdd && <p><NextLink href="/workspace#new-scan" className="underline underline-offset-4">Run a quick check</NextLink></p>}
+        <p role="status">{data.total === 0 ? "No audits in this project yet." : `${data.total} ${data.total === 1 ? "audit" : "audits"}.`}</p>
+        {data.scans.length > 0 && (
+          <div className="relative overflow-x-auto">
+            <table className="w-full min-w-[34rem] border-collapse text-left">
+              <caption className="a11y-sr-only">Audits in {project.name}, newest first</caption>
+              <thead><tr><th scope="col" className={th}>Address</th><th scope="col" className={th}>Status</th><th scope="col" className={th}>Pages</th><th scope="col" className={th}>Issues found</th><th scope="col" className={th}>Started</th></tr></thead>
+              <tbody>
+                {data.scans.map((s) => (
+                  <tr key={s.id}>
+                    <th scope="row" className={`${td} font-normal [overflow-wrap:anywhere]`}><NextLink href={`/workspace/scan?id=${s.id}`} className="font-bold underline underline-offset-4 hover:text-accent">{s.url}</NextLink></th>
+                    <td className={td}>{STATUS_LABEL[s.status]}</td>
+                    <td className={td}>{s.pages_scanned}</td>
+                    <td className={td}>{s.status === "SUCCEEDED" ? s.findings_count : "Not available"}</td>
+                    <td className={td}>{formatDate(s.created_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {data.total > PAGE && (
+          <nav aria-label="Pages of audits" className="flex flex-wrap items-center gap-3">
+            <Button variant="secondary" isDisabled={offset === 0} onPress={() => setOffset(Math.max(0, offset - PAGE))}>Previous page</Button>
+            <span>Showing {offset + 1} to {Math.min(offset + PAGE, data.total)} of {data.total}</span>
+            <Button variant="secondary" isDisabled={offset + PAGE >= data.total} onPress={() => setOffset(offset + PAGE)}>Next page</Button>
+          </nav>
+        )}
+      </Section>
+    </div>
+  );
+}

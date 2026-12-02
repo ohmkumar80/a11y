@@ -63,13 +63,24 @@ async def _set(session: AsyncSession, key: str, value: str) -> None:
 
 
 @asynccontextmanager
-async def tenant_session(org_id: uuid.UUID) -> AsyncIterator[AsyncSession]:
-    """Transaction scoped to one organisation. Commits on success, rolls back on error."""
+async def tenant_session(
+    org_id: uuid.UUID, *, user_id: uuid.UUID | None = None, org_admin: bool = False
+) -> AsyncIterator[AsyncSession]:
+    """Transaction scoped to one organisation. Commits on success, rolls back on error.
+
+    ``user_id`` and ``org_admin`` say WHO is acting, for the one table family that depends on it: projects (ADR 0030).
+    A session that gives neither sees only organisation-wide projects, so forgetting them fails closed. They are set by
+    server code from the verified sign-in, never from request input. Workers and sweepers, which act for the whole
+    organisation, pass ``org_admin=True``."""
     if not isinstance(org_id, uuid.UUID):
         raise TypeError("org_id must be a uuid.UUID")
     maker = async_sessionmaker(app_engine(), expire_on_commit=False)
     async with maker() as session, session.begin():
         await _set(session, "app.org_id", str(org_id))
+        if user_id is not None:
+            await _set(session, "app.user_id", str(user_id))
+        if org_admin:
+            await _set(session, "app.org_admin", "true")
         yield session
 
 

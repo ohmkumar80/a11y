@@ -6,6 +6,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Button, ProgressBar, Select, StatusMessage, Table } from "@a11y/ui";
 import { FindingDetails } from "@/components/FindingDetails";
 import { ReportsPanel } from "@/components/ReportsPanel";
+import { SaveToProject } from "@/components/SaveToProject";
 import { VpatStart } from "@/components/VpatStart";
 import { Page } from "@/components/Page";
 import { SeverityBadge, severityStat } from "@/components/SeverityBadge";
@@ -169,6 +170,8 @@ function Results({ id }: { id: string }) {
           </section>
         </>
       )}
+
+      {scan.status !== "FAILED" && scan.status !== "CANCELLED" && <SaveToProject scanId={scan.id} projectId={scan.project_id} onSaved={() => void load()} />}
 
       {done && (
         <p className="a11y-note text-lg">

@@ -21,15 +21,19 @@ is a **project**: one site, with its defaults, its people and its audits.
 - **Roles.** *Viewer* reads results and reports. *Contributor* also runs audits and saves a quick check into the project. *Manager* also edits the project's
   settings and its people. Archiving stays with organisation administrators. A person's seat is unchanged whatever their project roles.
 - **The row-level security rule** has two parts. The existing organisation rule (`organization_id = app_org_id()`) always applies. On `projects` there is
-  also a visibility rule: `visibility = 'organisation'` or `app_is_org_admin()` or a `project_members` row for `app_user_id()`. `project_members` rows are
-  visible through their project. Writes need the organisation rule and either an organisation administrator or a manager of that project; the
-  organisation-administrators-only creation rule is enforced in the API.
+  also a visibility rule: `visibility = 'organisation'` or `app_is_org_admin()` or `app_user_id()` is in `projects.member_ids`. `project_members` rows
+  are visible exactly when their project is. Inserting a project needs an organisation administrator, and nothing deletes one (archive only).
+- **`member_ids` repeats the member list on purpose.** A policy on `projects` that looked into `project_members`, whose own policy looks back at
+  `projects`, is a loop Postgres refuses. So the user ids are copied onto the project row; the API changes both in one transaction and a test checks
+  they agree. Who may *change* a project (manager, contributor, viewer) is checked in the API, not in row-level security.
 - **The session carries the person.** `tenant_session` gains optional `user_id` and `org_admin`, set with `set_config(..., true)` like `app.org_id`.
   A session without them sees no named-people project: it fails closed. Workers and the sweeper are trusted server code acting for the organisation, so
   they open their sessions as organisation administrators; that value is never taken from a request.
 - **Scans inside a project are protected in the API, not in row-level security.** Scan tables keep the organisation rule so workers, the sweeper and the
-  public API are unchanged. Every `/scans` read and write checks `scan_jobs.project_id` against `projects`, which row-level security filters, so a person who
-  cannot see the project gets "not found" for its scans, and lists leave them out. Moving the rule into the scan tables is possible later and is a larger
+  public API are unchanged. Every route that reads a scan, its findings, its pages, its screenshots, its reports or a fix by id checks
+  `scan_jobs.project_id` against `projects`, which row-level security filters, so a person who cannot see the project gets "not found", and lists leave
+  those scans out. VPAT routes are organisation-administrator only, and administrators see every project. An API key acts as the person who made it,
+  without administrator rights, so it follows the same rule. Moving the rule into the scan tables is possible later and is a larger
   change. A test covers it.
 - **Domain verification is reused.** The project's host is looked up in `verified_domains`. The project page shows the status and the guided steps to every
   person who can manage the project; the Verify action stays organisation-administrator only, as for the Workspace domains panel.
