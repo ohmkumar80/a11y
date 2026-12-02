@@ -205,7 +205,7 @@ async def test_viewers_read_contributors_work_and_hidden_projects_stay_hidden(cl
             f"/projects/{pid}/issues/{iid}/comments", json={"body": "On it"}, headers=contrib_h
         )
     ).status_code == 201
-    for method, path in (
+    for _method, path in (
         ("get", f"/projects/{pid}/issues"),
         ("get", f"/projects/{pid}/issues/{iid}"),
         ("get", f"/projects/{pid}/assignees"),
