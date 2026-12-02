@@ -53,3 +53,8 @@ export const LEGAL_LABEL: Record<string, string> = {
   reference: "Reference standard", informational: "Informational",
 };
 export const isActive = (s: ScanStatus) => s === "QUEUED" || s === "RUNNING";
+
+/** The part of an address people recognise: its path and query (the host is the same for every page of a project). */
+export function pagePath(url: string): string {
+  try { const u = new URL(url); return `${u.pathname}${u.search}` || "/"; } catch { return url; }
+}

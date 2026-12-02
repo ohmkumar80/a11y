@@ -16,7 +16,7 @@ import { get } from "@/lib/api";
 import type { ProjectList } from "@/lib/projects";
 import { useApi } from "@/lib/useApi";
 import {
-  CONFIDENCE_LABEL, KIND_LABEL, LEGAL_LABEL, SEVERITY_ICON, SEVERITY_LABEL, STATUS_LABEL, isActive,
+  CONFIDENCE_LABEL, KIND_LABEL, LEGAL_LABEL, SEVERITY_ICON, SEVERITY_LABEL, STATUS_LABEL, isActive, pagePath,
   type Cluster, type Finding, type Kind, type ScanDetail, type Severity,
 } from "@/lib/scans";
 
@@ -39,6 +39,7 @@ function Results({ id }: { id: string }) {
   const [standard, setStandard] = useState<string | null>(null);
   const [kind, setKind] = useState<Kind>("violation");
   const [severity, setSeverity] = useState("all");
+  const [pageId, setPageId] = useState("all");
   const [grouped, setGrouped] = useState(false);
   const [offset, setOffset] = useState(0);
   const [list, setList] = useState<{ total: number; findings?: Finding[]; clusters?: Cluster[] } | null>(null);
@@ -75,9 +76,10 @@ function Results({ id }: { id: string }) {
     if (!done) return;
     const q = new URLSearchParams({ kind, limit: String(PAGE_SIZE), offset: String(offset), standard: standard ?? scan!.summary.standard });
     if (severity !== "all") q.set("severity", severity);
+    if (pageId !== "all") q.set("page_id", pageId);
     if (grouped) q.set("group", "cluster");
     void get<{ total: number; findings?: Finding[]; clusters?: Cluster[] }>(`/scans/${id}/findings?${q}`).then((r) => { if (r.ok) setList(r.data); });
-  }, [done, id, kind, severity, grouped, offset, standard, scan]);
+  }, [done, id, kind, severity, pageId, grouped, offset, standard, scan]);
 
   if (error) return <StatusMessage>{error}</StatusMessage>;
   if (!scan) return <p role="status">Loading scan.</p>;
@@ -145,9 +147,13 @@ function Results({ id }: { id: string }) {
 
           <section aria-labelledby="findings" className="flex flex-col gap-3">
             <h2 id="findings" className="text-xl font-bold">Findings</h2>
-            <div className="grid max-w-3xl gap-4 sm:grid-cols-3">
+            <div className={`grid gap-4 sm:grid-cols-2 ${scan.pages.length > 1 ? "max-w-5xl lg:grid-cols-4" : "max-w-3xl sm:grid-cols-3"}`}>
               <Select label="Show" value={kind} onChange={(k) => { setKind(String(k) as Kind); setOffset(0); }} options={(Object.keys(KIND_LABEL) as Kind[]).map((k) => ({ id: k, label: KIND_LABEL[k] }))} />
               <Select label="Severity" value={severity} onChange={(k) => { setSeverity(String(k)); setOffset(0); }} options={[{ id: "all", label: "All" }, ...SEVERITIES.map((s) => ({ id: s, label: SEVERITY_LABEL[s] }))]} />
+              {scan.pages.length > 1 && (
+                <Select label="Page" value={pageId} onChange={(k) => { setPageId(String(k)); setOffset(0); }}
+                  options={[{ id: "all", label: "All pages" }, ...[...scan.pages].sort((a, b) => a.url.localeCompare(b.url)).map((x) => ({ id: x.id, label: pagePath(x.url) }))]} />
+              )}
               <Select label="Group by" value={grouped ? "cluster" : "none"} onChange={(k) => { setGrouped(k === "cluster"); setOffset(0); }} options={[{ id: "none", label: "Each occurrence" }, { id: "cluster", label: "Root cause (same problem repeated)" }]} />
             </div>
             <p role="status">{list ? `${list.total} ${list.total === 1 ? "result" : "results"}.` : "Loading results."}</p>
@@ -177,6 +183,7 @@ function Results({ id }: { id: string }) {
                   { id: "title", header: "Problem", isRowHeader: true, render: (f) => f.title },
                   { id: "sc", header: "Criteria", render: (f) => (f.criteria.length ? f.criteria.map((c) => c.clause).join(", ") : "Best practice") },
                   { id: "conf", header: "Confidence", render: (f) => `${CONFIDENCE_LABEL[f.confidence].split(":")[0]} (${f.agreement})` },
+                  { id: "pg", header: "Page", render: (f) => <span className="block max-w-[16rem] [overflow-wrap:anywhere]" title={f.page.url}>{pagePath(f.page.url)}</span> },
                   { id: "el", header: "Element", render: (f) => <code className="block max-w-xs [overflow-wrap:anywhere]">{f.element.css}</code> },
                   { id: "d", header: "More", render: (f) => <FindingDetails f={f} scanId={scan.id} /> },
                 ]}
@@ -197,7 +204,7 @@ function Results({ id }: { id: string }) {
 
       {done && (
         <p className="a11y-note text-lg">
-          <NextLink href={`/workspace/scan/workbench?id=${scan.id}`} className="font-bold underline underline-offset-4 hover:text-accent">Open the Fix Workbench</NextLink>
+          <NextLink href={`/workspace/scan/workbench?id=${scan.id}${pageId !== "all" ? `&page=${pageId}` : ""}`} className="font-bold underline underline-offset-4 hover:text-accent">Open the Fix Workbench</NextLink>
           {" "}to go through the problems one by one, with a screenshot and a checked code fix for each.
         </p>
       )}
