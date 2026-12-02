@@ -32,8 +32,8 @@ scan. People asked for one document that covers what was audited, says what it c
 - **The project VPAT** is built from the latest result for every audited page of the project (no age limit; the draft says which results it used and their
   dates). The rules of the existing VPAT stand: automation can suggest "Does Not Support" or "Partially Supports" and never "Supports"; a person edits,
   must explain, and signs off; nothing can be exported before sign-off. Only organisation administrators create, edit, sign off and export VPATs, as today.
-  A project has one VPAT draft per standard and edition; when newer results arrive, a person starts again from the new evidence by rebuilding the draft
-  (the signed copy is kept).
+  A project has one VPAT draft per standard and edition. When newer results arrive, a person reopens the VPAT (which removes the sign-off) and chooses
+  "Rebuild from the latest results", which replaces the drafted rows, including any edits to them, after a warning. A signed-off VPAT cannot be rebuilt.
 - **Visibility.** A project report is visible to the people who can see its project (ADR 0030): the API checks the project before every read, like
   scans. A report needs at least one result; an audit still running, or a project with no results, cannot be reported on.
 
