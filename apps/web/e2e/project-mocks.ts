@@ -264,6 +264,48 @@ export async function mockIssues(page: Page, role: string) {
   return { calls, issues };
 }
 
+
+export const SHARE_TOKEN = "a11yshare_22222222222242228222222222222222_0123456789abcdefghijklmnopqrstuvwxyzABCDEF";
+
+/** Share links: creating and withdrawing them, and what the public page shows. */
+export async function mockShare(page: Page) {
+  const calls: string[] = [];
+  const links = [{ id: "l1", label: "Acme auditors", state: "active", created_at: "2026-11-20T00:00:00Z", expires_at: "2026-12-20T00:00:00Z", last_used_at: "2026-11-25T00:00:00Z", use_count: 3, created_by: "company_admin@example.com" }];
+  await page.route(/\/api\/projects\/[0-9a-f-]{36}\/share-links$/, (r) => {
+    if (r.request().method() === "POST") {
+      const b = r.request().postDataJSON() as { label: string; days: number };
+      calls.push(`create ${b.label} ${b.days}`);
+      links.unshift({ id: "l" + (links.length + 1), label: b.label, state: "active", created_at: "2026-11-28T00:00:00Z", expires_at: "2026-12-28T00:00:00Z", last_used_at: null as unknown as string, use_count: 0, created_by: "company_admin@example.com" });
+      return r.fulfill({ status: 201, json: { id: "lnew", token: SHARE_TOKEN, path: `/share#${SHARE_TOKEN}`, expires_at: "2026-12-28T00:00:00Z", notice: "Copy the link now. It cannot be shown again; if you lose it, withdraw it and make a new one." } });
+    }
+    return r.fulfill({ json: { max_days: 90, max_active: 10, links } });
+  });
+  await page.route(/\/api\/projects\/[0-9a-f-]{36}\/share-links\/[0-9a-z]+$/, (r) => {
+    const id = r.request().url().split("/").pop()!;
+    calls.push("withdraw " + id);
+    const l = links.find((x) => x.id === id);
+    if (l) l.state = "revoked";
+    return r.fulfill({ status: 204, body: "" });
+  });
+  await page.route("**/api/share/*", (r) => {
+    if (r.request().url().includes("invalid")) return r.fulfill({ status: 404, json: { detail: "This link is not valid, has expired or was withdrawn." } });
+    return r.fulfill({ json: {
+      project: { name: "Main site", url: "https://example.com", archived: false, organisation: "Acme Ltd" },
+      link: { label: "Acme auditors", expires_at: "2026-12-20T00:00:00Z" },
+      last_audit: { finished_at: "2026-11-27T01:00:00Z", pages: 12 },
+      issue_counts: { open: 2, fixed: 1, ignored: 0, accepted_risk: 1, open_by_severity: { critical: 1, serious: 1, moderate: 0, minor: 0 } },
+      issues: [
+        { title: "Images need a text alternative", rule: "image-alt", criteria: ["WCAG 1.1.1"], severity: "critical", status: "open", pages_now: 12, first_seen_at: "2026-11-10T00:00:00Z", last_seen_at: "2026-11-26T00:00:00Z" },
+        { title: "Buttons need a name", rule: "button-name", criteria: ["WCAG 4.1.2"], severity: "serious", status: "accepted_risk", pages_now: 3, first_seen_at: "2026-11-10T00:00:00Z", last_seen_at: "2026-11-26T00:00:00Z" },
+      ],
+      reports: [{ id: "pr1", kind: "project_pdf", standard: "WCAG_2_2_AA", created_at: "2026-11-27T01:00:00Z", size_bytes: 120000, pages: 12 }],
+      disclaimer: "Automated tests cover only part of WCAG. This is not a statement of conformance.",
+    } });
+  });
+  await page.route("**/api/share/*/reports/*", (r) => { calls.push("share download"); return r.fulfill({ status: 200, body: "%PDF-1.7 fake", headers: { "content-type": "application/pdf", "content-disposition": 'attachment; filename="a11y-example.com-2026-11-27.pdf"' } }); });
+  return { calls, links };
+}
+
 /** A stateful fake of /projects. The signed-in role decides what the list says you can do. */
 export async function mockProjects(page: Page, role: Exclude<Role, "ANON" | "SUPER_ADMIN" | "REVIEWER"> | string = "COMPANY_ADMIN") {
   const admin = role === "COMPANY_ADMIN";
@@ -336,5 +378,6 @@ export async function mockProjects(page: Page, role: Exclude<Role, "ANON" | "SUP
   const auditMock = await mockAudits(page);
   const reportMock = await mockProjectReports(page, role);
   const issueMock = await mockIssues(page, role);
-  return { calls, projects, pageMock, auditMock, reportMock, issueMock };
+  const shareMock = await mockShare(page);
+  return { calls, projects, pageMock, auditMock, reportMock, issueMock, shareMock };
 }

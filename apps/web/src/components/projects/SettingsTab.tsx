@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Checkbox, Dialog, DialogTrigger, ErrorSummary, Form, Select, StatusMessage, TextArea, TextField, notify } from "@a11y/ui";
 import { useForm } from "@/components/useForm";
 import { del, patch, post, put, putFile } from "@/lib/api";
@@ -10,6 +10,7 @@ import {
 } from "@/lib/projects";
 import type { StandardInfo } from "@/lib/scans";
 import { useApi } from "@/lib/useApi";
+import { formatDate } from "@/lib/billing";
 import { Section, td, th } from "./shared";
 
 type Props = { project: Project; isAdmin: boolean; reload: () => void };
@@ -242,6 +243,69 @@ function SharingSection({ project, canEdit, reload }: { project: Project; canEdi
   );
 }
 
+
+// --- share links -------------------------------------------------------------------------------------------------------
+interface ShareLink { id: string; label: string; state: "active" | "expired" | "revoked"; created_at: string; expires_at: string; last_used_at: string | null; use_count: number; created_by: string | null }
+const STATE_LABEL = { active: "Active", expired: "Expired", revoked: "Withdrawn" } as const;
+
+function ShareSection({ project }: { project: Project }) {
+  const { data, reload } = useApi<{ max_days: number; max_active: number; links: ShareLink[] }>(`/projects/${project.id}/share-links`);
+  const [label, setLabel] = useState("");
+  const [days, setDays] = useState("30");
+  const [fresh, setFresh] = useState<{ url: string; expires_at: string; notice: string } | null>(null);
+  const [message, setMessage] = useState("");
+  const form = useForm();
+  const head = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (fresh) head.current?.focus(); }, [fresh]);
+  return (
+    <Section id="share-h" title="Share links" intro="Give someone outside your organisation, such as an auditor or a client, a read-only view of this project: its health, its issues with their status, and its finished reports. It never shows people, comments, assignees or settings. A link stops working on the date you choose, and you can withdraw it at any time.">
+      {fresh && (
+        <div className="a11y-boxed flex max-w-3xl flex-col gap-3 p-4">
+          <h3 ref={head} tabIndex={-1} className="text-lg font-bold">Your new link: copy it now</h3>
+          <p>{fresh.notice}</p>
+          <p><code className="block select-all rounded border border-border p-3 [overflow-wrap:anywhere]">{fresh.url}</code></p>
+          <p className="text-sm text-fg-muted">It works until {formatDate(fresh.expires_at)}.</p>
+          <div className="flex flex-wrap gap-3">
+            <Button variant="secondary" onPress={async () => { await navigator.clipboard?.writeText(fresh.url); setMessage("Link copied."); }}>Copy link</Button>
+            <Button variant="secondary" onPress={() => { setFresh(null); setMessage("The link is no longer shown."); }}>I have copied it</Button>
+          </div>
+        </div>
+      )}
+      <ErrorSummary errors={form.errors} />
+      <Form className="flex flex-wrap items-end gap-3" onSubmit={async (e) => {
+        e.preventDefault();
+        let made: { token: string; path: string; expires_at: string; notice: string } | null = null;
+        const ok = await form.submit(async () => { const r = await post<{ token: string; path: string; expires_at: string; notice: string }>(`/projects/${project.id}/share-links`, { label, days: Number(days) }); if (r.ok) { made = r.data; return null; } return r.problem; });
+        if (ok && made) { const m = made as { path: string; expires_at: string; notice: string }; setFresh({ url: `${window.location.origin}${m.path}`, expires_at: m.expires_at, notice: m.notice }); setLabel(""); setMessage(""); reload(); }
+      }}>
+        <TextField id="field-label" label="Who is it for?" description="For example the auditor's name" value={label} onChange={setLabel} isRequired error={form.fieldError("label")} />
+        <Select label="Works for" value={days} onChange={(k) => setDays(String(k))} options={[{ id: "7", label: "7 days" }, { id: "30", label: "30 days" }, { id: "90", label: "90 days" }]} />
+        <Button type="submit" isPending={form.submitting} pendingLabel="Creating link">Create link</Button>
+      </Form>
+      <p role="status" className="min-h-6">{message}</p>
+      {data && data.links.length > 0 && (
+        <div className="relative overflow-x-auto">
+          <table className="w-full min-w-[34rem] border-collapse text-left">
+            <caption className="a11y-sr-only">Share links of this project</caption>
+            <thead><tr><th scope="col" className={th}>For</th><th scope="col" className={th}>Status</th><th scope="col" className={th}>Works until</th><th scope="col" className={th}>Opened</th><th scope="col" className={th}>Withdraw</th></tr></thead>
+            <tbody>
+              {data.links.map((l) => (
+                <tr key={l.id}>
+                  <th scope="row" className={`${td} font-normal [overflow-wrap:anywhere]`}>{l.label}{l.created_by ? <span className="block text-sm text-fg-muted">Made by {l.created_by}</span> : null}</th>
+                  <td className={td}>{STATE_LABEL[l.state]}</td>
+                  <td className={td}>{formatDate(l.expires_at)}</td>
+                  <td className={td}>{l.use_count} {l.use_count === 1 ? "time" : "times"}{l.last_used_at ? `, last on ${formatDate(l.last_used_at)}` : ""}</td>
+                  <td className={td}>{l.state === "active" ? <Button variant="secondary" onPress={async () => { const r = await del(`/projects/${project.id}/share-links/${l.id}`); if (r.ok) { setMessage(`The link for ${l.label} was withdrawn. It stopped working at once.`); reload(); } else setMessage(r.problem.detail); }}>Withdraw<span className="a11y-sr-only"> the link for {l.label}</span></Button> : null}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Section>
+  );
+}
+
 // --- archive -----------------------------------------------------------------------------------------------------------
 function ArchiveSection({ project, reload }: Pick<Props, "project" | "reload">) {
   const [problem, setProblem] = useState<string | null>(null);
@@ -299,6 +363,7 @@ export function SettingsTab({ project, isAdmin, reload }: Props) {
       <DomainSection project={project} isAdmin={isAdmin} />
       <DefaultsSection key={project.updated_at} project={project} canEdit={canEdit} reload={reload} />
       <SharingSection key={`s-${project.updated_at}`} project={project} canEdit={canEdit} reload={reload} />
+      {canEdit && project.slug !== "quick-checks" && <ShareSection project={project} />}
       {isAdmin && project.slug !== "quick-checks" && <ArchiveSection project={project} reload={reload} />}
       <ActivitySection project={project} version={project.updated_at} />
     </div>

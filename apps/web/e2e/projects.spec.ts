@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, mockApi, test } from "./fixtures";
-import { ISSUE_ID, NEW_AUDIT_ID, PAGES_SCAN_ID, PARTNER_ID, PROJECT_ID, mockProjects } from "./project-mocks";
+import { ISSUE_ID, NEW_AUDIT_ID, PAGES_SCAN_ID, PARTNER_ID, PROJECT_ID, SHARE_TOKEN, mockProjects } from "./project-mocks";
 import { SCAN_ID } from "./scan-mocks";
 
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
@@ -555,5 +555,74 @@ test("issues: the list and an issue reflow at 320px", async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await page.goto(`/workspace/projects/view?id=${PROJECT_ID}&issue=${ISSUE_ID}`);
   await expect(page.getByRole("heading", { level: 2, name: "Images need a text alternative" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+
+// --- slice E: share links ------------------------------------------------------------------------------------------------------------------
+for (const scheme of ["light", "dark"] as const) {
+  test(`share links: make one, copy it once, see it listed, withdraw it (${scheme})`, async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.emulateMedia({ colorScheme: scheme });
+    await mockApi(page, "COMPANY_ADMIN");
+    const m = await mockProjects(page, "COMPANY_ADMIN");
+    await page.goto(`/workspace/projects/view?id=${PROJECT_ID}&tab=settings`);
+    await expect(page.getByRole("heading", { level: 2, name: "Share links" })).toBeVisible();
+    await expect(page.getByRole("row", { name: /Acme auditors.*Active.*3 times/ })).toBeVisible();
+    await page.getByLabel("Who is it for?").fill("Client reviewer");
+    await page.getByRole("button", { name: "Create link" }).click();
+    const h = page.getByRole("heading", { level: 3, name: "Your new link: copy it now" });
+    await expect(h).toBeFocused();
+    await expect(page.getByText(`/share#${SHARE_TOKEN}`)).toBeVisible();
+    await audit(page, "share link created");
+    await page.getByRole("button", { name: "Copy link" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Link copied." })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`/share#${SHARE_TOKEN}`);
+    await page.getByRole("button", { name: "I have copied it" }).click();
+    await expect(page.getByText(SHARE_TOKEN)).toHaveCount(0); // never shown again
+    await expect(page.getByRole("row", { name: /Client reviewer.*Active/ })).toBeVisible();
+    await page.getByRole("button", { name: "Withdraw the link for Client reviewer" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "The link for Client reviewer was withdrawn. It stopped working at once." })).toBeVisible();
+    await expect(page.getByRole("row", { name: /Client reviewer.*Withdrawn/ })).toBeVisible();
+    expect(m.shareMock.calls).toEqual(expect.arrayContaining(["create Client reviewer 30", expect.stringMatching(/^withdraw /)]));
+  });
+
+  test(`share page: a read-only view with the summary, the issues and the reports (${scheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await mockApi(page, "ANON");
+    const m = await mockProjects(page, "ANON");
+    await page.goto(`/share#${SHARE_TOKEN}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Main site" })).toBeVisible();
+    await expect(page.getByText(/shared by Acme Ltd\. This is a read-only view\. It stops working on/)).toBeVisible();
+    await expect(page.getByText("The latest audit finished on 27 November 2026 and covered 12 pages.")).toBeVisible();
+    await expect(page.getByText("Open issues by severity: 1 critical, 1 serious, 0 moderate, 0 minor.")).toBeVisible();
+    await expect(page.getByRole("row", { name: /Buttons need a name.*Serious.*Accepted risk/ })).toBeVisible();
+    await expect(page.getByText(/not a statement of conformance/)).toBeVisible();
+    // Nothing that could change anything, and nothing about people.
+    await expect(page.getByRole("button", { name: /Save|Assign|Comment|Withdraw|Create/ })).toHaveCount(0);
+    await expect(page.getByText(/@example\.com/)).toHaveCount(0);
+    await audit(page, "share page");
+    await page.getByRole("button", { name: /Download Project report \(PDF\)/ }).click();
+    await expect.poll(() => m.shareMock.calls.includes("share download")).toBe(true);
+    await expect(page.getByRole("status").filter({ hasText: "Project report (PDF) downloaded." })).toBeVisible();
+  });
+}
+
+test("share page: a link that is wrong, expired or withdrawn says so, and an address without a code explains", async ({ page }) => {
+  await mockApi(page, "ANON");
+  await page.goto("/share#invalid-token");
+  await expect(page.getByText(/This link is not valid, has expired or was withdrawn\. Ask the person who sent it for a new link\./)).toBeVisible();
+  await page.goto("/share");
+  await expect(page.getByText(/This address has no link code in it/)).toBeVisible();
+});
+
+test("share links: only managers see the section, and the share page reflows at 320px", async ({ page }) => {
+  await mockApi(page, "STANDARD_USER");
+  await page.goto(`/workspace/projects/view?id=${PROJECT_ID}&tab=settings`);
+  await expect(page.getByRole("heading", { level: 2, name: "Site and verification" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Share links" })).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto(`/share#${SHARE_TOKEN}`);
+  await expect(page.getByRole("row", { name: /Images need a text alternative/ })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
