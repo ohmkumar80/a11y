@@ -27,6 +27,7 @@ from redis.asyncio import Redis
 from sqlalchemy import select, text
 
 from ..api_auth import ApiCaller, any_valid_key, require_scope
+from ..projects import ensure_document_visible
 from ..security import Principal
 from . import documents as documents_router
 from . import project_audits as project_audits_router
@@ -1035,6 +1036,7 @@ async def list_documents(
 async def get_document(
     document_id: uuid.UUID, p: Principal = Depends(require_scope("documents:read"))
 ):
+    await ensure_document_visible(p, document_id)
     return await documents_router.get_one(document_id, p)
 
 
@@ -1053,6 +1055,7 @@ async def get_document(
 async def download_document(
     document_id: uuid.UUID, p: Principal = Depends(require_scope("documents:read"))
 ):
+    await ensure_document_visible(p, document_id)
     return await documents_router.download(document_id, p)
 
 
@@ -1070,6 +1073,7 @@ async def download_document(
 async def delete_document(
     document_id: uuid.UUID, p: Principal = Depends(require_scope("documents:write"))
 ):
+    await ensure_document_visible(p, document_id)
     return await documents_router.delete(document_id, p)
 
 
@@ -1098,6 +1102,7 @@ async def start_document_audit(
         response.headers["Idempotent-Replay"] = "true"
         return idem.replay
     try:
+        await ensure_document_visible(p, document_id)
         out = await documents_router.start_audit(document_id, p)
     except BaseException:
         await idem.finish(None, ok=False)
@@ -1115,6 +1120,7 @@ async def start_document_audit(
 async def list_document_audits(
     document_id: uuid.UUID, p: Principal = Depends(require_scope("documents:read"))
 ):
+    await ensure_document_visible(p, document_id)
     return await documents_router.list_audits(document_id, p)
 
 
@@ -1133,6 +1139,7 @@ async def get_document_audit(
     audit_id: uuid.UUID,
     p: Principal = Depends(require_scope("documents:read")),
 ):
+    await ensure_document_visible(p, document_id)
     return await documents_router.get_audit(document_id, audit_id, p)
 
 

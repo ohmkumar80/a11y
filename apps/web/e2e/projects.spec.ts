@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, mockApi, test } from "./fixtures";
-import { ISSUE_ID, NEW_AUDIT_ID, PAGES_SCAN_ID, PARTNER_ID, PROJECT_ID, SHARE_TOKEN, mockProjects } from "./project-mocks";
+import { DOCS_ID, ISSUE_ID, NEW_AUDIT_ID, PAGES_SCAN_ID, PARTNER_ID, PROJECT_ID, SHARE_TOKEN, mockProjects } from "./project-mocks";
 import { SCAN_ID } from "./scan-mocks";
 
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
@@ -684,4 +684,50 @@ test("schedules: the Audits tab reflows at 320px", async ({ page }) => {
     const box = await b.boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(24);
   }
+});
+
+
+// --- slice E: projects that hold documents ------------------------------------------------------------------------------------------------
+for (const scheme of ["light", "dark"] as const) {
+  test(`documents project: create without an address, then upload and see the documents (${scheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await mockApi(page, "COMPANY_ADMIN");
+    const m = await mockProjects(page, "COMPANY_ADMIN");
+    await page.goto("/workspace/projects/new");
+    await page.getByLabel("Project name").fill("Policies");
+    await expect(page.getByLabel("Site address")).toBeVisible();
+    await page.getByRole("button", { name: /A website What is it for/ }).click();
+    await page.getByRole("option", { name: "Documents" }).click();
+    await expect(page.getByLabel("Site address")).toHaveCount(0);
+    await expect(page.getByText(/needs no site address/)).toBeVisible();
+    await audit(page, "new documents project");
+    await page.getByRole("button", { name: "Create project" }).click();
+    await expect(page).toHaveURL(new RegExp(`/workspace/projects/view\\?id=${DOCS_ID}`));
+    expect(m.docsMock.calls).toContain("create documents no-url");
+    // Only the tabs that apply to documents.
+    await expect(page.getByRole("tablist", { name: "Project sections" }).getByRole("tab")).toHaveText(["Overview", "Documents", "Settings"]);
+    await expect(page.getByText("A project for documents")).toBeVisible();
+    await expect(page.getByRole("status").or(page.getByText("Documents")).first()).toBeVisible();
+    await expect(page.getByText("Add your first document").or(page.getByText(/Some documents have not been checked yet/))).toBeVisible();
+    await audit(page, "documents overview");
+    await page.getByRole("tab", { name: "Documents" }).click();
+    await expect(page.getByRole("heading", { level: 2, name: "Documents in this project" })).toBeVisible();
+    await expect(page.getByRole("row", { name: /handbook\.pdf/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /policy\.pdf/ })).toBeVisible();
+    await audit(page, "documents tab");
+    await page.getByLabel(/Choose a file|File/).first().setInputFiles({ name: "new-policy.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7") });
+    await page.getByRole("button", { name: /^Upload/ }).click();
+    await expect.poll(() => m.docsMock.calls.includes("upload new-policy.pdf")).toBe(true);
+  });
+}
+
+test("documents project: settings hold only what applies, and a viewer cannot upload", async ({ page }) => {
+  await mockApi(page, "STANDARD_USER");
+  await page.goto(`/workspace/projects/view?id=${DOCS_ID}&tab=settings`);
+  await expect(page.getByRole("heading", { level: 2, name: "Project details" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Site and verification" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Share links" })).toHaveCount(0);
+  await page.goto(`/workspace/projects/view?id=${DOCS_ID}&tab=documents`);
+  await expect(page.getByText(/Contributors and managers can add documents/)).toBeVisible();
+  await expect(page.getByRole("row", { name: /handbook\.pdf/ })).toBeVisible();
 });

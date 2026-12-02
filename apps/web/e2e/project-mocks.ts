@@ -9,6 +9,7 @@ export const NEW_AUDIT_ID = "99999999-aaaa-4bbb-8ccc-999999999999";
 export const PROJECT_VPAT_ID = "abababab-aaaa-4bbb-8ccc-abababababab";
 export const ISSUE_ID = "cdcdcdcd-aaaa-4bbb-8ccc-cdcdcdcdcdcd";
 export const ISSUE2_ID = "dededede-aaaa-4bbb-8ccc-dededededede";
+export const DOCS_ID = "efefefef-aaaa-4bbb-8ccc-efefefefefef";
 export const OLD_ID = "66666666-aaaa-4bbb-8ccc-666666666666";
 
 const none = { attention: "none_yet", last_audit_id: null, last_audit_at: null, pages_audited: null, issues: { critical: 0, serious: 0, moderate: 0, minor: 0, total: 0 } };
@@ -339,6 +340,44 @@ export async function mockSchedules(page: Page, role: string) {
   return { calls, schedules, role };
 }
 
+
+const DOC = (id: string, filename: string, status: string, audited: boolean) => ({
+  id, filename, kind: "pdf", size_bytes: 2_411_724, status, reject_detail: null, page_count: status === "CLEAN" ? 12 : null,
+  created_at: "2026-11-28T08:00:00Z", expires_at: "2026-12-28T08:00:00Z", ready: status === "CLEAN", derived_from: null, latest_review: null,
+  latest_audit: audited ? { id: "a1", document_id: id, standard: "PDF_UA_1", status: "SUCCEEDED", pages: 12, error_code: null, error_detail: null, created_at: "2026-11-28T09:00:00Z", finished_at: "2026-11-28T09:00:20Z",
+    summary: { standard: "PDF/UA-1", verdict: "problems_found", findings: 3, by_severity: { critical: 1, serious: 1, moderate: 1, minor: 0 }, needs_a_person: 1, rules_passed: 90, rules_failed: 3, caveat: "Automated checks find only part of what makes a PDF accessible.", facts: { pages: 12 } } } : null,
+});
+
+/** A project for documents: its page, its documents and an upload. */
+export async function mockDocumentsProject(page: Page, role: string) {
+  const calls: string[] = [];
+  const admin = role === "COMPANY_ADMIN";
+  const project = {
+    id: DOCS_ID, name: "Policies", slug: "policies", type: "documents", url: null, host: null, standards: ["WCAG_2_2_AA"], crawl_settings: {}, product_info: {}, branding: {},
+    has_logo: false, visibility: "organisation", archived: false, archived_at: null, created_at: "2026-11-20T00:00:00Z", updated_at: "2026-11-27T00:00:00Z",
+    role: admin ? "manager" : "viewer", member_count: 0, audit_count: 0, document_count: 2, health: { attention: "none_yet", last_audit_id: null, last_audit_at: null, pages_audited: null, issues: { critical: 0, serious: 0, moderate: 0, minor: 0, total: 0 } },
+  };
+  const docs = [DOC("d1", "handbook.pdf", "CLEAN", true), DOC("d2", "policy.pdf", "CLEAN", false)];
+  await page.route(new RegExp(`/api/projects/${DOCS_ID}$`), (r) => r.fulfill({ json: project }));
+  await page.route(new RegExp(`/api/projects/${DOCS_ID}/documents(\\?.*)?$`), (r) => {
+    if (r.request().method() === "POST") {
+      const name = new URL(r.request().url()).searchParams.get("filename") ?? "x.pdf";
+      calls.push("upload " + name);
+      docs.push(DOC("d" + (docs.length + 1), name, "UPLOADED", false));
+      return r.fulfill({ status: 202, json: DOC("dnew", name, "UPLOADED", false) });
+    }
+    return r.fulfill({ json: { type: "documents", documents: docs, counts: { total: docs.length, ready: docs.filter((d) => d.ready).length, audited: docs.filter((d) => d.latest_audit).length, rejected: 0 } } });
+  });
+  await page.route("**/api/projects", (r) => {
+    if (r.request().method() !== "POST") return r.fallback();
+    const b = r.request().postDataJSON() as { type?: string; url?: string };
+    calls.push(`create ${b.type} ${b.url ?? "no-url"}`);
+    if (b.type === "documents") return r.fulfill({ status: 201, json: { id: DOCS_ID, slug: "policies" } });
+    return r.fallback();
+  });
+  return { calls };
+}
+
 /** A stateful fake of /projects. The signed-in role decides what the list says you can do. */
 export async function mockProjects(page: Page, role: Exclude<Role, "ANON" | "SUPER_ADMIN" | "REVIEWER"> | string = "COMPANY_ADMIN") {
   const admin = role === "COMPANY_ADMIN";
@@ -413,5 +452,6 @@ export async function mockProjects(page: Page, role: Exclude<Role, "ANON" | "SUP
   const issueMock = await mockIssues(page, role);
   const shareMock = await mockShare(page);
   const scheduleMock = await mockSchedules(page, role);
-  return { calls, projects, pageMock, auditMock, reportMock, issueMock, shareMock, scheduleMock };
+  const docsMock = await mockDocumentsProject(page, role);
+  return { calls, projects, pageMock, auditMock, reportMock, issueMock, shareMock, scheduleMock, docsMock };
 }

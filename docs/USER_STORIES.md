@@ -30,11 +30,11 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 
 | Status | Stories |
 |---|---|
-| Done | 133 |
+| Done | 140 |
 | Partly | 14 |
 | Not started | 30 |
 | Deferred | 27 |
-| Later | 77 |
+| Later | 70 |
 | **Total** | **281** |
 
 | Epic | Done | Partly | Not started | Deferred | Later |
@@ -64,7 +64,7 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 | E23. Enterprise security: own storage and own models (plan 3.22), first priority of Phase 2 | 12 | 2 | 0 | 0 | 4 |
 | E24. AI tools hub (plan 3.23) | 12 | 0 | 1 | 0 | 2 |
 | E25. AI cost and usage visibility (plan 3.24) | 1 | 2 | 8 | 0 | 9 |
-| E26. Projects, page discovery and one consolidated report (plan 3.25) | 25 | 0 | 0 | 0 | 8 |
+| E26. Projects, page discovery and one consolidated report (plan 3.25) | 32 | 0 | 0 | 0 | 1 |
 
 **What the numbers say.** The large Phase 1 features that need no outside input are built. The stories still open for Phase 1 are Razorpay billing and `price_quote`, the items that need a person (a specialist, an accountant, counsel, a human audit, the owner's decisions), and a list of small gaps (organisation logo, removing a team member, mark-as-fixed in the Workbench, a dead-letter queue, tracing and metrics, and similar). Phases 2 to 5 have not started, by design.
 
@@ -453,7 +453,7 @@ Slice 1 is built next, with the Enterprise security track (E23). Slice 2 comes w
 
 ## E26. Projects, page discovery and one consolidated report (plan 3.25)
 
-Built as the second priority track, before logged-in journeys, the browser extension and scheduled monitoring. Slices A to D come first; slice E follows.
+Built as the second priority track, before logged-in journeys, the browser extension and scheduled monitoring. Slices A to E are built (2026-12-03); the only story left is US-358 (members creating projects), which is a later option.
 
 | ID | As a | I want | So that | Stage | Status | Notes |
 |---|---|---|---|---|---|---|
@@ -483,10 +483,10 @@ Built as the second priority track, before logged-in journeys, the browser exten
 | US-373 | Org admin | a project-level VPAT draft built from all audited pages, with sign-off | I do not produce one per scan | 2 | Done | Slice D. Same human sign-off rule as today; built from the latest result of every audited page; rebuilding needs the VPAT reopened and replaces the drafted rows (ADR 0033) |
 | US-374 | Org admin | the project's branding and product details on the report cover | the report looks like ours | 2 | Done | Slice D.  |
 | US-375 | Business owner | the consolidated PDF to pass the PDF/UA check and the Word file the structure check | our own reports are accessible | 2 | Done | Slice D. veraPDF gate, as today |
-| US-376 | Member | issues grouped by root cause across audits, with open, fixed, ignored and accepted-risk status that carries into the next audit | triage is done once | 2 | Later | Slice E. Issue fingerprint |
-| US-377 | Member | to assign an issue to a colleague and comment on it, with a notification | we fix things together | 2 | Later | Slice E.  |
-| US-378 | Member | fix suggestions to be reused when the same issue shows up again | we do not pay for the same fix twice | 2 | Later | Slice E.  |
-| US-379 | Org admin | a read-only share link with an expiry for an auditor or client | I can share results without adding a user | 2 | Later | Slice E. Revocable |
-| US-380 | Org admin | to schedule a re-audit of chosen pages and see what changed since last time | I can watch progress | 2 | Later | Slice E. Connects to monitoring in Phase 2 |
-| US-381 | Developer | `/v1/projects`, pages, audits and reports endpoints | I can automate project work | 2 | Later | Slice E.  |
-| US-382 | Org admin | projects to hold documents and mobile apps as well as websites | one project covers one product | 2 | Later | Slice E. Project type; follows the document and mobile phases |
+| US-376 | Member | issues grouped by root cause across audits, with open, fixed, ignored and accepted-risk status that carries into the next audit | triage is done once | 2 | Done | Slice E. An issue is one problem per project (rule plus element selector); fixed only when every page it was on has been audited again and is clean; ignored and accepted risk need a reason and carry into the next audit (ADR 0034) |
+| US-377 | Member | to assign an issue to a colleague and comment on it, with a notification | we fix things together | 2 | Done | Slice E.  |
+| US-378 | Member | fix suggestions to be reused when the same issue shows up again | we do not pay for the same fix twice | 2 | Done | Slice E.  |
+| US-379 | Org admin | a read-only share link with an expiry for an auditor or client | I can share results without adding a user | 2 | Done | Slice E. Revocable |
+| US-380 | Org admin | to schedule a re-audit of chosen pages and see what changed since last time | I can watch progress | 2 | Done | Slice E. Daily, weekly or monthly; each run is an ordinary audit of the chosen pages, started as the person who set it up; skipped runs are recorded and the person told. Wider monitoring (many sites, alerts) stays in Phase 2 |
+| US-381 | Developer | `/v1/projects`, pages, audits and reports endpoints | I can automate project work | 2 | Done | Slice E.  |
+| US-382 | Org admin | projects to hold documents and mobile apps as well as websites | one project covers one product | 2 | Done | Slice E. A project is for a website or for documents (ADR 0034). Mobile apps have no audit yet, so there is no mobile type until their phase |

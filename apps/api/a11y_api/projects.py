@@ -131,6 +131,22 @@ async def ensure_vpat_visible(p: Principal, vpat_id: uuid.UUID) -> None:
     )
 
 
+async def ensure_document_visible(p: Principal, doc_id: uuid.UUID) -> None:
+    """A document kept in a project follows that project's visibility (ADR 0034). A document that does not exist is left for the route to
+    answer, so this never reveals that a hidden document is there."""
+    async with psession(p) as db:
+        row = (
+            await db.execute(text("SELECT project_id FROM documents WHERE id=:i"), {"i": doc_id})
+        ).first()
+        if row is None or row.project_id is None:
+            return
+        ok = (
+            await db.execute(text("SELECT 1 FROM projects WHERE id=:p"), {"p": row.project_id})
+        ).first()
+    if ok is None:
+        raise problem(404, "We could not find that document.")
+
+
 async def ensure_fix_visible(p: Principal, fix_id: uuid.UUID) -> None:
     await _exists(
         p,

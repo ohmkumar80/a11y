@@ -434,8 +434,8 @@ class ScanJob(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Projects (ADR 0030 to 0034)
     project_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="SET NULL")
-    )
+        UUID(as_uuid=True)
+    )  # foreign key in migration 0028
     parent_scan_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("scan_jobs.id", ondelete="SET NULL")
     )
@@ -888,6 +888,8 @@ class Document(Base):
         ForeignKey("organizations.id", ondelete="CASCADE"), index=True
     )
     filename: Mapped[str] = mapped_column(String(160))
+    # A documents project holds it (ADR 0034). The foreign key is in the migration; projects have no ORM class, so it is not repeated here.
+    project_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     kind: Mapped[str] = mapped_column(String(8))
     size_bytes: Mapped[int] = mapped_column(BigInteger)
     sha256: Mapped[str] = mapped_column(String(64))

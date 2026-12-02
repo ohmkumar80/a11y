@@ -31,12 +31,25 @@ from a11y_core.org_storage import OwnStorageError
 from a11y_core.storage import StorageError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from ..deps import current_principal, ensure_flag
+from ..projects import ensure_document_visible, psession
 from ..security import Principal
 
-router = APIRouter(prefix="/documents", tags=["documents"])
+
+async def _document_gate(request: Request, p: Principal = Depends(current_principal)) -> None:
+    """Every route that names a document (``/documents/{doc_id}...``) first checks that, if the document is kept in a project, the person can see that
+    project (ADR 0034). One place, so no route can forget it."""
+    doc_id = request.path_params.get("doc_id")
+    if doc_id:
+        try:
+            await ensure_document_visible(p, uuid.UUID(str(doc_id)))
+        except ValueError:
+            return  # not an id: the route's own validation answers
+
+
+router = APIRouter(prefix="/documents", tags=["documents"], dependencies=[Depends(_document_gate)])
 MIME = {
     "pdf": "application/pdf",
     "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -169,6 +182,13 @@ async def policy(p: Principal = Depends(current_principal)):
 
 @router.post("", status_code=status.HTTP_202_ACCEPTED)
 async def upload(request: Request, filename: str, p: Principal = Depends(current_principal)):
+    return await receive_upload(request, filename, p, None)
+
+
+async def receive_upload(
+    request: Request, filename: str, p: Principal, project_id: uuid.UUID | None
+) -> dict:
+    """Read an uploaded file from the request and accept it, optionally into a documents project."""
     await ensure_flag("documents", p)
     up = await documents.upload_policy(p.org_id)
     if not up.enabled:
@@ -189,7 +209,9 @@ async def upload(request: Request, filename: str, p: Principal = Depends(current
                 413, f"That file is larger than the {cap // 1048576} MB limit.", code="too_large"
             )
     try:
-        doc = await documents.accept_upload(p.org_id, p.user_id, filename, bytes(buf))
+        doc = await documents.accept_upload(
+            p.org_id, p.user_id, filename, bytes(buf), project_id=project_id
+        )
     except documents.UploadRefused as r:
         headers = {"Retry-After": str(r.extra["retry_after"])} if "retry_after" in r.extra else None
         raise HTTPException(
@@ -205,11 +227,16 @@ async def upload(request: Request, filename: str, p: Principal = Depends(current
 @router.get("")
 async def list_documents(limit: int = 50, p: Principal = Depends(current_principal)):
     await ensure_flag("documents", p)
-    async with tenant_session(p.org_id) as db:
+    async with psession(p) as db:
         rows = (
             await db.execute(
                 select(Document)
                 .where(Document.status != DocumentStatus.DELETED)
+                .where(
+                    text(
+                        "(documents.project_id IS NULL OR EXISTS (SELECT 1 FROM projects pr WHERE pr.id = documents.project_id))"
+                    )
+                )
                 .order_by(Document.created_at.desc())
                 .limit(max(1, min(limit, 200)))
             )

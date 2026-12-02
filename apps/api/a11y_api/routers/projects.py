@@ -43,7 +43,10 @@ ROLE = "^(manager|contributor|viewer)$"
 # --- shapes ----------------------------------------------------------------------------------------------------------------------
 class ProjectIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
-    url: str = Field(max_length=2048)
+    type: str = Field("website", pattern="^(website|documents)$")
+    url: str | None = Field(
+        None, max_length=2048, description="The site address; a documents project has none"
+    )
     visibility: str = Field("organisation", pattern=VISIBILITY)
 
     @field_validator("name")
@@ -163,6 +166,7 @@ SELECT p.id, p.name, p.slug, p.type, p.base_url, p.host, p.standards, p.crawl_se
        m.role AS my_role,
        (SELECT count(*) FROM project_members x WHERE x.project_id = p.id) AS member_count,
        (SELECT count(*) FROM scan_jobs a WHERE a.project_id = p.id) AS audit_count,
+       (SELECT count(*) FROM documents d WHERE d.project_id = p.id AND d.status <> 'DELETED') AS document_count,
        ls.id AS last_audit_id, ls.finished_at AS last_audit_at, ls.pages_scanned AS last_audit_pages,
        coalesce(c.critical, 0) AS critical, coalesce(c.serious, 0) AS serious,
        coalesce(c.moderate, 0) AS moderate, coalesce(c.minor, 0) AS minor, coalesce(c.total, 0) AS total
@@ -189,6 +193,7 @@ def _list_json(r, admin: bool) -> dict:
         **_project_json(r, role),
         "member_count": r.member_count,
         "audit_count": r.audit_count,
+        "document_count": r.document_count,
         "health": {
             "attention": _attention(r.critical, r.serious, r.total, r.last_audit_id is not None),
             "last_audit_id": str(r.last_audit_id) if r.last_audit_id else None,
@@ -232,18 +237,22 @@ async def list_projects(
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_project(body: ProjectIn, p: Principal = Depends(require_company_admin)):
     await ensure_flag("projects", p)
-    url = urldefrag(body.url.strip())[0]
-    if "://" not in url:
-        url = f"https://{url}"
-    try:
-        scheme, host, port = parse_url(url)
-    except BlockedTarget as e:
-        raise problem(422, e.message, "url", code=e.code) from None
-    parts = urlsplit(url)
-    default_port = 443 if scheme == "https" else 80
-    base_url = (
-        f"{scheme}://{host}{'' if port == default_port else f':{port}'}{parts.path.rstrip('/')}"
-    )
+    base_url = host = None
+    if body.type == "website":
+        if not (body.url or "").strip():
+            raise problem(422, "Enter the site address, for example https://example.com.", "url")
+        url = urldefrag(body.url.strip())[0]
+        if "://" not in url:
+            url = f"https://{url}"
+        try:
+            scheme, host, port = parse_url(url)
+        except BlockedTarget as e:
+            raise problem(422, e.message, "url", code=e.code) from None
+        parts = urlsplit(url)
+        default_port = 443 if scheme == "https" else 80
+        base_url = (
+            f"{scheme}://{host}{'' if port == default_port else f':{port}'}{parts.path.rstrip('/')}"
+        )
     pid = uuid.uuid4()
     async with psession(p) as db:
         sub = await billing.require_writable(db, lock=True)
@@ -264,14 +273,15 @@ async def create_project(body: ProjectIn, p: Principal = Depends(require_company
             slug = f"{base}-{n}"
         await db.execute(
             text(
-                "INSERT INTO projects (id, organization_id, name, slug, base_url, host, standards, visibility, created_by) "
-                "VALUES (:i, :o, :n, :s, :u, :h, :st, :v, :c)"
+                "INSERT INTO projects (id, organization_id, name, slug, type, base_url, host, standards, visibility, created_by) "
+                "VALUES (:i, :o, :n, :s, :ty, :u, :h, :st, :v, :c)"
             ),
             {
                 "i": pid,
                 "o": p.org_id,
                 "n": body.name,
                 "s": slug,
+                "ty": body.type,
                 "u": base_url,
                 "h": host,
                 "st": [DEFAULT_STANDARD],
@@ -279,7 +289,9 @@ async def create_project(body: ProjectIn, p: Principal = Depends(require_company
                 "c": p.user_id,
             },
         )
-        _audit(db, p, "project.create", pid, name=body.name, visibility=body.visibility)
+        _audit(
+            db, p, "project.create", pid, name=body.name, visibility=body.visibility, type=body.type
+        )
     return {"id": str(pid), "slug": slug}
 
 

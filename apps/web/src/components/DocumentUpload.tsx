@@ -10,7 +10,7 @@ import { useForm } from "./useForm";
 
 /** Choose a file and send it. The limits come from the server (an administrator can change them per plan), so the
  *  form explains them before anything is sent; the server is still the one that enforces them. */
-export function DocumentUpload({ onUploaded }: { onUploaded: () => void }) {
+export function DocumentUpload({ onUploaded, projectId }: { onUploaded: () => void; projectId?: string }) {
   const policy = useApi<UploadPolicy>("/documents/policy");
   const [file, setFile] = useState<File | null>(null);
   const [message, setMessage] = useState("");
@@ -45,7 +45,7 @@ export function DocumentUpload({ onUploaded }: { onUploaded: () => void }) {
           setMessage("");
           setStructured(null);
           const ok = await form.submit(async () => {
-            const r = await postFile(`/documents?filename=${encodeURIComponent(file.name)}`, file);
+            const r = await postFile(`${projectId ? `/projects/${projectId}/documents` : "/documents"}?filename=${encodeURIComponent(file.name)}`, file);
             if (r.ok) return null;
             setStructured(r.problem);
             return { ...r.problem, field: "file" };

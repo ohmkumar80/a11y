@@ -24,8 +24,10 @@ function AuditLine({ d }: { d: DocumentRow }) {
 }
 
 /** A native table, not the grid component: the buttons in it must be reachable with the Tab key. */
-export function DocumentsList({ refreshKey }: { refreshKey: number }) {
-  const { data, error, reload } = useApi<DocumentRow[]>("/documents");
+export function DocumentsList({ refreshKey, projectId }: { refreshKey: number; projectId?: string }) {
+  const raw = useApi<DocumentRow[] | { documents: DocumentRow[] }>(projectId ? `/projects/${projectId}/documents` : "/documents");
+  const { error, reload } = raw;
+  const data = raw.data ? (Array.isArray(raw.data) ? raw.data : raw.data.documents) : null;
   const [message, setMessage] = useState("");
   const [quota, setQuota] = useState<Problem | null>(null);
   const waiting = data?.some((d) => isWaiting(d) || reviewActive(d.latest_review?.status));

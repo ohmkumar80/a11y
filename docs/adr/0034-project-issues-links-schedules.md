@@ -46,5 +46,8 @@ sees the projects that person can see.
 `type` is `website` or `documents`. A documents project holds uploaded documents (PDF, Word, PowerPoint) and shows their results; it has no site
 address, pages, discovery or consolidated report. Mobile apps have no audit engine yet, so there is no mobile type until their phase.
 
+Every route that names a document first checks that, if the document is kept in a project, the person can see that project; the public API does the same. A fixed
+copy stays in its source's project. Uploading into a project is built; moving a document that already exists into one is not.
+
 ## Not decided here
-Webhooks for issue events, issue comments through the API, and mentions.
+Webhooks for issue events, issue comments through the API, mentions, and moving an existing document into a project.

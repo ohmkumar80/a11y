@@ -11,6 +11,7 @@ import { useApi } from "@/lib/useApi";
 import { AuditsTab } from "./AuditsTab";
 import { OverviewTab } from "./OverviewTab";
 import { PagesTab } from "./PagesTab";
+import { DocumentsOverview, DocumentsTab } from "./DocumentsTab";
 import { IssuesTab } from "./IssuesTab";
 import { ReportsTab } from "./ReportsTab";
 import { SettingsTab } from "./SettingsTab";
@@ -36,9 +37,20 @@ export function ProjectView({ id, user }: { id: string; user: User }) {
   if (!project) return <Page title="Loading project"><p role="status">Loading the project.</p></Page>;
   const isAdmin = user.role === "COMPANY_ADMIN";
   return (
-    <Page title={project.name} intro={`${project.url ?? "Audits started without a project"} · ${VISIBILITY_LABEL[project.visibility]} can see it${project.role ? ` · Your role: ${ROLE_LABEL[project.role].toLowerCase()}` : ""}${project.archived ? " · Archived" : ""}`}>
+    <Page title={project.name} intro={`${project.type === "documents" ? "A project for documents" : (project.url ?? "Audits started without a project")} · ${VISIBILITY_LABEL[project.visibility]} can see it${project.role ? ` · Your role: ${ROLE_LABEL[project.role].toLowerCase()}` : ""}${project.archived ? " · Archived" : ""}`}>
       <p><NextLink href="/workspace/projects" className="underline">All projects</NextLink></p>
-      <Tabs
+      {project.type === "documents" ? (
+        <Tabs
+          label="Project sections"
+          defaultSelectedKey={tab && ["overview", "documents", "settings"].includes(tab) ? tab : "overview"}
+          items={[
+            { id: "overview", label: "Overview", content: <DocumentsOverview project={project} /> },
+            { id: "documents", label: "Documents", content: <DocumentsTab project={project} /> },
+            { id: "settings", label: "Settings", content: <SettingsTab project={project} isAdmin={isAdmin} reload={() => void reload()} /> },
+          ]}
+        />
+      ) : (
+        <Tabs
         label="Project sections"
         defaultSelectedKey={tab && TABS.includes(tab) ? tab : "overview"}
         items={[
@@ -50,6 +62,7 @@ export function ProjectView({ id, user }: { id: string; user: User }) {
           { id: "settings", label: "Settings", content: <SettingsTab project={project} isAdmin={isAdmin} reload={() => void reload()} /> },
         ]}
       />
+      )}
     </Page>
   );
 }

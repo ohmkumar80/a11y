@@ -163,6 +163,25 @@ function DefaultsSection({ project, canEdit, reload }: { project: Project; canEd
   );
 }
 
+// --- a documents project has a name and people, and nothing that belongs to a site ----------------------------------------
+function NameSection({ project, canEdit, reload }: { project: Project; canEdit: boolean; reload: () => void }) {
+  const [name, setName] = useState(project.name);
+  const form = useForm();
+  return (
+    <Section id="defaults-h" title="Project details" intro={canEdit ? "The name people see. Documents are checked against the standard for their kind; there is nothing else to set." : "Only a manager of this project or an administrator can change these."}>
+      <ErrorSummary errors={form.errors} />
+      <Form className="flex flex-col gap-4" onSubmit={async (e) => {
+        e.preventDefault();
+        const ok = await form.submit(async () => { const r = await patch(`/projects/${project.id}`, { name }); return r.ok ? null : r.problem; });
+        if (ok) { notify({ title: "Project saved", kind: "success" }); reload(); }
+      }}>
+        <TextField id="field-name" label="Project name" value={name} onChange={setName} isReadOnly={!canEdit} isRequired error={form.fieldError("name")} />
+        {canEdit && <div><Button type="submit" isPending={form.submitting} pendingLabel="Saving">Save</Button></div>}
+      </Form>
+    </Section>
+  );
+}
+
 // --- sharing -----------------------------------------------------------------------------------------------------------
 function SharingSection({ project, canEdit, reload }: { project: Project; canEdit: boolean; reload: () => void }) {
   const { data, reload: reloadMembers } = useApi<MembersResponse>(`/projects/${project.id}/members`);
@@ -360,10 +379,10 @@ export function SettingsTab({ project, isAdmin, reload }: Props) {
   return (
     <div className="flex flex-col gap-10">
       {project.archived && <StatusMessage>This project is archived and read-only.</StatusMessage>}
-      <DomainSection project={project} isAdmin={isAdmin} />
-      <DefaultsSection key={project.updated_at} project={project} canEdit={canEdit} reload={reload} />
+      {project.type === "website" && <DomainSection project={project} isAdmin={isAdmin} />}
+      {project.type === "website" ? <DefaultsSection key={project.updated_at} project={project} canEdit={canEdit} reload={reload} /> : <NameSection key={project.updated_at} project={project} canEdit={canEdit} reload={reload} />}
       <SharingSection key={`s-${project.updated_at}`} project={project} canEdit={canEdit} reload={reload} />
-      {canEdit && project.slug !== "quick-checks" && <ShareSection project={project} />}
+      {canEdit && project.type === "website" && project.slug !== "quick-checks" && <ShareSection project={project} />}
       {isAdmin && project.slug !== "quick-checks" && <ArchiveSection project={project} reload={reload} />}
       <ActivitySection project={project} version={project.updated_at} />
     </div>

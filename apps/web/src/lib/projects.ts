@@ -16,11 +16,11 @@ export interface ProductInfo { name?: string; version?: string; contact?: string
 export interface Branding { report_title?: string; organisation_name?: string }
 
 export interface Project {
-  id: string; name: string; slug: string; type: "website"; url: string | null; host: string | null;
+  id: string; name: string; slug: string; type: "website" | "documents"; url: string | null; host: string | null;
   standards: string[]; crawl_settings: Partial<CrawlSettings>; product_info: ProductInfo; branding: Branding;
   has_logo: boolean; visibility: Visibility; archived: boolean; archived_at: string | null;
   created_at: string; updated_at: string; role: ProjectRole | null;
-  member_count: number; audit_count: number; health: Health;
+  member_count: number; audit_count: number; document_count: number; health: Health;
 }
 export interface ProjectList { can_create: boolean; projects: Project[] }
 
@@ -168,3 +168,5 @@ export interface Schedule {
   changes: { new: number; no_longer_found: number; found_again: number } | null;
 }
 export const FREQUENCY_LABEL = { daily: "Every day", weekly: "Every week", monthly: "Every month" } as const;
+
+export const TYPE_LABEL = { website: "A website", documents: "Documents" } as const;
