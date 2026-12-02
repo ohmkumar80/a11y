@@ -131,3 +131,31 @@ export interface ScopePreview {
   mode: string; days: number | null; pages_found: number; results: number; audits: number; first_at: string | null; last_at: string | null; stale: number;
 }
 export interface ProjectVpat { id: string; standard: string; edition: string; status: "DRAFT" | "SIGNED_OFF"; updated_at: string; pages: number; audits: number }
+
+// --- issues (slice E) ----------------------------------------------------------------------------------------------------------------
+export type IssueStatus = "open" | "fixed" | "ignored" | "accepted_risk";
+export interface Issue {
+  id: string; rule: string; title: string; criteria: string[]; severity: Severity; status: IssueStatus; status_note: string | null;
+  assignee: { id: string; email: string } | null; first_seen_at: string; last_seen_at: string; fixed_at: string | null;
+  pages_now: number; pages_ever: number; first_audit_id: string | null; last_audit_id: string | null;
+}
+export interface IssueList {
+  total: number; issues: Issue[];
+  counts: Record<IssueStatus | "all" | "mine", number>;
+  last_audit: Partial<Record<"detected" | "resolved" | "reopened", number>>;
+}
+export interface IssueEvent { id: string; kind: "detected" | "resolved" | "reopened" | "status" | "assigned" | "comment"; actor: string | null; audit_id: string | null; detail: Record<string, string | number | null>; at: string }
+export interface IssueDetail extends Issue {
+  pages: Array<{ url: string; found: boolean; first_seen_at: string; last_seen_at: string }>;
+  events: IssueEvent[];
+  example: { html: string; css: string; message: string; url: string; scan_id: string; finding_id: string } | null;
+  fix: { id: string; fixed_html: string; original_html: string; explanation: string; made_at: string | null; scan_id: string; finding_id: string; reused: boolean } | null;
+  guidance: { summary: string; steps: string[]; draft: boolean } | null;
+}
+export const ISSUE_STATUS_LABEL: Record<IssueStatus, string> = { open: "Open", fixed: "Fixed", ignored: "Ignored", accepted_risk: "Accepted risk" };
+export const ISSUE_STATUS_HELP: Record<IssueStatus, string> = {
+  open: "Still a problem to fix.",
+  fixed: "Not found on any page it was on, after those pages were audited again.",
+  ignored: "Not going to be fixed; a reason is kept.",
+  accepted_risk: "Known and accepted by the organisation; a reason is kept.",
+};

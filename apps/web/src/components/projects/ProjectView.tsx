@@ -9,9 +9,9 @@ import type { User } from "@/lib/api";
 import { ROLE_LABEL, VISIBILITY_LABEL, type Project } from "@/lib/projects";
 import { useApi } from "@/lib/useApi";
 import { AuditsTab } from "./AuditsTab";
-import { ComingSoon } from "./ComingSoon";
 import { OverviewTab } from "./OverviewTab";
 import { PagesTab } from "./PagesTab";
+import { IssuesTab } from "./IssuesTab";
 import { ReportsTab } from "./ReportsTab";
 import { SettingsTab } from "./SettingsTab";
 
@@ -19,7 +19,9 @@ const TABS = ["overview", "pages", "audits", "issues", "reports", "settings"];
 
 export function ProjectView({ id, user }: { id: string; user: User }) {
   const { data: project, error, reload } = useApi<Project>(`/projects/${id}`);
-  const tab = useSearchParams().get("tab");
+  const params = useSearchParams();
+  const issue = params.get("issue");
+  const tab = params.get("tab") ?? (issue ? "issues" : null);
   // Pages chosen on the Pages tab stay chosen while the person looks at another tab, so a report can cover exactly those pages.
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const chosen = useMemo(() => [...selected], [selected]);
@@ -43,7 +45,7 @@ export function ProjectView({ id, user }: { id: string; user: User }) {
           { id: "overview", label: "Overview", content: <OverviewTab project={project} /> },
           { id: "pages", label: "Pages", content: <PagesTab project={project} reload={() => void reload()} selected={selected} setSelectedRaw={setSelected} /> },
           { id: "audits", label: "Audits", content: <AuditsTab project={project} /> },
-          { id: "issues", label: "Issues", content: <ComingSoon id="issues-h" title="Issues">One list of issues, grouped by root cause, with a status for each, is coming. For now, open an audit to see its issues.</ComingSoon> },
+          { id: "issues", label: "Issues", content: <IssuesTab project={project} initialIssue={issue} /> },
           { id: "reports", label: "Reports", content: <ReportsTab project={project} chosen={chosen} isAdmin={isAdmin} /> },
           { id: "settings", label: "Settings", content: <SettingsTab project={project} isAdmin={isAdmin} reload={() => void reload()} /> },
         ]}

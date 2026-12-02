@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, mockApi, test } from "./fixtures";
-import { NEW_AUDIT_ID, PAGES_SCAN_ID, PARTNER_ID, PROJECT_ID, mockProjects } from "./project-mocks";
+import { ISSUE_ID, NEW_AUDIT_ID, PAGES_SCAN_ID, PARTNER_ID, PROJECT_ID, mockProjects } from "./project-mocks";
 import { SCAN_ID } from "./scan-mocks";
 
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
@@ -46,7 +46,7 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(done).toContainText("502");
     await expect(page.getByText("539")).toHaveCount(0);
     await audit(page, "audits");
-    for (const [tab, text] of [["Issues", /grouped by root cause/]] as const) {
+    for (const [tab, text] of [["Issues", /Each problem on the site is listed once/]] as const) {
       await page.getByRole("tab", { name: tab }).click();
       await expect(page.getByText(text)).toBeVisible();
     }
@@ -470,4 +470,90 @@ test("reports: the Reports tab reflows at 320px and its buttons are large enough
     expect(box!.height).toBeGreaterThanOrEqual(24);
     expect(box!.width).toBeGreaterThanOrEqual(24);
   }
+});
+
+
+// --- slice E: issues that last ---------------------------------------------------------------------------------------------------------
+for (const scheme of ["light", "dark"] as const) {
+  test(`issues: list, filters, and what the latest audit changed (${scheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await mockApi(page, "COMPANY_ADMIN");
+    await mockProjects(page, "COMPANY_ADMIN");
+    await page.goto(`/workspace/projects/view?id=${PROJECT_ID}&tab=issues`);
+    await expect(page.getByRole("heading", { level: 2, name: "Issues" })).toBeVisible();
+    await expect(page.getByText("In the latest audit: 1 new, 1 no longer found, 0 found again.")).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "2 issues." })).toBeVisible(); // open ones by default
+    await expect(page.getByRole("row", { name: /Buttons need a name.*Serious.*Open.*member@example\.com/ })).toBeVisible();
+    await audit(page, "issues list");
+    await page.getByRole("button", { name: /Open \(2\) Show/ }).click();
+    await page.getByRole("option", { name: /Fixed \(1\)/ }).click();
+    await expect(page.getByRole("row", { name: /The page language is missing.*Fixed/ })).toBeVisible();
+    await page.getByLabel("Search", { exact: true }).fill("nothing like this");
+    await expect(page.getByRole("status").filter({ hasText: "No issues match." })).toBeVisible();
+  });
+
+  test(`issues: open one, set a status with a reason, assign it, and comment (${scheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await mockApi(page, "COMPANY_ADMIN");
+    const m = await mockProjects(page, "COMPANY_ADMIN");
+    await page.goto(`/workspace/projects/view?id=${PROJECT_ID}&tab=issues`);
+    await page.getByRole("button", { name: /Images need a text alternative \(open the issue\)/ }).click();
+    const h = page.getByRole("heading", { level: 2, name: "Images need a text alternative" });
+    await expect(h).toBeFocused(); // focus moves to the issue so a screen reader hears where it is
+    await expect(page.getByText("12 of 14 pages it has ever been found on")).toBeVisible();
+    await expect(page.getByText("A fix was already worked out")).toBeVisible();
+    await expect(page.getByText(/costs no credit/)).toBeVisible();
+    await expect(page.getByText("Looking at the logo first.")).toBeVisible();
+    await audit(page, "issue detail");
+
+    await page.getByRole("button", { name: /Open Status/ }).click();
+    await page.getByRole("option", { name: "Accepted risk" }).click();
+    await page.getByRole("button", { name: "Save status" }).click();
+    await expect(page.getByRole("alert").or(page.getByText("Say why, in a few words")).first()).toBeVisible();
+    await page.getByLabel("Why (required)").fill("Decorative logo; the owner agreed");
+    await page.getByRole("button", { name: "Save status" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Status changed to Accepted risk." })).toBeVisible();
+    await expect(page.getByText("Reason: Decorative logo; the owner agreed").first()).toBeVisible();
+
+    await page.getByRole("button", { name: /Nobody Assigned to/ }).click();
+    await page.getByRole("option", { name: "member@example.com" }).click();
+    await page.getByRole("button", { name: "Save assignment" }).click();
+    await expect(page.getByRole("status").filter({ hasText: /Assigned\. They are told/ })).toBeVisible();
+
+    await page.getByLabel("Add a comment").fill("I will fix this in the next release.");
+    await page.getByRole("button", { name: "Add comment" }).click();
+    await expect(page.getByText("I will fix this in the next release.")).toBeVisible();
+    expect(m.issueMock.calls.some((c) => c.startsWith("comment "))).toBe(true);
+    await audit(page, "issue detail after changes");
+
+    await page.getByRole("button", { name: "Back to all issues" }).click();
+    await expect(page.getByRole("heading", { level: 3, name: "Issue list" })).toBeFocused();
+  });
+}
+
+test("issues: a link from a notification opens the issue", async ({ page }) => {
+  await mockApi(page, "COMPANY_ADMIN");
+  await page.goto(`/workspace/projects/view?id=${PROJECT_ID}&issue=${ISSUE_ID}`);
+  await expect(page.getByRole("heading", { level: 2, name: "Images need a text alternative" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Issues" })).toHaveAttribute("aria-selected", "true");
+});
+
+test("issues: a viewer reads the issue and its history but cannot change anything", async ({ page }) => {
+  await mockApi(page, "STANDARD_USER");
+  await page.goto(`/workspace/projects/view?id=${PROJECT_ID}&issue=${ISSUE_ID}`);
+  await expect(page.getByText("Looking at the logo first.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save status" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save assignment" })).toHaveCount(0);
+  await expect(page.getByLabel("Add a comment")).toHaveCount(0);
+});
+
+test("issues: the list and an issue reflow at 320px", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await mockApi(page, "COMPANY_ADMIN");
+  await page.goto(`/workspace/projects/view?id=${PROJECT_ID}&tab=issues`);
+  await expect(page.getByRole("row", { name: /Buttons need a name/ })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await page.goto(`/workspace/projects/view?id=${PROJECT_ID}&issue=${ISSUE_ID}`);
+  await expect(page.getByRole("heading", { level: 2, name: "Images need a text alternative" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });

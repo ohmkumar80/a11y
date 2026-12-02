@@ -16,7 +16,7 @@ import json
 import logging
 import uuid
 
-from a11y_core import billing, notify
+from a11y_core import billing, notify, project_issues
 from a11y_core.celery_app import celery_app
 from a11y_core.config import definitions as _definitions  # noqa: F401
 from a11y_core.config import get_config
@@ -266,11 +266,29 @@ async def _finish_pages_audit(
     return "SUCCEEDED"
 
 
+async def _count_issues(org_id: uuid.UUID, scan_id: uuid.UUID) -> None:
+    """A finished audit of a project updates the project's issues (ADR 0034). Never raises: the issues are brought up to date again whenever
+    they are listed, so a problem here cannot lose anything."""
+    try:
+        async with tenant_session(org_id, org_admin=True) as db:
+            job = (
+                await db.execute(
+                    text("SELECT project_id, status FROM scan_jobs WHERE id=:i"), {"i": scan_id}
+                )
+            ).first()
+            if job is not None and job.project_id and job.status in ("SUCCEEDED", "FAILED"):
+                await project_issues.sync_audit(db, org_id, job.project_id, scan_id)
+    except Exception:  # noqa: BLE001
+        log.exception("could not count audit %s into the project's issues", scan_id)
+
+
 @celery_app.task(name="web.scan", acks_late=True, max_retries=0)
 def scan_task(org_id: str, scan_id: str) -> str:
     async def run() -> str:
         try:
-            return await run_scan(uuid.UUID(org_id), uuid.UUID(scan_id))
+            status = await run_scan(uuid.UUID(org_id), uuid.UUID(scan_id))
+            await _count_issues(uuid.UUID(org_id), uuid.UUID(scan_id))
+            return status
         finally:
             await dispose_engines()  # asyncio.run closes the loop; drop its connections
 

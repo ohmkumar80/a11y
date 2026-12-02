@@ -7,6 +7,8 @@ export const PARTNER_ID = "55555555-aaaa-4bbb-8ccc-555555555555";
 export const PAGES_SCAN_ID = "88888888-aaaa-4bbb-8ccc-888888888888";
 export const NEW_AUDIT_ID = "99999999-aaaa-4bbb-8ccc-999999999999";
 export const PROJECT_VPAT_ID = "abababab-aaaa-4bbb-8ccc-abababababab";
+export const ISSUE_ID = "cdcdcdcd-aaaa-4bbb-8ccc-cdcdcdcdcdcd";
+export const ISSUE2_ID = "dededede-aaaa-4bbb-8ccc-dededededede";
 export const OLD_ID = "66666666-aaaa-4bbb-8ccc-666666666666";
 
 const none = { attention: "none_yet", last_audit_id: null, last_audit_at: null, pages_audited: null, issues: { critical: 0, serious: 0, moderate: 0, minor: 0, total: 0 } };
@@ -193,6 +195,75 @@ export async function mockProjectReports(page: Page, role: string) {
   return { calls };
 }
 
+
+/** Issues of a project: a stateful fake of list, detail, status, assignment and comments. */
+export async function mockIssues(page: Page, role: string) {
+  const calls: string[] = [];
+  interface MockIssue {
+    id: string; rule: string; title: string; criteria: string[]; severity: string; status: string; status_note: string | null;
+    assignee: { id: string; email: string } | null; first_seen_at: string; last_seen_at: string; fixed_at: string | null;
+    pages_now: number; pages_ever: number; first_audit_id: string; last_audit_id: string;
+  }
+  const mkIssue = (id: string, over: Partial<MockIssue> = {}): MockIssue => ({
+    id, rule: "image-alt", title: "Images need a text alternative", criteria: ["WCAG 1.1.1"], severity: "critical", status: "open", status_note: null, assignee: null,
+    first_seen_at: "2026-11-10T00:00:00Z", last_seen_at: "2026-11-26T00:00:00Z", fixed_at: null, pages_now: 12, pages_ever: 14, first_audit_id: "a0", last_audit_id: "a1", ...over,
+  });
+  const issues = [
+    mkIssue(ISSUE_ID),
+    mkIssue(ISSUE2_ID, { rule: "button-name", title: "Buttons need a name", severity: "serious", pages_now: 3, pages_ever: 3, assignee: { id: "33333333-3333-4333-8333-333333333333", email: "member@example.com" } }),
+    mkIssue("fixed1", { rule: "html-has-lang", title: "The page language is missing", severity: "serious", status: "fixed", pages_now: 0, pages_ever: 2, fixed_at: "2026-11-26T00:00:00Z" }),
+  ];
+  const events: Record<string, Array<Record<string, unknown>>> = {
+    [ISSUE_ID]: [
+      { id: "e3", kind: "comment", actor: "member@example.com", audit_id: null, detail: { body: "Looking at the logo first." }, at: "2026-11-27T09:00:00Z" },
+      { id: "e1", kind: "detected", actor: null, audit_id: "a0", detail: { pages: 12 }, at: "2026-11-10T01:00:00Z" },
+    ],
+  };
+  const detail = (i: MockIssue) => ({
+    ...i,
+    pages: [{ url: BASE + "/", found: true, first_seen_at: i.first_seen_at, last_seen_at: i.last_seen_at }, { url: BASE + "/about", found: true, first_seen_at: i.first_seen_at, last_seen_at: i.last_seen_at }, { url: BASE + "/old", found: false, first_seen_at: i.first_seen_at, last_seen_at: i.last_seen_at }],
+    events: events[i.id] ?? [{ id: "e0", kind: "detected", actor: null, audit_id: "a0", detail: { pages: i.pages_ever }, at: "2026-11-10T01:00:00Z" }],
+    example: { html: '<img src="logo.png">', css: "img.logo", message: "Element does not have an alt attribute", url: BASE + "/", scan_id: "11111111-aaaa-4bbb-8ccc-111111111111", finding_id: "f1" },
+    fix: i.id === ISSUE_ID ? { id: "fx1", fixed_html: '<img src="logo.png" alt="Example logo">', original_html: '<img src="logo.png">', explanation: "Added a short description.", made_at: "2026-11-20T00:00:00Z", scan_id: "11111111-aaaa-4bbb-8ccc-111111111111", finding_id: "f1", reused: false } : null,
+    guidance: { summary: "Every image that carries information needs a short text description.", steps: ["Decide whether the image carries information.", "Write what it conveys in a short phrase."], draft: true },
+  });
+  await page.route("**/api/projects/*/issues?*", (r) => {
+    const q = new URL(r.request().url()).searchParams;
+    calls.push("list " + q.toString());
+    let list = issues;
+    const st = q.get("status");
+    if (st === "active") list = list.filter((x) => x.status === "open");
+    else if (st && st !== "all") list = list.filter((x) => x.status === st);
+    if (q.get("severity")) list = list.filter((x) => x.severity === q.get("severity"));
+    if (q.get("assignee") === "none") list = list.filter((x) => !x.assignee);
+    if (q.get("q")) list = list.filter((x) => x.title.toLowerCase().includes(q.get("q")!.toLowerCase()));
+    const n = (s: string) => issues.filter((x) => x.status === s).length;
+    return r.fulfill({ json: { total: list.length, issues: list, counts: { open: n("open"), fixed: n("fixed"), ignored: 0, accepted_risk: 0, all: issues.length, mine: 1 }, last_audit: { detected: 1, resolved: 1, reopened: 0 } } });
+  });
+  await page.route("**/api/projects/*/assignees", (r) => r.fulfill({ json: { people: [{ id: "11111111-1111-4111-8111-111111111111", email: "company_admin@example.com" }, { id: "33333333-3333-4333-8333-333333333333", email: "member@example.com" }] } }));
+  await page.route(/\/api\/projects\/[0-9a-f-]{36}\/issues\/[0-9a-z-]+$/, (r) => {
+    const id = r.request().url().split("/").pop()!;
+    const i = issues.find((x) => x.id === id);
+    if (!i) return r.fulfill({ status: 404, json: { detail: "We could not find that issue." } });
+    if (r.request().method() === "PATCH") {
+      const b = r.request().postDataJSON() as { status?: string; note?: string; assignee_id?: string | null };
+      if ((b.status === "ignored" || b.status === "accepted_risk") && (b.note ?? "").trim().length < 5) return r.fulfill({ status: 422, json: { detail: "Say why, in a few words. The reason is kept with the issue.", field: "note", code: "reason_required" } });
+      calls.push("patch " + JSON.stringify(b));
+      if (b.status) { i.status = b.status; i.status_note = b.note ?? null; (events[id] ??= []).unshift({ id: "s" + calls.length, kind: "status", actor: "company_admin@example.com", audit_id: null, detail: { from: "open", to: b.status, note: b.note ?? "" }, at: "2026-11-28T10:00:00Z" }); }
+      if ("assignee_id" in b) { i.assignee = b.assignee_id ? { id: b.assignee_id, email: "member@example.com" } : null; (events[id] ??= []).unshift({ id: "a" + calls.length, kind: "assigned", actor: "company_admin@example.com", audit_id: null, detail: { to: i.assignee?.email ?? null }, at: "2026-11-28T10:01:00Z" }); }
+    }
+    return r.fulfill({ json: detail(i) });
+  });
+  await page.route(/\/api\/projects\/[0-9a-f-]{36}\/issues\/[0-9a-z-]+\/comments$/, (r) => {
+    const id = r.request().url().split("/").slice(-2, -1)[0]!;
+    const b = r.request().postDataJSON() as { body: string };
+    calls.push("comment " + b.body);
+    (events[id] ??= []).unshift({ id: "c" + calls.length, kind: "comment", actor: role === "COMPANY_ADMIN" ? "company_admin@example.com" : "standard_user@example.com", audit_id: null, detail: { body: b.body }, at: "2026-11-28T11:00:00Z" });
+    return r.fulfill({ status: 201, json: { ok: true } });
+  });
+  return { calls, issues };
+}
+
 /** A stateful fake of /projects. The signed-in role decides what the list says you can do. */
 export async function mockProjects(page: Page, role: Exclude<Role, "ANON" | "SUPER_ADMIN" | "REVIEWER"> | string = "COMPANY_ADMIN") {
   const admin = role === "COMPANY_ADMIN";
@@ -264,5 +335,6 @@ export async function mockProjects(page: Page, role: Exclude<Role, "ANON" | "SUP
   const pageMock = await mockPages(page, role);
   const auditMock = await mockAudits(page);
   const reportMock = await mockProjectReports(page, role);
-  return { calls, projects, pageMock, auditMock, reportMock };
+  const issueMock = await mockIssues(page, role);
+  return { calls, projects, pageMock, auditMock, reportMock, issueMock };
 }

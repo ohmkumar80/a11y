@@ -405,7 +405,7 @@ class ScanJob(Base):
     __tablename__ = "scan_jobs"
     __table_args__ = (
         CheckConstraint(f"status IN ({_values(ScanStatus)})", name="ck_scan_status"),
-        CheckConstraint("mode IN ('single', 'crawl')", name="ck_scan_mode"),
+        CheckConstraint("mode IN ('single', 'crawl', 'pages')", name="ck_scan_mode"),
         Index("ix_scan_jobs_org_created", "organization_id", "created_at"),
     )
 
@@ -432,6 +432,11 @@ class ScanJob(Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Projects (ADR 0030 to 0034)
+    project_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="SET NULL"))
+    parent_scan_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("scan_jobs.id", ondelete="SET NULL"))
+    credits_charged: Mapped[int | None] = mapped_column(Integer)
+    issues_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class ScanPage(Base):
