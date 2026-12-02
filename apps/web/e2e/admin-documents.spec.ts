@@ -20,7 +20,7 @@ for (const scheme of ["light", "dark"] as const) {
     await open(page);
     await expect(page.getByRole("heading", { level: 2, name: /Uploads are being checked/ })).toBeVisible();
     await expect(page.getByText("Passed all checks")).toBeVisible();
-    const why = page.getByRole("grid", { name: "Reasons files were refused" });
+    const why = page.getByRole("table", { name: "Reasons files were refused" });
     await expect(why.getByRole("row", { name: /Password-protected/ })).toContainText("2");
     await expect(why.getByRole("row", { name: /Virus found/ })).toContainText("1");
     await expect(page.getByRole("list", { name: "Files we could not check" }).getByRole("listitem")).toContainText("virus scanner unavailable");

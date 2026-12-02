@@ -77,6 +77,9 @@ async def run_fix(org_id: uuid.UUID, fix_id: uuid.UUID) -> str:
                 ).scalars()
             ]
         data, source_name, source_id, source_region = None, "", None, "default"
+        source_project = (
+            doc.project_id if doc is not None else None
+        )  # a fixed copy stays in its source's project (ADR 0034)
         own_msg = None
         kind = doc.kind if doc is not None else "pdf"
         if doc is not None and doc.status == DocumentStatus.CLEAN:
@@ -186,6 +189,7 @@ async def run_fix(org_id: uuid.UUID, fix_id: uuid.UUID) -> str:
                     scanned_at=now,
                     expires_at=now + timedelta(days=retention),
                     derived_from=source_id,
+                    project_id=source_project,
                     region=wt.region,
                     storage_target=wt.target,
                 )

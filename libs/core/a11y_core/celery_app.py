@@ -18,6 +18,7 @@ QUEUES = ("system", "web", "docs", "media", "mobile", "ai")
 _include = [
     "a11y_core.billing_jobs",
     "a11y_core.scan_jobs",
+    "a11y_core.project_schedules",
     "a11y_core.notify",
     "a11y_core.org_storage",
     "a11y_core.ai_tools",
@@ -30,6 +31,7 @@ _include = [
 ]
 if importlib.util.find_spec("a11y_web_audit"):
     _include.append("a11y_web_audit.tasks")
+    _include.append("a11y_web_audit.discovery_task")
 if importlib.util.find_spec("a11y_documents"):
     _include.append("a11y_documents.tasks")
     _include.append("a11y_documents.scan_upload")

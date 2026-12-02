@@ -73,3 +73,7 @@ register(TemplateDef("audit_report", 1, "audit_report.html.j2", AuditReportData)
 from .vpat import VpatDoc  # noqa: E402
 
 register(TemplateDef("vpat", 1, "vpat.html.j2", VpatDoc))
+
+from .project_data import ProjectReportData  # noqa: E402
+
+register(TemplateDef("project_report", 1, "project_report.html.j2", ProjectReportData))

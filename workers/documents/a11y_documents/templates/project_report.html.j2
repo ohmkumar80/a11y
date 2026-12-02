@@ -1,0 +1,118 @@
+{% extends "_base.html.j2" %}
+{% block title %}{{ d.title }}: {{ d.project_name }}{% endblock %}
+{% block running_head %}{{ d.title }}: {{ d.project_name }}{% endblock %}
+{% block body %}
+<header>
+  {% if d.logo_src %}<p><img src="{{ d.logo_src }}" alt="{{ d.logo_alt }}" style="max-height: 28mm; max-width: 60mm"></p>{% endif %}
+  <h1>{{ d.title }}</h1>
+  <p>{{ d.project_name }}{% if d.site %}: {{ d.site }}{% endif %}</p>
+  <p><strong>{{ d.status_label }}</strong></p>
+  <dl class="facts">
+    <dt>Prepared for</dt><dd>{{ d.organization }}</dd>
+    <dt>Project</dt><dd>{{ d.project_name }}</dd>
+    {% for k, v in d.product.items() %}<dt>{{ k }}</dt><dd>{{ v }}</dd>{% endfor %}
+    <dt>Audited between</dt><dd>{{ d.date_from }} and {{ d.date_to }}</dd>
+    <dt>Report created</dt><dd>{{ d.generated_on }}</dd>
+    <dt>Checked against</dt><dd>{{ d.standard.label }}</dd>
+    <dt>Scope</dt><dd>{{ d.scope_label }}</dd>
+    <dt>Pages in this report</dt><dd>{{ d.pages_audited }} of {{ d.pages_found }} listed for the project</dd>
+  </dl>
+</header>
+<main>
+<section aria-labelledby="notice">
+  <h2 id="notice">Read this first</h2>
+  <div class="notice">
+    <p><strong>This report is the result of automated tests. It is not a statement of conformance.</strong>
+    Automated tests can check only part of the criteria in {{ d.standard.label }}. A page with no automated failures can still be inaccessible,
+    and every criterion marked "needs a person" below has to be evaluated by an accessibility specialist.</p>
+    <p>{{ d.standard.label }}: {{ d.standard.legal_label }}.{% if d.standard.citation %} {{ d.standard.citation }}{% endif %}</p>
+    {% if d.standard.mapping_review == "draft" %}<p>The mapping of this standard to individual criteria has not yet been signed off by an accessibility expert.</p>{% endif %}
+  </div>
+</section>
+
+<section aria-labelledby="summary">
+  <h2 id="summary">Summary</h2>
+  {% for line in d.narrative %}<p>{{ line }}</p>{% endfor %}
+  {% set counts = [d.severity_counts.get("critical", 0), d.severity_counts.get("serious", 0), d.severity_counts.get("moderate", 0), d.severity_counts.get("minor", 0), d.needs_review, d.best_practices] %}
+  {% set bar_max = ([counts|max, 1]|max) %}
+  <table class="keep">
+    <caption>Results at a glance. The bars repeat the numbers visually; the numbers are the information.</caption>
+    <thead><tr><th scope="col">Result</th><th scope="col">Count</th><th scope="col">Size</th></tr></thead>
+    <tbody>
+      {% for label, n in [("Critical failures", counts[0]), ("Serious failures", counts[1]), ("Moderate failures", counts[2]), ("Minor failures", counts[3]), ("Items that need a person to review", counts[4]), ("Best-practice suggestions", counts[5])] %}
+      <tr><th scope="row">{{ label }}</th><td>{{ n }}</td><td><span class="bar" style="width: {{ (n / bar_max * 100)|round(0)|int }}%"></span></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <h3 id="top-issues">The five most important problems</h3>
+  {% if d.top_issues %}
+  <table class="keep">
+    <caption>The most severe problems, and then those that affect the most pages</caption>
+    <thead><tr><th scope="col">Problem</th><th scope="col">Severity</th><th scope="col">Pages affected</th></tr></thead>
+    <tbody>{% for i in d.top_issues %}<tr><th scope="row">{{ i.title }}</th><td>{{ i.severity|capitalize }}</td><td>{{ i.pages }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p>The automated tests found no failures in this standard.</p>{% endif %}
+  <h3 id="change">Change since the last audit</h3>
+  {% for line in d.change.lines %}<p>{{ line }}</p>{% endfor %}
+</section>
+
+<section aria-labelledby="scope">
+  <h2 id="scope">Scope and method</h2>
+  <p><strong>{{ d.scope_label }}.</strong> {{ d.scope_detail }}</p>
+  <p>This report covers {{ d.pages_audited }} {{ "page" if d.pages_audited == 1 else "pages" }} from {{ d.audits }} {{ "audit" if d.audits == 1 else "audits" }}; the project lists {{ d.pages_found }} {{ "page" if d.pages_found == 1 else "pages" }}. The pages that were not audited are not covered by anything in this document.</p>
+  {% if d.stale_pages %}<p><strong>{{ d.stale_pages }} {{ "result is" if d.stale_pages == 1 else "results are" }} stale</strong>: more than {{ d.days }} days older than this report. They are marked in the appendix.</p>{% endif %}
+  <p>Each page was opened in a real browser. Three open-source engines then tested the same page: {% for k, v in d.engine_versions.items() %}{{ k }} {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}.
+  Where several engines reported the same problem on the same element it is listed once, and the confidence shows how many agreed. Rule mappings version {{ d.rules_version }}.</p>
+  <p><strong>What automation cannot test.</strong> {{ d.criteria.not_tested|length }} of the {{ d.criteria.total }} criteria in {{ d.standard.label }} {{ "has" if d.criteria.not_tested|length == 1 else "have" }} no automated check at all, and the others are only partly covered. This report is a starting point for an evaluation by a person, not a conformance claim.</p>
+  <p>This report was generated from the stored audit results without any AI-written text.</p>
+</section>
+
+<section aria-labelledby="criteria">
+  <h2 id="criteria">Criteria in {{ d.standard.label }}</h2>
+  <p>Automated checks exist for {{ d.criteria.tested }} of {{ d.criteria.total }} criteria. {{ d.criteria.failed|length }} had at least one automated failure on the audited pages.</p>
+  <table>
+    <caption>Each criterion and what the automated tests found</caption>
+    <thead><tr><th scope="col">Criterion</th><th scope="col">Level</th><th scope="col">Result</th><th scope="col">Pages with a failure</th></tr></thead>
+    <tbody>{% for c in d.criteria_lines %}<tr><th scope="row">{{ c.clause }} {{ c.name }}</th><td>{{ c.level }}</td><td>{{ c.result }}</td><td>{{ c.pages }}</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+
+<section aria-labelledby="findings">
+  <h2 id="findings">Problems by root cause</h2>
+  {% if not d.issues %}<p>The automated tests found no failures in this standard.</p>{% endif %}
+  <p>Each problem is listed once, with every page it affects: the same problem repeated on several elements or pages is not repeated here.
+  {% if d.issues_total > d.issues|length %}This report shows the {{ d.issues|length }} most severe of {{ d.issues_total }}; the CSV export lists everything.{% endif %}</p>
+  {% for c in d.issues %}
+  <section aria-labelledby="c{{ loop.index }}">
+    <h3 id="c{{ loop.index }}">{{ loop.index }}. {{ c.title }}</h3>
+    <table>
+      <caption>Details of problem {{ loop.index }}</caption>
+      <tbody>
+        <tr><th scope="row">Severity</th><td>{{ c.severity|capitalize }}</td></tr>
+        <tr><th scope="row">Criteria</th><td>{% for k in c.criteria %}{{ k.clause }} {{ k.name }} (level {{ k.level }}){% if not loop.last %}; {% endif %}{% else %}Not mapped to a criterion{% endfor %}</td></tr>
+        <tr><th scope="row">How often</th><td>{{ c.occurrences }} {{ "occurrence" if c.occurrences == 1 else "occurrences" }}; affects {{ c.pages }} {{ "page" if c.pages == 1 else "pages" }}</td></tr>
+        <tr><th scope="row">Confidence</th><td>{{ c.confidence }} ({{ c.agreement }} agree)</td></tr>
+      </tbody>
+    </table>
+    <p><strong>Pages affected</strong></p>
+    <ul>{% for u in c.page_urls %}<li>{{ u }}</li>{% endfor %}{% if c.pages_more %}<li>and {{ c.pages_more }} more (all of them are in the CSV export)</li>{% endif %}</ul>
+    {% if c.fix %}<p><strong>How to fix it</strong>{% if c.fix_is_draft %} (draft guidance, not yet reviewed by an accessibility specialist){% endif %}</p>
+    <ol>{% for s in c.fix %}<li>{{ s }}</li>{% endfor %}</ol>{% endif %}
+    {% if c.example %}<p><strong>Example</strong></p>
+    <p>On {{ c.example.page }}{% if c.example.message %}: {{ c.example.message }}{% endif %}</p>
+    <pre><code>{{ c.example.html }}</code></pre>{% endif %}
+  </section>
+  {% endfor %}
+</section>
+
+<section aria-labelledby="appendix">
+  <h2 id="appendix">Appendix: one row for each page</h2>
+  <table>
+    <caption>Pages in this report, the date each was audited, and what was found on it</caption>
+    <thead><tr><th scope="col">Page</th><th scope="col">Audited on</th><th scope="col">Critical</th><th scope="col">Serious</th><th scope="col">Moderate</th><th scope="col">Minor</th><th scope="col">To review</th></tr></thead>
+    <tbody>{% for p in d.appendix %}<tr><th scope="row">{{ p.url }}{% if p.title %}<br>{{ p.title }}{% endif %}</th><td>{{ p.audited_on }}{% if p.stale %}<br><strong>Stale result</strong>{% endif %}</td><td>{{ p.critical }}</td><td>{{ p.serious }}</td><td>{{ p.moderate }}</td><td>{{ p.minor }}</td><td>{{ p.to_review }}</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+</main>
+<footer><p>Generated by a11y.</p></footer>
+{% endblock %}

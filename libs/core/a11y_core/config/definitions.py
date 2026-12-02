@@ -586,6 +586,73 @@ register(
 )
 
 
+class DiscoveryLimits(BaseModel):
+    """Page discovery for projects (ADR 0031): a cheap crawl that finds pages without running any accessibility engine."""
+
+    enabled: bool = Field(True, description="Allow page discovery")
+    unverified_pages: int = Field(
+        50,
+        ge=1,
+        le=500,
+        description="Most pages that can be indexed on a site the organisation has not verified",
+    )
+    max_pages_cap: int = Field(
+        10000, ge=1, le=100000, description="Platform ceiling on pages indexed in one project"
+    )
+    max_depth_cap: int = Field(
+        10, ge=1, le=20, description="Platform ceiling on how deep links are followed"
+    )
+    politeness_delay_ms: int = Field(
+        250, ge=0, le=5000, description="Smallest gap between the starts of two requests to a site"
+    )
+    request_timeout_seconds: int = Field(15, ge=2, le=60, description="Per request")
+    max_page_kb: int = Field(2048, ge=64, le=16384, description="Most of a page that is read")
+    max_sitemaps: int = Field(20, ge=1, le=200, description="Most sitemap files read in one run")
+    runs_per_hour: int = Field(
+        6, ge=1, le=600, description="Discovery runs one organisation can start per hour"
+    )
+    cooldown_minutes: int = Field(
+        2, ge=0, le=1440, description="Wait between the start of two runs for the same project"
+    )
+    max_concurrent_per_org: int = Field(
+        1, ge=1, le=20, description="Runs one organisation can have at once"
+    )
+
+
+register(
+    SettingDef(
+        key="discovery.limits",
+        model=DiscoveryLimits,
+        default=DiscoveryLimits(),
+        description="Page discovery: ceilings, politeness and rate limits. Pages indexed per project and projects per organisation are plan limits (pages_per_project, projects_max). Override per plan or organisation.",
+        scopes=frozenset({Scope.GLOBAL, Scope.PLAN, Scope.ORG}),
+        tags=("scan", "projects"),
+    )
+)
+
+
+class ScheduleLimits(BaseModel):
+    """Scheduled re-audits of chosen pages in a project (ADR 0034)."""
+
+    enabled: bool = Field(True, description="Allow scheduled audits")
+    max_per_project: int = Field(5, ge=1, le=50, description="Schedules one project can have")
+    max_runs_per_sweep: int = Field(
+        50, ge=1, le=500, description="Most schedules started in one pass of the scheduler"
+    )
+
+
+register(
+    SettingDef(
+        key="projects.schedules",
+        model=ScheduleLimits,
+        default=ScheduleLimits(),
+        description="Scheduled audits of a project's chosen pages: on or off, and how many a project can have. Each run costs credits like any audit. Override per plan or organisation.",
+        scopes=frozenset({Scope.GLOBAL, Scope.PLAN, Scope.ORG}),
+        tags=("scan", "projects"),
+    )
+)
+
+
 class CodeFixPolicy(BaseModel):
     enabled: bool = Field(True, description="Offer code-fix suggestions on findings")
     per_minute: int = Field(

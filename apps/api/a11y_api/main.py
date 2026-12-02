@@ -38,6 +38,14 @@ from .routers import (
     org_data_policy,
     org_security,
     org_webhooks,
+    project_audits,
+    project_documents,
+    project_issues,
+    project_pages,
+    project_reports,
+    project_schedules,
+    project_share,
+    projects,
     reports,
     review,
     rule_guidance,
@@ -135,6 +143,14 @@ app.include_router(admin_documents.router)
 app.include_router(admin_reviews.router)
 app.include_router(review.router)
 app.include_router(domains.router)
+app.include_router(projects.router)
+app.include_router(project_pages.router)
+app.include_router(project_audits.router)
+app.include_router(project_documents.router)
+app.include_router(project_issues.router)
+app.include_router(project_reports.router)
+app.include_router(project_schedules.router)
+app.include_router(project_share.router)
 app.include_router(reports.router)
 
 

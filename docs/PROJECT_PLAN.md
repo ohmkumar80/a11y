@@ -1035,7 +1035,7 @@ Formats are accessible PDF, Word and CSV; the CSV stays one row per issue and pa
 
 **Testing.** Crawl fixtures with a sitemap, links, robots rules, redirects and a loop; selection and credit-count tests (including platform-fault refunds); the consolidated report built from a fixed set of findings, golden-tested, passing veraPDF and the Word check; row-level-security tests for visibility; migration tests on existing data with the undo; axe and keyboard tests on every new screen.
 
-**Stages (each usable on its own).** **A:** projects, list, overview, sharing within the organisation, navigation, and (if cheap) grouping of existing audits by the migration. **B:** discovery crawl and the page list. **C:** multi-select, "one page per template", cost preview, audit selected pages. **D:** the consolidated report and project VPAT. **E:** persistent issues, assignees, comments, finer sharing, read-only share links, scheduled re-audits, the `/v1` project endpoints. Slices A to D come before logged-in journeys, the browser extension and scheduled monitoring, because those attach to a project.
+**Stages (each usable on its own).** **A:** projects, list, overview, sharing within the organisation, navigation, and (if cheap) grouping of existing audits by the migration. **B:** discovery crawl and the page list. **C:** multi-select, "one page per template", cost preview, audit selected pages. **D:** the consolidated report and project VPAT. **E:** persistent issues, assignees, comments, finer sharing, read-only share links, scheduled re-audits, the `/v1` project endpoints. Slices A to D come before logged-in journeys, the browser extension and scheduled monitoring, because those attach to a project. **Status 2026-12-03: slices A to E are built** (ADRs 0030 to 0034). Not built: members creating projects (US-358), webhooks for issue events, mentions in comments, and a mobile project type (no mobile audit exists yet).
 
 ---
 
@@ -1302,7 +1302,7 @@ Sizes are rough and relative: **S** a day or less, **M** a few days, **L** a wee
 | P3-19 | Sandboxed documents worker (no network, short-lived containers) | Hardening | L | The worker parses untrusted files, including with a native PDF renderer. See ADR 0020 known limits |
 | P3-22 | Data policy extras: bulk export before deleting, moving files between regions, region-aware backups | Build | M each | |
 | P3-23 | Fold the document validators into the validation layer (3.13) | Build | M | Today veraPDF's re-check gates every fix; not yet shared with the generic validation layer or with EPUBCheck and Ace |
-| P3-24 | Shared `Table` component: buttons inside its cells cannot be reached with the Tab key | Decision, then build | M | Pre-existing. Native table semantics, or keep the grid and add arrow-key help. Many browser tests use the grid role |
+| P3-24 | Shared `Table` component: buttons inside its cells cannot be reached with the Tab key | **Done 2026-12-03** | M | Replaced by a native table (Tab reaches every control in a cell; sortable headers are buttons). Browser tests now look tables up by the `table` role |
 | P3-25 | Virus scanning on the AWS demo box | Operations | S to M | It runs `ENV=development` with `malware_scan` off because ClamAV needs 1 to 1.5 GB ([DEPLOY-AWS.md](DEPLOY-AWS.md)). Keep real customer files off it until this is done |
 | P3-26 | Accessibility specialist reviews the rule wording | Owner | | 11 PDF rules, 24 Word and PowerPoint checks, the AI prompts and the review consent text, all still drafts |
 | P3-27 | Set real plan limits for document pages and reviews, and price from measured review cost | Owner | | The limits in the migrations (pages 50 / 500 / 3000 / unlimited; reviews 0 / 2 / 20 / unlimited) are placeholders |
@@ -1322,7 +1322,7 @@ Sizes are rough and relative: **S** a day or less, **M** a few days, **L** a wee
 
 - **AI cost:** no per-plan allowance (P3-20). AI on documents is off per organisation by default and no model is configured for the task by default, which limits the exposure for now.
 - **Untrusted files in a shared worker** (P3-19), now including a native PDF page renderer.
-- **The shared `Table` Tab-key defect** (P3-24).
+- ~~The shared `Table` Tab-key defect (P3-24).~~ Fixed 2026-12-03 (projects slice C).
 - **Rule wording is draft** until a specialist reviews it (P3-26). Findings never claim conformance, and every result says so.
 - **Intermittent test:** `apikeys.spec.ts` (light) failed in two full browser runs locally and passed more than 140 repeats; it looks like cold-start timing.
 

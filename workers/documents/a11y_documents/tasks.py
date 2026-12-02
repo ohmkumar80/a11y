@@ -12,6 +12,7 @@ import hashlib
 import io
 import logging
 import uuid
+from types import SimpleNamespace
 
 from a11y_core.celery_app import celery_app
 from a11y_core.db import dispose_engines, tenant_session
@@ -19,11 +20,12 @@ from a11y_core.models import Report
 from a11y_core.vpat import VpatCriterion
 from sqlalchemy import text, update
 
-from .csv_export import build_csv, check_csv
+from .csv_export import PROJECT_COLUMNS, build_csv, build_project_csv, check_csv
 from .data import load_audit_data
 from .docx_check import check_docx
-from .docx_export import audit_docx, vpat_docx
+from .docx_export import audit_docx, project_docx, vpat_docx
 from .pdf import ReportTemplateError, render_pdf_ua
+from .project_data import _merge, load_project_report
 from .registry import TEMPLATES, render_html
 from .verapdf import VeraPdfUnavailable, validate_pdf_ua
 from .vpat import build_doc
@@ -49,6 +51,22 @@ async def _produce(db, org_id: uuid.UUID, rep) -> tuple[bytes, str, dict]:
     """(content, template version, validation summary) for a report row; raises GateFailed."""
     org_name = (await db.execute(text("SELECT name FROM organizations"))).scalar_one()
     kind = rep.kind
+    if kind.startswith("project"):  # the consolidated report for a project (ADR 0033)
+        if kind == "project_csv":
+            data = await build_project_csv(db, rep)
+            if problems := check_csv(data, PROJECT_COLUMNS):
+                raise GateFailed(problems)
+            return data, "csv@v2", {"gate": "csv-schema", "passed": True}
+        d = await load_project_report(db, rep, organization=org_name)
+        tv = TEMPLATES["project_report"].version_id
+        d.template_version = tv
+        if kind == "project_docx":
+            data = _docx_bytes(project_docx(d))
+            if problems := check_docx(data):
+                raise GateFailed(problems)
+            return data, tv, {"gate": "docx-structure", "passed": True}
+        pdf, validation = _pdf(render_html("project_report", d))
+        return pdf, tv, validation
     if kind.startswith("audit"):
         if kind == "audit_csv":
             data = await build_csv(db, rep.scan_id, rep.standard)
@@ -69,9 +87,34 @@ async def _produce(db, org_id: uuid.UUID, rep) -> tuple[bytes, str, dict]:
     v = (
         await db.execute(text("SELECT * FROM vpat_reports WHERE id=:i"), {"i": rep.vpat_id})
     ).first()
-    scan = (
-        await db.execute(text("SELECT * FROM scan_jobs WHERE id=:i"), {"i": rep.scan_id})
-    ).first()
+    if v is not None and v.project_id is not None:
+        # A project VPAT is drafted from the latest result of every audited page, which can come from several audits.
+        proj = (
+            await db.execute(text("SELECT base_url FROM projects WHERE id=:p"), {"p": v.project_id})
+        ).first()
+        used = (
+            await db.execute(
+                text(
+                    "SELECT engine_versions, rules_version FROM scan_jobs WHERE id = ANY(CAST(:s AS uuid[]))"
+                ),
+                {"s": list(v.scan_ids)},
+            )
+        ).all()
+        scan = (
+            SimpleNamespace(
+                start_url=(proj.base_url if proj else "") or "",
+                engine_versions=_merge([u.engine_versions for u in used]),
+                rules_version=" and ".join(
+                    sorted({u.rules_version for u in used if u.rules_version})
+                ),
+            )
+            if proj
+            else None
+        )
+    else:
+        scan = (
+            await db.execute(text("SELECT * FROM scan_jobs WHERE id=:i"), {"i": rep.scan_id})
+        ).first()
     if v is None or scan is None or v.status != "SIGNED_OFF":
         raise GateFailed(["the VPAT has not been signed off"])
     doc = build_doc(v, scan, org_name, [VpatCriterion(**c) for c in v.criteria])
@@ -173,7 +216,7 @@ async def _announce(org_id: uuid.UUID, report_id: uuid.UUID) -> None:
             r = (
                 await db.execute(
                     text(
-                        "SELECT id, scan_id, kind, standard, status, error_detail FROM reports WHERE id=:i"
+                        "SELECT id, scan_id, project_id, kind, standard, status, error_detail FROM reports WHERE id=:i"
                     ),
                     {"i": report_id},
                 )
@@ -182,11 +225,13 @@ async def _announce(org_id: uuid.UUID, report_id: uuid.UUID) -> None:
             return
         data = {
             "report_id": str(r.id),
-            "scan_id": str(r.scan_id),
+            "scan_id": str(r.scan_id) if r.scan_id else None,
             "kind": r.kind,
             "standard": r.standard,
             "status": r.status,
         }
+        if r.project_id:  # only for a project's report: the payload of a scan's report is unchanged
+            data["project_id"] = str(r.project_id)
         if r.status == "READY":
             data["download_path"] = f"/v1/reports/{r.id}/download"
         else:
@@ -215,17 +260,23 @@ async def run_canary() -> bool:
 
     from .pdf import render_pdf_ua
     from .registry import render_html
-    from .samples import sample_audit_data
+    from .samples import sample_audit_data, sample_project_report_data
     from .verapdf import validate_pdf_ua
 
     async def check() -> str:
-        pdf = await asyncio.to_thread(
-            lambda: render_pdf_ua(render_html("audit_report", sample_audit_data()))
-        )
-        result = await asyncio.to_thread(validate_pdf_ua, pdf)
-        if not result.compliant:
-            raise RuntimeError(result.summary())
-        return f"{result.summary()} ({len(pdf) // 1024} KB)"
+        notes = []
+        for name, sample in (
+            ("audit_report", sample_audit_data),
+            ("project_report", sample_project_report_data),
+        ):
+            pdf = await asyncio.to_thread(
+                lambda n=name, f=sample: render_pdf_ua(render_html(n, f()))
+            )
+            result = await asyncio.to_thread(validate_pdf_ua, pdf)
+            if not result.compliant:
+                raise RuntimeError(f"{name}: {result.summary()}")
+            notes.append(f"{name}: {result.summary()} ({len(pdf) // 1024} KB)")
+        return "; ".join(notes)
 
     return await canaries.run_timed("docs_pdf", check)
 

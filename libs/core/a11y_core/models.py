@@ -331,6 +331,9 @@ class UsageReservation(Base):
     job_id: Mapped[str] = mapped_column(String(100))
     period_start: Mapped[datetime] = mapped_column(Date)
     amount: Mapped[int] = mapped_column(BigInteger)
+    charged: Mapped[int | None] = mapped_column(
+        Integer
+    )  # set when only part of the reservation was earned (audits of chosen pages)
     status: Mapped[str] = mapped_column(String(16))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -402,8 +405,10 @@ class ScanJob(Base):
     __tablename__ = "scan_jobs"
     __table_args__ = (
         CheckConstraint(f"status IN ({_values(ScanStatus)})", name="ck_scan_status"),
-        CheckConstraint("mode IN ('single', 'crawl')", name="ck_scan_mode"),
+        CheckConstraint("mode IN ('single', 'crawl', 'pages')", name="ck_scan_mode"),
         Index("ix_scan_jobs_org_created", "organization_id", "created_at"),
+        Index("ix_scan_jobs_project", "project_id", "created_at"),
+        Index("ix_scan_jobs_schedule", "schedule_id", "created_at"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -429,6 +434,16 @@ class ScanJob(Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Projects (ADR 0030 to 0034)
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True)
+    )  # foreign key in migration 0028
+    parent_scan_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("scan_jobs.id", ondelete="SET NULL")
+    )
+    credits_charged: Mapped[int | None] = mapped_column(Integer)
+    issues_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    schedule_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
 
 
 class ScanPage(Base):
@@ -554,13 +569,26 @@ class Report(Base):
             "status IN ('QUEUED', 'RUNNING', 'READY', 'FAILED')", name="ck_report_status"
         ),
         Index("ix_reports_scan", "scan_id", "created_at"),
+        Index("ix_reports_project", "project_id", "created_at"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     organization_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("organizations.id", ondelete="CASCADE"), index=True
     )
-    scan_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("scan_jobs.id", ondelete="CASCADE"))
+    # A report belongs to one audit, or to a project (then scan_id is empty). The project foreign key is in migration 0031;
+    # projects have no ORM class, so it is not repeated here (alembic/env.py skips it).
+    scan_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("scan_jobs.id", ondelete="CASCADE")
+    )
+    project_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    scan_ids: Mapped[list[uuid.UUID]] = mapped_column(
+        ARRAY(UUID(as_uuid=True)), server_default=text("'{}'")
+    )
+    result_ids: Mapped[list[uuid.UUID]] = mapped_column(
+        ARRAY(UUID(as_uuid=True)), server_default=text("'{}'")
+    )
+    scope: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     vpat_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     kind: Mapped[str] = mapped_column(String(16))
     standard: Mapped[str] = mapped_column(String(40))
@@ -586,13 +614,32 @@ class VpatReport(Base):
         UniqueConstraint("scan_id", "standard", "edition", name="uq_vpat_scan_std_edition"),
         CheckConstraint("status IN ('DRAFT', 'SIGNED_OFF')", name="ck_vpat_status"),
         CheckConstraint("edition IN ('WCAG', '508', 'EU', 'INT')", name="ck_vpat_edition"),
+        Index(
+            "uq_vpat_project_std_edition",
+            "project_id",
+            "standard",
+            "edition",
+            unique=True,
+            postgresql_where=text("project_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     organization_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("organizations.id", ondelete="CASCADE"), index=True
     )
-    scan_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("scan_jobs.id", ondelete="CASCADE"))
+    scan_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("scan_jobs.id", ondelete="CASCADE")
+    )
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True)
+    )  # foreign key in migration 0031
+    scan_ids: Mapped[list[uuid.UUID]] = mapped_column(
+        ARRAY(UUID(as_uuid=True)), server_default=text("'{}'")
+    )
+    result_ids: Mapped[list[uuid.UUID]] = mapped_column(
+        ARRAY(UUID(as_uuid=True)), server_default=text("'{}'")
+    )
     standard: Mapped[str] = mapped_column(String(40))
     edition: Mapped[str] = mapped_column(String(4))
     status: Mapped[str] = mapped_column(String(10), server_default="DRAFT")
@@ -865,6 +912,7 @@ class Document(Base):
         CheckConstraint("kind IN ('pdf', 'docx', 'pptx', 'epub')", name="ck_document_kind"),
         Index("ix_documents_org_created", "organization_id", "created_at"),
         Index("ix_documents_expiry", "expires_at"),
+        Index("ix_documents_project", "project_id", "created_at"),
         Index("ix_documents_region", "region"),
         Index("ix_documents_storage_target", "storage_target"),
         CheckConstraint("storage_target IN ('platform', 'org')", name="ck_document_storage_target"),
@@ -875,6 +923,8 @@ class Document(Base):
         ForeignKey("organizations.id", ondelete="CASCADE"), index=True
     )
     filename: Mapped[str] = mapped_column(String(160))
+    # A documents project holds it (ADR 0034). The foreign key is in the migration; projects have no ORM class, so it is not repeated here.
+    project_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     kind: Mapped[str] = mapped_column(String(8))
     size_bytes: Mapped[int] = mapped_column(BigInteger)
     sha256: Mapped[str] = mapped_column(String(64))

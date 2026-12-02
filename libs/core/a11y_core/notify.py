@@ -194,6 +194,81 @@ EVENTS: dict[str, EventDef] = {
             },
         ),
         _e(
+            key="project.issue_assigned",
+            label="An issue was assigned to you",
+            audience="user",
+            category="scan",
+            variables={
+                "project": "The project's name",
+                "issue": "The problem, in words",
+                "by": "Who assigned it",
+                "project_id": "The project's id",
+                "issue_id": "The issue's id",
+            },
+            subject="{by} assigned you an accessibility issue in {project}",
+            intro='{by} assigned you the issue "{issue}" in {project}.',
+            action_label="Open the issue",
+            action_path="/workspace/projects/view?id={project_id}&tab=issues&issue={issue_id}",
+            outro="You can change its status, add a comment, or hand it to someone else.",
+            sample={
+                "project": "Main site",
+                "issue": "Images need a text alternative",
+                "by": "colleague@example.com",
+                "project_id": "00000000-0000-0000-0000-000000000000",
+                "issue_id": "00000000-0000-0000-0000-000000000001",
+            },
+        ),
+        _e(
+            key="project.issue_comment",
+            label="A new comment on an issue",
+            audience="user",
+            category="scan",
+            variables={
+                "project": "The project's name",
+                "issue": "The problem, in words",
+                "by": "Who wrote the comment",
+                "comment": "The start of the comment",
+                "project_id": "The project's id",
+                "issue_id": "The issue's id",
+            },
+            subject="New comment on an issue in {project}",
+            intro='{by} commented on "{issue}" in {project}: {comment}',
+            action_label="Read the conversation",
+            action_path="/workspace/projects/view?id={project_id}&tab=issues&issue={issue_id}",
+            outro="You are told because the issue is assigned to you, or you commented on it before.",
+            sample={
+                "project": "Main site",
+                "issue": "Images need a text alternative",
+                "by": "colleague@example.com",
+                "comment": "I will fix this in the next release.",
+                "project_id": "00000000-0000-0000-0000-000000000000",
+                "issue_id": "00000000-0000-0000-0000-000000000001",
+            },
+        ),
+        _e(
+            key="project.schedule_skipped",
+            label="A scheduled audit did not run",
+            audience="actor",
+            category="scan",
+            variables={
+                "project": "The project's name",
+                "schedule": "The schedule's name",
+                "reason": "Why it did not run",
+                "project_id": "The project's id",
+            },
+            subject="A scheduled audit of {project} did not run",
+            intro='The scheduled audit "{schedule}" of {project} did not run this time. {reason}',
+            action_label="Review the schedule",
+            action_path="/workspace/projects/view?id={project_id}&tab=audits",
+            outro="It will try again at its next time. Nothing was charged for the run that was skipped.",
+            sample={
+                "project": "Main site",
+                "schedule": "Weekly key pages",
+                "reason": "You have 2 credits left this month and it needs 12.",
+                "project_id": "00000000-0000-0000-0000-000000000000",
+            },
+        ),
+        _e(
             key="scan.failed",
             label="Scan did not finish",
             audience="actor",
@@ -730,7 +805,11 @@ async def notify_scan_done(org_id: uuid.UUID, scan_id: uuid.UUID) -> None:
         async with tenant_session(org_id) as db:
             job = (
                 await db.execute(
-                    text("SELECT created_by, start_url FROM scan_jobs WHERE id=:i"), {"i": scan_id}
+                    text(
+                        "SELECT j.created_by, j.start_url, j.mode, j.pages_scanned, j.credits_charged, p.name AS project "
+                        "FROM scan_jobs j LEFT JOIN projects p ON p.id = j.project_id WHERE j.id=:i"
+                    ),
+                    {"i": scan_id},
                 )
             ).first()
             if job is None:
@@ -765,11 +844,17 @@ async def notify_scan_done(org_id: uuid.UUID, scan_id: uuid.UUID) -> None:
         )
         to = await user_email(org_id, job.created_by)
         recipients = [to] if to else await org_admin_emails(org_id)
+        # An audit of chosen pages has no single address: say how many pages of which project.
+        shown = (
+            f"{_plural(job.pages_scanned, 'page', 'pages')} of {job.project or 'your project'}"
+            if job.mode == "pages"
+            else job.start_url
+        )
         await emit(
             "scan.completed",
             org_id=org_id,
             recipients=recipients,
-            variables={"url": job.start_url, "summary": summary, "scan_id": str(scan_id)},
+            variables={"url": shown, "summary": summary, "scan_id": str(scan_id)},
             dedupe_key=f"scan.completed:{scan_id}",
         )
     except Exception:  # noqa: BLE001

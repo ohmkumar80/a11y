@@ -73,7 +73,12 @@ async def retention_days(org_id: uuid.UUID) -> int:
 
 
 async def accept_upload(
-    org_id: uuid.UUID, user_id: uuid.UUID | None, filename: str, data: bytes
+    org_id: uuid.UUID,
+    user_id: uuid.UUID | None,
+    filename: str,
+    data: bytes,
+    *,
+    project_id: uuid.UUID | None = None,
 ) -> Document:
     """Validate, encrypt, store and enqueue. Raises UploadRefused (customer's problem) or StorageError (ours)."""
     async with tenant_session(org_id) as db:
@@ -142,6 +147,7 @@ async def accept_upload(
                 id=doc_id,
                 organization_id=org_id,
                 filename=name,
+                project_id=project_id,
                 kind=kind,
                 size_bytes=len(data),
                 sha256=hashlib.sha256(data).hexdigest(),

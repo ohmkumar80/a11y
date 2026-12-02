@@ -1053,6 +1053,1280 @@
     ]
    }
   },
+  "/v1/projects": {
+   "get": {
+    "tags": [
+     "Projects"
+    ],
+    "summary": "List projects",
+    "description": "The projects the person who made the key can see: organisation-wide projects, and the ones that person is named in. Each has a health summary from its latest audit.\n\n**Required scope:** `projects:read`.",
+    "operationId": "list_projects_v1_projects_get",
+    "parameters": [
+     {
+      "name": "archived",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "pattern": "^(no|yes|all)$",
+       "description": "`no` hides archived projects",
+       "default": "no",
+       "title": "Archived"
+      },
+      "description": "`no` hides archived projects"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProjectList"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "The API key is missing, wrong, revoked or expired (`invalid_api_key`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key lacks the required scope (`scope_missing`), or the plan has no API access (`api_not_in_plan`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests (`rate_limited`). Wait for `Retry-After` seconds.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "x-required-scope": "projects:read",
+    "security": [
+     {
+      "apiKey": []
+     }
+    ]
+   }
+  },
+  "/v1/projects/{project_id}": {
+   "get": {
+    "tags": [
+     "Projects"
+    ],
+    "summary": "Get a project",
+    "description": "**Required scope:** `projects:read`.",
+    "operationId": "get_project_v1_projects__project_id__get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProjectOut"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "The API key is missing, wrong, revoked or expired (`invalid_api_key`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key lacks the required scope (`scope_missing`), or the plan has no API access (`api_not_in_plan`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests (`rate_limited`). Wait for `Retry-After` seconds.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "x-required-scope": "projects:read",
+    "security": [
+     {
+      "apiKey": []
+     }
+    ]
+   }
+  },
+  "/v1/projects/{project_id}/pages": {
+   "get": {
+    "tags": [
+     "Projects"
+    ],
+    "summary": "List a project's pages",
+    "description": "The page list found by discovery, with filters. `state` is one of `ok`, `redirect`, `error`, `blocked`, `excluded`, `removed`, `unchecked` or `new`. Only pages that are `ok` or `unchecked` can be audited.\n\n**Required scope:** `projects:read`.",
+    "operationId": "list_project_pages_v1_projects__project_id__pages_get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 200
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Part of the address or the title",
+       "title": "Q"
+      },
+      "description": "Part of the address or the title"
+     },
+     {
+      "name": "section",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 120
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Section"
+      }
+     },
+     {
+      "name": "template",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 16
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "A template key from `templates`",
+       "title": "Template"
+      },
+      "description": "A template key from `templates`"
+     },
+     {
+      "name": "state",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "pattern": "^(ok|redirect|error|blocked|excluded|removed|unchecked|new)$"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "State"
+      }
+     },
+     {
+      "name": "source",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "pattern": "^(sitemap|link|manual|csv)$"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Source"
+      }
+     },
+     {
+      "name": "sort",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "pattern": "^(address|title|section|depth|seen|added)$",
+       "default": "address",
+       "title": "Sort"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 200,
+       "minimum": 1,
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "default": 0,
+       "title": "Offset"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProjectPages"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "The API key is missing, wrong, revoked or expired (`invalid_api_key`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key lacks the required scope (`scope_missing`), or the plan has no API access (`api_not_in_plan`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests (`rate_limited`). Wait for `Retry-After` seconds.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "x-required-scope": "projects:read",
+    "security": [
+     {
+      "apiKey": []
+     }
+    ]
+   }
+  },
+  "/v1/projects/{project_id}/discovery": {
+   "post": {
+    "tags": [
+     "Projects"
+    ],
+    "summary": "Find a project's pages",
+    "description": "Starts a search of the sitemap and the site's links. It runs no accessibility checks and uses no credits. Poll `GET /v1/projects/{id}/discovery` until `active` is null.\n\n**Required scope:** `projects:write`.",
+    "operationId": "start_discovery_v1_projects__project_id__discovery_post",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "description": "The API key is missing, wrong, revoked or expired (`invalid_api_key`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key lacks the required scope (`scope_missing`), or the plan has no API access (`api_not_in_plan`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests (`rate_limited`). Wait for `Retry-After` seconds.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "x-required-scope": "projects:write",
+    "security": [
+     {
+      "apiKey": []
+     }
+    ]
+   },
+   "get": {
+    "tags": [
+     "Projects"
+    ],
+    "summary": "The state of the page search",
+    "description": "The search in progress (`active`), the last one that finished (`last`, with what changed) and the few before it.\n\n**Required scope:** `projects:read`.",
+    "operationId": "discovery_status_v1_projects__project_id__discovery_get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "description": "The API key is missing, wrong, revoked or expired (`invalid_api_key`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key lacks the required scope (`scope_missing`), or the plan has no API access (`api_not_in_plan`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests (`rate_limited`). Wait for `Retry-After` seconds.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "x-required-scope": "projects:read",
+    "security": [
+     {
+      "apiKey": []
+     }
+    ]
+   }
+  },
+  "/v1/projects/{project_id}/audits": {
+   "get": {
+    "tags": [
+     "Projects"
+    ],
+    "summary": "List a project's audits",
+    "description": "Newest first. Each has its failures, items to review and best-practice notes counted separately.\n\n**Required scope:** `projects:read`.",
+    "operationId": "list_project_audits_v1_projects__project_id__audits_get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 100,
+       "minimum": 1,
+       "default": 25,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "default": 0,
+       "title": "Offset"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProjectAudits"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "The API key is missing, wrong, revoked or expired (`invalid_api_key`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key lacks the required scope (`scope_missing`), or the plan has no API access (`api_not_in_plan`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests (`rate_limited`). Wait for `Retry-After` seconds.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "x-required-scope": "projects:read",
+    "security": [
+     {
+      "apiKey": []
+     }
+    ]
+   },
+   "post": {
+    "tags": [
+     "Projects"
+    ],
+    "summary": "Audit chosen pages",
+    "description": "Audits exactly the pages you name, and nothing else. One credit is reserved for each page; a credit is kept for each page that is audited and returned for every other page. Pages that cannot be audited (errors, redirects, excluded, gone) are left out. Poll `GET /v1/scans/{id}` until `status` is `SUCCEEDED` or `FAILED`.\n\n**Required scope:** `projects:write`.",
+    "operationId": "start_project_audit_v1_projects__project_id__audits_post",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "Idempotency-Key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Any unique string (for example a UUID), up to 80 characters. Repeat it when you retry.",
+       "title": "Idempotency-Key"
+      },
+      "description": "Any unique string (for example a UUID), up to 80 characters. Repeat it when you retry."
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ProjectAuditIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProjectAuditCreated"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "The API key is missing, wrong, revoked or expired (`invalid_api_key`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key lacks the required scope (`scope_missing`), or the plan has no API access (`api_not_in_plan`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests (`rate_limited`). Wait for `Retry-After` seconds.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "x-required-scope": "projects:write",
+    "security": [
+     {
+      "apiKey": []
+     }
+    ]
+   }
+  },
+  "/v1/projects/{project_id}/issues": {
+   "get": {
+    "tags": [
+     "Projects"
+    ],
+    "summary": "List a project's issues",
+    "description": "Each problem is one issue however many pages and audits it appears in, with a status (`open`, `fixed`, `ignored`, `accepted_risk`) that carries from audit to audit. `status=active` means open.\n\n**Required scope:** `projects:read`.",
+    "operationId": "list_project_issues_v1_projects__project_id__issues_get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "pattern": "^(open|fixed|ignored|accepted_risk|active)$"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
+      }
+     },
+     {
+      "name": "severity",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "pattern": "^(critical|serious|moderate|minor)$"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Severity"
+      }
+     },
+     {
+      "name": "assignee",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "pattern": "^(me|none|[0-9a-f-]{36})$"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Assignee"
+      }
+     },
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 200
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Q"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 200,
+       "minimum": 1,
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "default": 0,
+       "title": "Offset"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProjectIssues"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "The API key is missing, wrong, revoked or expired (`invalid_api_key`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key lacks the required scope (`scope_missing`), or the plan has no API access (`api_not_in_plan`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests (`rate_limited`). Wait for `Retry-After` seconds.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "x-required-scope": "projects:read",
+    "security": [
+     {
+      "apiKey": []
+     }
+    ]
+   }
+  },
+  "/v1/projects/{project_id}/issues/{issue_id}": {
+   "get": {
+    "tags": [
+     "Projects"
+    ],
+    "summary": "Get an issue",
+    "description": "With its pages, its history, an example element and any fix that was worked out.\n\n**Required scope:** `projects:read`.",
+    "operationId": "get_project_issue_v1_projects__project_id__issues__issue_id__get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "issue_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Issue Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "description": "The API key is missing, wrong, revoked or expired (`invalid_api_key`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key lacks the required scope (`scope_missing`), or the plan has no API access (`api_not_in_plan`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests (`rate_limited`). Wait for `Retry-After` seconds.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "x-required-scope": "projects:read",
+    "security": [
+     {
+      "apiKey": []
+     }
+    ]
+   },
+   "patch": {
+    "tags": [
+     "Projects"
+    ],
+    "summary": "Change an issue",
+    "description": "Set its status (a reason is needed for `ignored` and `accepted_risk`) or assign it. The assignee is told, like a change made in the app.\n\n**Required scope:** `projects:write`.",
+    "operationId": "change_project_issue_v1_projects__project_id__issues__issue_id__patch",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "issue_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Issue Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/IssueChange"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "description": "The API key is missing, wrong, revoked or expired (`invalid_api_key`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key lacks the required scope (`scope_missing`), or the plan has no API access (`api_not_in_plan`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests (`rate_limited`). Wait for `Retry-After` seconds.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "x-required-scope": "projects:write",
+    "security": [
+     {
+      "apiKey": []
+     }
+    ]
+   }
+  },
+  "/v1/projects/{project_id}/reports": {
+   "get": {
+    "tags": [
+     "Projects"
+    ],
+    "summary": "List a project's reports",
+    "description": "Project reports and the exports of its VPAT, newest first. Download one with `GET /v1/reports/{id}/download`.\n\n**Required scope:** `projects:read`.",
+    "operationId": "list_project_reports_v1_projects__project_id__reports_get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/ReportOut"
+         },
+         "title": "Response List Project Reports V1 Projects  Project Id  Reports Get"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "The API key is missing, wrong, revoked or expired (`invalid_api_key`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key lacks the required scope (`scope_missing`), or the plan has no API access (`api_not_in_plan`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests (`rate_limited`). Wait for `Retry-After` seconds.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "x-required-scope": "projects:read",
+    "security": [
+     {
+      "apiKey": []
+     }
+    ]
+   },
+   "post": {
+    "tags": [
+     "Projects"
+    ],
+    "summary": "Create a project report",
+    "description": "One report for what you choose: one audit, the latest result for each page, or chosen pages. The scope is fixed when you ask. PDF, Word and CSV; a file that fails its accessibility check is never offered. Poll `GET /v1/reports/{id}` until `READY`.\n\n**Required scope:** `reports:write`.",
+    "operationId": "create_project_report_v1_projects__project_id__reports_post",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "Idempotency-Key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Any unique string (for example a UUID), up to 80 characters. Repeat it when you retry.",
+       "title": "Idempotency-Key"
+      },
+      "description": "Any unique string (for example a UUID), up to 80 characters. Repeat it when you retry."
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ProjectReportIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReportCreated"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "The API key is missing, wrong, revoked or expired (`invalid_api_key`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key lacks the required scope (`scope_missing`), or the plan has no API access (`api_not_in_plan`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests (`rate_limited`). Wait for `Retry-After` seconds.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "x-required-scope": "reports:write",
+    "security": [
+     {
+      "apiKey": []
+     }
+    ]
+   }
+  },
   "/v1/documents": {
    "post": {
     "tags": [
@@ -2505,6 +3779,50 @@
     "type": "object",
     "title": "HTTPValidationError"
    },
+   "IssueChange": {
+    "properties": {
+     "status": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^(open|fixed|ignored|accepted_risk)$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
+     },
+     "note": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 1000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Note",
+      "description": "Required (a few words) for `ignored` and `accepted_risk`"
+     },
+     "assignee_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Assignee Id",
+      "description": "A person who can see the project, or null to remove the assignment"
+     }
+    },
+    "type": "object",
+    "title": "IssueChange"
+   },
    "Me": {
     "properties": {
      "organization": {
@@ -2598,6 +3916,360 @@
      "detail": "You have used 10 of 10 this month. Upgrade your plan for more."
     }
    },
+   "ProjectAuditCreated": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "status": {
+      "type": "string",
+      "title": "Status",
+      "default": "QUEUED"
+     },
+     "pages": {
+      "type": "integer",
+      "title": "Pages"
+     },
+     "credits_reserved": {
+      "type": "integer",
+      "title": "Credits Reserved",
+      "description": "One credit for each page. A credit is kept for each page that is audited and returned for the rest"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "pages",
+     "credits_reserved"
+    ],
+    "title": "ProjectAuditCreated"
+   },
+   "ProjectAuditIn": {
+    "properties": {
+     "page_ids": {
+      "items": {
+       "type": "string",
+       "format": "uuid"
+      },
+      "type": "array",
+      "maxItems": 1000,
+      "minItems": 1,
+      "title": "Page Ids",
+      "description": "Ids of pages from `GET /v1/projects/{id}/pages`"
+     },
+     "standards": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array",
+        "maxItems": 8,
+        "minItems": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Standards"
+     }
+    },
+    "type": "object",
+    "required": [
+     "page_ids"
+    ],
+    "title": "ProjectAuditIn",
+    "example": {
+     "page_ids": [
+      "00000000-0000-0000-0000-000000000000"
+     ],
+     "standards": [
+      "WCAG_2_2_AA"
+     ]
+    }
+   },
+   "ProjectAudits": {
+    "properties": {
+     "total": {
+      "type": "integer",
+      "title": "Total"
+     },
+     "scans": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "type": "array",
+      "title": "Scans"
+     }
+    },
+    "type": "object",
+    "required": [
+     "total",
+     "scans"
+    ],
+    "title": "ProjectAudits"
+   },
+   "ProjectIssues": {
+    "properties": {
+     "total": {
+      "type": "integer",
+      "title": "Total"
+     },
+     "issues": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "type": "array",
+      "title": "Issues"
+     },
+     "counts": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Counts"
+     },
+     "last_audit": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Last Audit",
+      "description": "What the latest audit changed: `detected`, `resolved`, `reopened`"
+     }
+    },
+    "type": "object",
+    "required": [
+     "total",
+     "issues",
+     "counts",
+     "last_audit"
+    ],
+    "title": "ProjectIssues"
+   },
+   "ProjectList": {
+    "properties": {
+     "projects": {
+      "items": {
+       "$ref": "#/components/schemas/ProjectOut"
+      },
+      "type": "array",
+      "title": "Projects"
+     }
+    },
+    "type": "object",
+    "required": [
+     "projects"
+    ],
+    "title": "ProjectList"
+   },
+   "ProjectOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "slug": {
+      "type": "string",
+      "title": "Slug"
+     },
+     "type": {
+      "type": "string",
+      "title": "Type",
+      "description": "`website` or `documents`"
+     },
+     "url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Url"
+     },
+     "host": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Host"
+     },
+     "standards": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Standards"
+     },
+     "visibility": {
+      "type": "string",
+      "title": "Visibility",
+      "description": "`organisation` (everyone in the organisation can read it) or `members` (only named people and administrators)"
+     },
+     "archived": {
+      "type": "boolean",
+      "title": "Archived"
+     },
+     "role": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Role",
+      "description": "What the person behind the key can do here: `viewer`, `contributor` or `manager`"
+     },
+     "audit_count": {
+      "type": "integer",
+      "title": "Audit Count"
+     },
+     "member_count": {
+      "type": "integer",
+      "title": "Member Count"
+     },
+     "health": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Health",
+      "description": "The latest audit's failures by severity. Never a pass or a score: `attention` says what to look at"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     },
+     "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Updated At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "slug",
+     "type",
+     "standards",
+     "visibility",
+     "archived",
+     "audit_count",
+     "member_count",
+     "health",
+     "created_at",
+     "updated_at"
+    ],
+    "title": "ProjectOut"
+   },
+   "ProjectPages": {
+    "properties": {
+     "total": {
+      "type": "integer",
+      "title": "Total"
+     },
+     "pages": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "type": "array",
+      "title": "Pages"
+     },
+     "counts": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Counts"
+     },
+     "sections": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "type": "array",
+      "title": "Sections"
+     },
+     "templates": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "type": "array",
+      "title": "Templates",
+      "description": "Groups of pages that share a layout"
+     }
+    },
+    "type": "object",
+    "required": [
+     "total",
+     "pages",
+     "counts",
+     "sections",
+     "templates"
+    ],
+    "title": "ProjectPages"
+   },
+   "ProjectReportIn": {
+    "properties": {
+     "kind": {
+      "type": "string",
+      "pattern": "^(project_pdf|project_docx|project_csv)$",
+      "title": "Kind"
+     },
+     "standard": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 40
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Standard"
+     },
+     "scope": {
+      "$ref": "#/components/schemas/ScopeIn"
+     },
+     "regenerate": {
+      "type": "boolean",
+      "title": "Regenerate",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "kind",
+     "scope"
+    ],
+    "title": "ProjectReportIn",
+    "example": {
+     "kind": "project_pdf",
+     "scope": {
+      "days": 30,
+      "mode": "latest"
+     }
+    }
+   },
    "ReportCreated": {
     "properties": {
      "id": {
@@ -2666,9 +4338,30 @@
       "title": "Id"
      },
      "scan_id": {
-      "type": "string",
-      "format": "uuid",
-      "title": "Scan Id"
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scan Id",
+      "description": "The scan a scan report is about; empty for a project report"
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id",
+      "description": "The project a project report is about"
      },
      "kind": {
       "type": "string",
@@ -2732,7 +4425,6 @@
     "type": "object",
     "required": [
      "id",
-     "scan_id",
      "kind",
      "standard",
      "status",
@@ -3093,6 +4785,61 @@
      "created_at"
     ],
     "title": "ScanOut"
+   },
+   "ScopeIn": {
+    "properties": {
+     "mode": {
+      "type": "string",
+      "pattern": "^(audit|latest|pages)$",
+      "title": "Mode"
+     },
+     "audit_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Audit Id"
+     },
+     "days": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 3650.0,
+        "minimum": 1.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Days"
+     },
+     "page_ids": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "format": "uuid"
+        },
+        "type": "array",
+        "maxItems": 1000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page Ids"
+     }
+    },
+    "type": "object",
+    "required": [
+     "mode"
+    ],
+    "title": "ScopeIn"
    },
    "ValidationError": {
     "properties": {

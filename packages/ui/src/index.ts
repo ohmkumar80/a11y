@@ -6,7 +6,7 @@ export { TextArea, type TextAreaProps } from "./components/TextArea";
 export { Select, type SelectProps, type SelectOption } from "./components/Select";
 export { Dialog, DialogTrigger, type DialogProps } from "./components/Dialog";
 export { Tabs, type TabItem } from "./components/Tabs";
-export { Table, type TableColumn, type TableProps } from "./components/Table";
+export { Table, type TableColumn, type TableProps, type SortDescriptor } from "./components/Table";
 export { Meter, ProgressBar, type MeterProps, type ProgressBarProps } from "./components/Meter";
 export { ToastProvider, notify, toasts, type ToastValue } from "./components/Toast";
 export { ErrorSummary, StatusMessage, VisuallyHidden, type FormError } from "./components/Form";

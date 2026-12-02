@@ -16,14 +16,14 @@ import json
 import logging
 import uuid
 
-from a11y_core import billing, notify
+from a11y_core import billing, notify, project_issues
 from a11y_core.celery_app import celery_app
 from a11y_core.config import definitions as _definitions  # noqa: F401
 from a11y_core.config import get_config
 from a11y_core.db import dispose_engines, tenant_session
 from a11y_core.models import PageScreenshot, ScanFinding, ScanPage
 from a11y_core.rules import get_registry
-from a11y_core.scan_jobs import USAGE_FEATURE, fail_scan, is_customer_fault
+from a11y_core.scan_jobs import USAGE_FEATURE, fail_scan, is_customer_fault, settle_pages_credits
 from sqlalchemy import func, text
 
 from .engines import load_bundles
@@ -44,7 +44,7 @@ async def run_scan(
         job = (
             await db.execute(
                 text(
-                    "SELECT status, start_url, max_pages, attempts FROM scan_jobs WHERE id=:i FOR UPDATE"
+                    "SELECT status, start_url, max_pages, attempts, mode FROM scan_jobs WHERE id=:i FOR UPDATE"
                 ),
                 {"i": scan_id},
             )
@@ -91,6 +91,18 @@ async def run_scan(
             },
         )
 
+    chosen: list[str] = []
+    if job.mode == "pages":
+        async with tenant_session(org_id) as db:
+            chosen = [
+                r[0]
+                for r in (
+                    await db.execute(
+                        text("SELECT url FROM scan_job_pages WHERE scan_id=:i ORDER BY position"),
+                        {"i": scan_id},
+                    )
+                ).all()
+            ]
     totals = {"pages": 0, "findings": 0, "shots": 0}
     first: list[PageResult] = []
 
@@ -174,7 +186,13 @@ async def run_scan(
             )
 
     try:
-        await scan_site(job.start_url, max_pages=job.max_pages, opts=opts, on_page=on_page)
+        await scan_site(
+            chosen[0] if chosen else job.start_url,
+            max_pages=len(chosen) or job.max_pages,
+            opts=opts,
+            on_page=on_page,
+            only_urls=chosen or None,
+        )
     except Exception as e:  # noqa: BLE001 - anything unexpected is OUR fault: fail cleanly, give the credit back
         log.exception("scan %s crashed", scan_id)
         await fail_scan(
@@ -186,6 +204,8 @@ async def run_scan(
         )
         return "FAILED" if not isinstance(e, asyncio.CancelledError) else "CANCELLED"
 
+    if job.mode == "pages":
+        return await _finish_pages_audit(org_id, scan_id, totals["pages"], len(chosen))
     start = first[0] if first else None
     if start is None or start.status != "OK":
         code = start.error_code if start else "no_result"
@@ -210,11 +230,65 @@ async def run_scan(
     return "SUCCEEDED"
 
 
+async def _finish_pages_audit(
+    org_id: uuid.UUID, scan_id: uuid.UUID, audited: int, total: int
+) -> str:
+    """End of an audit of chosen pages (ADR 0032). It succeeded if at least one page got a result; each page that did keeps one credit and
+    every other page gives its credit back. A page that failed is listed on the audit and can be re-run."""
+    if audited == 0:
+        async with tenant_session(org_id) as db:
+            first = (
+                await db.execute(
+                    text(
+                        "SELECT error_code, error_detail FROM scan_pages WHERE scan_id=:i AND status <> 'OK' ORDER BY scanned_at LIMIT 1"
+                    ),
+                    {"i": scan_id},
+                )
+            ).first()
+        await fail_scan(
+            org_id,
+            scan_id,
+            (first.error_code if first and first.error_code else "no_result"),
+            "None of the chosen pages could be audited. No credits were used."
+            + (f" The first problem: {first.error_detail}" if first and first.error_detail else ""),
+            system_fault=False,
+        )
+        return "FAILED"
+    async with tenant_session(org_id) as db:
+        await db.execute(
+            text(
+                "UPDATE scan_jobs SET status='SUCCEEDED', finished_at=now() WHERE id=:i AND status='RUNNING'"
+            ),
+            {"i": scan_id},
+        )
+        await settle_pages_credits(db, scan_id)
+    await notify.notify_scan_done(org_id, scan_id)
+    return "SUCCEEDED"
+
+
+async def _count_issues(org_id: uuid.UUID, scan_id: uuid.UUID) -> None:
+    """A finished audit of a project updates the project's issues (ADR 0034). Never raises: the issues are brought up to date again whenever
+    they are listed, so a problem here cannot lose anything."""
+    try:
+        async with tenant_session(org_id, org_admin=True) as db:
+            job = (
+                await db.execute(
+                    text("SELECT project_id, status FROM scan_jobs WHERE id=:i"), {"i": scan_id}
+                )
+            ).first()
+            if job is not None and job.project_id and job.status in ("SUCCEEDED", "FAILED"):
+                await project_issues.sync_audit(db, org_id, job.project_id, scan_id)
+    except Exception:  # noqa: BLE001
+        log.exception("could not count audit %s into the project's issues", scan_id)
+
+
 @celery_app.task(name="web.scan", acks_late=True, max_retries=0)
 def scan_task(org_id: str, scan_id: str) -> str:
     async def run() -> str:
         try:
-            return await run_scan(uuid.UUID(org_id), uuid.UUID(scan_id))
+            status = await run_scan(uuid.UUID(org_id), uuid.UUID(scan_id))
+            await _count_issues(uuid.UUID(org_id), uuid.UUID(scan_id))
+            return status
         finally:
             await dispose_engines()  # asyncio.run closes the loop; drop its connections
 

@@ -16,11 +16,11 @@ for (const scheme of ["light", "dark"] as const) {
     await page.goto("/admin");
     await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Operations", exact: true }).click();
     await expect(page.getByRole("heading", { level: 2, name: /There are problems that need attention/ })).toBeVisible();
-    const inc = page.getByRole("grid", { name: "Incidents" });
+    const inc = page.getByRole("table", { name: "Incidents" });
     await expect(inc.getByRole("row", { name: /Scans are stuck/ })).toContainText("Critical"); // severity is a word, not a colour
     await expect(inc.getByRole("row", { name: /platform reasons/ })).toContainText("system_error: 2, worker_lost: 1");
     await expect(inc.getByRole("row", { name: /given up on/ })).toContainText("For information");
-    const cans = page.getByRole("grid", { name: "Canaries" });
+    const cans = page.getByRole("table", { name: "Canaries" });
     await expect(cans.getByRole("row", { name: /PDF generation/ })).toContainText("Failing");
     await expect(cans.getByRole("row", { name: /Mail server/ })).toContainText("Has not reported yet");
     await expect(page.getByText("Jobs waiting in the docs queue")).toBeVisible();

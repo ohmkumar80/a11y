@@ -49,7 +49,8 @@ export function NewScanForm({ canVerify }: { canVerify: boolean }) {
 
   return (
     <section id="new-scan" aria-labelledby="new-scan-h" className="flex flex-col gap-4 scroll-mt-4">
-      <h2 id="new-scan-h">Start a scan</h2>
+      <h2 id="new-scan-h">Quick check</h2>
+      <p className="max-w-2xl text-fg-muted">Check one address now. Afterwards you can save the result to a project.</p>
       <ErrorSummary errors={form.errors} />
       {structured && <NextStep problem={structured} />}
       <Form

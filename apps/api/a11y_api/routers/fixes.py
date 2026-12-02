@@ -10,12 +10,13 @@ from a11y_core import billing
 from a11y_core.celery_app import celery_app
 from a11y_core.config import get_config
 from a11y_core.db import tenant_session
-from a11y_core.models import FixSuggestion
+from a11y_core.models import FixSuggestion, ScanFinding, ScanJob
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy import select, text, update
 
 from ..deps import current_principal
+from ..projects import ensure_fix_visible, ensure_scan_visible
 from ..security import Principal
 from .scans import _rate_limit
 
@@ -103,12 +104,14 @@ async def request_fix(
     """Idempotent: asking again returns the existing suggestion. ``retry`` re-runs one that failed or needed review
     (for example after an admin configured a model)."""
     cfg = get_config()
+    await ensure_scan_visible(p, scan_id)
     async with tenant_session(p.org_id) as db:
         plan_id = (await db.execute(text("SELECT plan_id FROM subscriptions"))).scalar_one_or_none()
         f = (
             await db.execute(
                 text(
-                    "SELECT id, canonical_rule_id, html, kind FROM scan_findings WHERE id=:f AND scan_id=:s"
+                    "SELECT f.id, f.canonical_rule_id, f.html, f.kind, f.cluster_key, j.project_id FROM scan_findings f "
+                    "JOIN scan_jobs j ON j.id = f.scan_id WHERE f.id=:f AND f.scan_id=:s"
                 ),
                 {"f": finding_id, "s": scan_id},
             )
@@ -189,9 +192,32 @@ async def request_fix(
                 original_html=f.html,
                 created_by=p.user_id,
             )
+            reused_note = None
+            if hit is None and f.project_id is not None and f.canonical_rule_id != "color-contrast":
+                # Rung 1b (ADR 0034): the same problem (same rule and element pattern) in the same project already has a validated fix, from an earlier
+                # audit, though the element's markup is a little different now. Offer it again at no credit, and say where it came from.
+                hit = (
+                    await db.execute(
+                        select(FixSuggestion)
+                        .join(ScanFinding, ScanFinding.id == FixSuggestion.finding_id)
+                        .join(ScanJob, ScanJob.id == ScanFinding.scan_id)
+                        .where(
+                            ScanJob.project_id == f.project_id,
+                            ScanFinding.cluster_key == f.cluster_key,
+                            FixSuggestion.rule == f.canonical_rule_id,
+                            FixSuggestion.status == "READY",
+                            FixSuggestion.fixed_html.is_not(None),
+                        )
+                        .order_by(FixSuggestion.finished_at.desc().nulls_last())
+                        .limit(1)
+                    )
+                ).scalar_one_or_none()
+                if hit is not None:
+                    reused_note = "Reused from an earlier audit of the same problem in this project. Check that it fits this element."
             if hit is not None:
                 row.status, row.rung, row.fixed_html = "READY", hit.rung, hit.fixed_html
-                row.explanation, row.notes, row.checks = hit.explanation, hit.notes, hit.checks
+                row.explanation, row.checks = hit.explanation, hit.checks
+                row.notes = [*hit.notes, reused_note] if reused_note else hit.notes
                 row.model_id, row.from_cache, row.attempts = hit.model_id, True, 0
                 db.add(row)
                 await db.flush()
@@ -216,6 +242,7 @@ async def request_fix(
 
 @router.get("/fixes/{fix_id}")
 async def get_fix(fix_id: uuid.UUID, p: Principal = Depends(current_principal)):
+    await ensure_fix_visible(p, fix_id)
     async with tenant_session(p.org_id) as db:
         r = (
             await db.execute(select(FixSuggestion).where(FixSuggestion.id == fix_id))

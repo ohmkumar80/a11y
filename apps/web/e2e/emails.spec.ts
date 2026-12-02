@@ -13,8 +13,8 @@ for (const scheme of ["light", "dark"] as const) {
     await mockApi(page, "SUPER_ADMIN");
     await page.goto("/admin");
     await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Emails", exact: true }).click();
-    await expect(page.getByRole("grid", { name: "Emails the platform sends" }).getByRole("row", { name: /Scan finished/ })).toBeVisible();
-    await expect(page.getByRole("grid", { name: /Recent emails/ }).getByRole("row", { name: /Monthly scan limit reached/ })).toBeVisible(); // delivery log
+    await expect(page.getByRole("table", { name: "Emails the platform sends" }).getByRole("row", { name: /Scan finished/ })).toBeVisible();
+    await expect(page.getByRole("table", { name: /Recent emails/ }).getByRole("row", { name: /Monthly scan limit reached/ })).toBeVisible(); // delivery log
     await expect(page.getByText(/Failed: ConnectionError: smtp down/)).toBeVisible();
     await audit(page, "emails: list");
 

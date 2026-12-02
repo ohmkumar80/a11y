@@ -3,12 +3,16 @@ title and language, alternative text for any picture. `check_docx` gates every f
 
 from __future__ import annotations
 
+import base64
+import io
+
 from docx import Document
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Pt, RGBColor
+from docx.shared import Mm, Pt, RGBColor
 
 from .data import AuditReportData
+from .project_data import ProjectReportData
 from .vpat import VpatDoc
 
 
@@ -256,4 +260,198 @@ def vpat_docx(d: VpatDoc) -> Document:
             ],
             caption=t["title"],
         )
+    return doc
+
+
+def project_docx(d: ProjectReportData) -> Document:
+    """The consolidated project report in Word: the same sections and the same words as the PDF (ADR 0033)."""
+    doc = new_document(f"{d.title}: {d.project_name}")
+    if d.logo_b64:
+        doc.add_picture(io.BytesIO(base64.b64decode(d.logo_b64)), height=Mm(22))
+        doc.inline_shapes[-1]._inline.docPr.set(
+            "descr", d.logo_alt or f"Logo of {d.organization}"
+        )  # alternative text for the picture
+    doc.add_heading(d.title, level=1)
+    doc.add_paragraph(f"{d.project_name}" + (f": {d.site}" if d.site else ""))
+    doc.add_paragraph().add_run(d.status_label).bold = True
+    add_table(
+        doc,
+        ["Item", "Value"],
+        [["Prepared for", d.organization], ["Project", d.project_name]]
+        + [[k, v] for k, v in d.product.items()]
+        + [
+            ["Audited between", f"{d.date_from} and {d.date_to}"],
+            ["Report created", d.generated_on],
+            ["Checked against", d.standard.label],
+            ["Scope", d.scope_label],
+            [
+                "Pages in this report",
+                f"{d.pages_audited} of {d.pages_found} listed for the project",
+            ],
+        ],
+        caption="About this report",
+    )
+
+    doc.add_heading("Read this first", level=2)
+    p = doc.add_paragraph()
+    p.add_run(
+        "This report is the result of automated tests. It is not a statement of conformance. "
+    ).bold = True
+    p.add_run(
+        f"Automated tests can check only part of the criteria in {d.standard.label}. A page with no automated failures can still be inaccessible, "
+        "and every criterion that needs a person must be evaluated by an accessibility specialist."
+    )
+    doc.add_paragraph(
+        f"{d.standard.label}: {d.standard.legal_label}."
+        + (f" {d.standard.citation}" if d.standard.citation else "")
+    )
+    if d.standard.mapping_review == "draft":
+        doc.add_paragraph(
+            "The mapping of this standard to individual criteria has not yet been signed off by an accessibility expert."
+        )
+
+    doc.add_heading("Summary", level=2)
+    for line in d.narrative:
+        doc.add_paragraph(line)
+    add_table(
+        doc,
+        ["Result", "Count"],
+        [
+            [f"{s.capitalize()} failures", str(d.severity_counts.get(s, 0))]
+            for s in ("critical", "serious", "moderate", "minor")
+        ]
+        + [
+            ["Items that need a person to review", str(d.needs_review)],
+            ["Best-practice suggestions", str(d.best_practices)],
+        ],
+        caption="Results at a glance",
+    )
+    doc.add_heading("The five most important problems", level=3)
+    if d.top_issues:
+        add_table(
+            doc,
+            ["Problem", "Severity", "Pages affected"],
+            [[i.title, i.severity.capitalize(), str(i.pages)] for i in d.top_issues],
+            caption="The most severe problems, and then those that affect the most pages",
+        )
+    else:
+        doc.add_paragraph("The automated tests found no failures in this standard.")
+    doc.add_heading("Change since the last audit", level=3)
+    for line in d.change.lines:
+        doc.add_paragraph(line)
+
+    doc.add_heading("Scope and method", level=2)
+    p = doc.add_paragraph()
+    p.add_run(f"{d.scope_label}. ").bold = True
+    p.add_run(d.scope_detail)
+    doc.add_paragraph(
+        f"This report covers {d.pages_audited} {'page' if d.pages_audited == 1 else 'pages'} from {d.audits} {'audit' if d.audits == 1 else 'audits'}; "
+        f"the project lists {d.pages_found} {'page' if d.pages_found == 1 else 'pages'}. The pages that were not audited are not covered by anything in this document."
+    )
+    if d.stale_pages:
+        doc.add_paragraph(
+            f"{d.stale_pages} {'result is' if d.stale_pages == 1 else 'results are'} stale: more than {d.days} days older than this report. They are marked in the appendix."
+        )
+    doc.add_paragraph(
+        "Each page was opened in a real browser. Three open-source engines then tested the same page: "
+        + ", ".join(f"{k} {v}" for k, v in d.engine_versions.items())
+        + f". Where several engines reported the same problem on the same element it is listed once. Rule mappings version {d.rules_version}."
+    )
+    p = doc.add_paragraph()
+    p.add_run("What automation cannot test. ").bold = True
+    p.add_run(
+        f"{len(d.criteria.not_tested)} of the {d.criteria.total} criteria in {d.standard.label} {'has' if len(d.criteria.not_tested) == 1 else 'have'} no automated check at all, and the others are only partly covered. "
+        "This report is a starting point for an evaluation by a person, not a conformance claim."
+    )
+    doc.add_paragraph(
+        "This report was generated from the stored audit results without any AI-written text."
+    )
+
+    doc.add_heading(f"Criteria in {d.standard.label}", level=2)
+    doc.add_paragraph(
+        f"Automated checks exist for {d.criteria.tested} of {d.criteria.total} criteria. {len(d.criteria.failed)} had at least one automated failure on the audited pages."
+    )
+    add_table(
+        doc,
+        ["Criterion", "Level", "Result", "Pages with a failure"],
+        [[f"{c.clause} {c.name}", c.level, c.result, str(c.pages)] for c in d.criteria_lines],
+        caption="Each criterion and what the automated tests found",
+    )
+
+    doc.add_heading("Problems by root cause", level=2)
+    if not d.issues:
+        doc.add_paragraph("The automated tests found no failures in this standard.")
+    doc.add_paragraph(
+        "Each problem is listed once, with every page it affects."
+        + (
+            f" This report shows the {len(d.issues)} most severe of {d.issues_total}; the CSV export lists everything."
+            if d.issues_total > len(d.issues)
+            else ""
+        )
+    )
+    for n, c in enumerate(d.issues, 1):
+        doc.add_heading(f"{n}. {c.title}", level=3)
+        add_table(
+            doc,
+            ["Item", "Detail"],
+            [
+                ["Severity", c.severity.capitalize()],
+                [
+                    "Criteria",
+                    "; ".join(f"{k.clause} {k.name} (level {k.level})" for k in c.criteria)
+                    or "Not mapped to a criterion",
+                ],
+                [
+                    "How often",
+                    f"{c.occurrences} {'occurrence' if c.occurrences == 1 else 'occurrences'}; affects {c.pages} {'page' if c.pages == 1 else 'pages'}",
+                ],
+                ["Confidence", f"{c.confidence} ({c.agreement} agree)"],
+            ],
+            caption=f"Details of problem {n}",
+        )
+        doc.add_paragraph().add_run("Pages affected").bold = True
+        for u in c.page_urls:
+            doc.add_paragraph(u, style="List Bullet")
+        if c.pages_more:
+            doc.add_paragraph(
+                f"and {c.pages_more} more (all of them are in the CSV export)", style="List Bullet"
+            )
+        if c.fix:
+            doc.add_paragraph().add_run(
+                "How to fix it"
+                + (
+                    " (draft guidance, not yet reviewed by an accessibility specialist)"
+                    if c.fix_is_draft
+                    else ""
+                )
+            ).bold = True
+            for step in c.fix:
+                doc.add_paragraph(step, style="List Number")
+        if c.example:
+            doc.add_paragraph().add_run("Example").bold = True
+            doc.add_paragraph(
+                f"On {c.example.page}" + (f": {c.example.message}" if c.example.message else "")
+            )
+            r = doc.add_paragraph().add_run(c.example.html)
+            r.font.name = "Courier New"
+            r.font.size = Pt(8.5)
+
+    doc.add_heading("Appendix: one row for each page", level=2)
+    add_table(
+        doc,
+        ["Page", "Audited on", "Critical", "Serious", "Moderate", "Minor", "To review"],
+        [
+            [
+                p.url + (f" ({p.title})" if p.title else ""),
+                p.audited_on + (" (stale result)" if p.stale else ""),
+                str(p.critical),
+                str(p.serious),
+                str(p.moderate),
+                str(p.minor),
+                str(p.to_review),
+            ]
+            for p in d.appendix
+        ],
+        caption="Pages in this report, the date each was audited, and what was found on it",
+    )
     return doc

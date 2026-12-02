@@ -15,10 +15,16 @@ export const ROUTES: Array<{ path: string; roles: Role[] }> = [
   { path: "/help", roles: ["ANON", "STANDARD_USER"] },
   { path: "/developers", roles: ["ANON", "COMPANY_ADMIN"] },
   { path: "/accessibility", roles: ["ANON"] },
+  { path: "/share?v=1#a11yshare_22222222222242228222222222222222_0123456789abcdefghijklmnopqrstuvwxyzABCDEF", roles: ["ANON", "COMPANY_ADMIN"] }, // a read-only share link
   { path: "/workspace", roles: ["COMPANY_ADMIN", "STANDARD_USER"] },
   { path: "/workspace/scan?id=11111111-aaaa-4bbb-8ccc-111111111111", roles: ["COMPANY_ADMIN", "STANDARD_USER"] },
+  { path: "/workspace/scan?id=88888888-aaaa-4bbb-8ccc-888888888888", roles: ["COMPANY_ADMIN", "STANDARD_USER"] }, // an audit of chosen pages
   { path: "/workspace/scan/workbench?id=11111111-aaaa-4bbb-8ccc-111111111111", roles: ["COMPANY_ADMIN", "STANDARD_USER"] },
   { path: "/workspace/vpat?id=33333333-aaaa-4bbb-8ccc-333333333333", roles: ["COMPANY_ADMIN", "STANDARD_USER"] },
+  { path: "/workspace/projects", roles: ["COMPANY_ADMIN", "STANDARD_USER"] },
+  { path: "/workspace/projects/new", roles: ["COMPANY_ADMIN", "STANDARD_USER"] }, // standard user sees the no-access page
+  { path: "/workspace/projects/view?id=44444444-aaaa-4bbb-8ccc-444444444444", roles: ["COMPANY_ADMIN", "STANDARD_USER"] },
+  { path: "/workspace/vpat?id=abababab-aaaa-4bbb-8ccc-abababababab", roles: ["COMPANY_ADMIN", "STANDARD_USER"] }, // a project VPAT
   { path: "/workspace/tools", roles: ["COMPANY_ADMIN", "STANDARD_USER"] },
   { path: "/workspace/tools/run?tool=text", roles: ["COMPANY_ADMIN", "STANDARD_USER"] },
   { path: "/workspace/tools/run?tool=assessments", roles: ["COMPANY_ADMIN"] },

@@ -6,11 +6,14 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Button, ProgressBar, Select, StatusMessage, Table } from "@a11y/ui";
 import { FindingDetails } from "@/components/FindingDetails";
 import { ReportsPanel } from "@/components/ReportsPanel";
+import { PerPageProgress, RerunFailed } from "@/components/AuditPages";
+import { SaveToProject } from "@/components/SaveToProject";
 import { VpatStart } from "@/components/VpatStart";
 import { Page } from "@/components/Page";
 import { SeverityBadge, severityStat } from "@/components/SeverityBadge";
 import { RequireAuth } from "@/components/RequireAuth";
 import { get } from "@/lib/api";
+import type { ProjectList } from "@/lib/projects";
 import { useApi } from "@/lib/useApi";
 import {
   CONFIDENCE_LABEL, KIND_LABEL, LEGAL_LABEL, SEVERITY_ICON, SEVERITY_LABEL, STATUS_LABEL, isActive,
@@ -41,6 +44,8 @@ function Results({ id }: { id: string }) {
   const [list, setList] = useState<{ total: number; findings?: Finding[]; clusters?: Cluster[] } | null>(null);
   const [announce, setAnnounce] = useState("");
   const allStandards = useApi<{ standards: Array<{ id: string; label: string }> }>("/standards");
+  const projectsList = useApi<ProjectList>(scan?.project_id ? "/projects?archived=all" : null);
+  const project = projectsList.data?.projects.find((x) => x.id === scan?.project_id) ?? null;
   const lastMilestone = useRef("");
 
   const load = useCallback(async () => {
@@ -48,11 +53,13 @@ function Results({ id }: { id: string }) {
     if (!r.ok) { setError(r.problem.detail); return; }
     setScan(r.data);
     // One polite announcement per milestone (status change, or each quarter of a crawl), never per poll.
-    const q = r.data.max_pages > 1 ? Math.floor((r.data.pages_scanned / r.data.max_pages) * 4) : 0;
+    const total = r.data.selected ? r.data.selected.length : r.data.max_pages;
+    const doneN = r.data.selected ? r.data.selected.filter((x) => x.state === "done" || x.state === "failed").length : r.data.pages_scanned;
+    const q = total > 1 ? Math.floor((doneN / total) * 4) : 0;
     const m = `${r.data.status}:${q}`;
     if (m !== lastMilestone.current) {
       lastMilestone.current = m;
-      setAnnounce(r.data.status === "SUCCEEDED" ? "Scan finished." : r.data.status === "FAILED" ? "The scan failed." : r.data.status === "RUNNING" ? `Scanning: ${r.data.pages_scanned} of up to ${r.data.max_pages} pages done.` : "Scan queued.");
+      setAnnounce(r.data.status === "SUCCEEDED" ? "Scan finished." : r.data.status === "FAILED" ? "The scan failed." : r.data.status === "RUNNING" ? `Scanning: ${doneN} of ${r.data.selected ? "" : "up to "}${total} pages done.` : "Scan queued.");
     }
   }, [id, standard]);
 
@@ -76,19 +83,32 @@ function Results({ id }: { id: string }) {
   if (!scan) return <p role="status">Loading scan.</p>;
   const sm = scan.summary;
   const counts = scan.by_kind;
+  const processed = scan.selected ? scan.selected.filter((x) => x.state === "done" || x.state === "failed").length : 0;
+  const withoutResult = scan.selected ? scan.selected.filter((x) => x.state === "failed" || x.state === "not_reached").length : 0;
+  const canRun = project?.role === "manager" || project?.role === "contributor";
   const total = (k: Kind) => Object.values(counts[k] ?? {}).reduce((a, b) => a + b, 0);
 
   return (
     <div className="a11y-stack flex flex-col gap-8">
       <div className="a11y-boxed flex flex-col gap-1.5 p-5 sm:p-6">
-        <p className="[overflow-wrap:anywhere] text-lg"><span className="font-semibold">Address:</span> {scan.url}</p>
+        {scan.mode === "pages" ? (
+          <p className="text-lg"><span className="font-semibold">Audit of:</span> {scan.max_pages} chosen {scan.max_pages === 1 ? "page" : "pages"}{project ? <> in <NextLink href={`/workspace/projects/view?id=${project.id}&tab=audits`} className="underline underline-offset-4">{project.name}</NextLink></> : null}</p>
+        ) : (
+          <p className="[overflow-wrap:anywhere] text-lg"><span className="font-semibold">Address:</span> {scan.url}</p>
+        )}
         <p><span className="font-semibold">Status:</span> <span className="ml-1 inline-flex border-[1.5px] border-fg bg-accent-subtle px-2 py-0.5 text-sm font-bold">{STATUS_LABEL[scan.status]}</span>{scan.mode === "crawl" ? `, up to ${scan.max_pages} pages` : ""}</p>
+        {scan.mode === "pages" && scan.parent_scan_id && <p><NextLink href={`/workspace/scan?id=${scan.parent_scan_id}`} className="underline underline-offset-4">This re-runs pages of an earlier audit</NextLink></p>}
+        {scan.mode === "pages" && !isActive(scan.status) && scan.credits_charged !== null && scan.credits_charged !== undefined && (
+          <p><span className="font-semibold">Credits:</span> {scan.credits_charged} used for {scan.credits_charged === 1 ? "the page" : "the pages"} that {scan.credits_charged === 1 ? "was" : "were"} audited{scan.max_pages - scan.credits_charged > 0 ? `; ${scan.max_pages - scan.credits_charged} returned` : ""}.</p>
+        )}
         <p className="text-sm text-fg-muted">Engines: {Object.entries(scan.engine_versions).map(([k, v]) => `${k} ${v}`).join(", ") || "not started"}. Rules {scan.rules_version ?? ""}.</p>
       </div>
 
       <div role="status" className="min-h-6">{announce}</div>
 
-      {isActive(scan.status) && <ProgressBar label="Scan progress" valueText={`${scan.pages_scanned} pages done`} />}
+      {isActive(scan.status) && (scan.selected
+        ? <ProgressBar label="Audit progress" value={Math.round((processed / Math.max(1, scan.selected.length)) * 100)} valueText={`${processed} of ${scan.selected.length} pages done`} />
+        : <ProgressBar label="Scan progress" valueText={`${scan.pages_scanned} pages done`} />)}
       {scan.status === "FAILED" && (
         <StatusMessage>
           <p className="font-semibold">This scan did not finish.</p>
@@ -96,6 +116,9 @@ function Results({ id }: { id: string }) {
           <p><NextLink href="/workspace" className="underline">Start a new scan</NextLink></p>
         </StatusMessage>
       )}
+
+      {scan.selected && <PerPageProgress pages={scan.selected} active={isActive(scan.status)} />}
+      {scan.selected && !isActive(scan.status) && <RerunFailed scanId={scan.id} count={withoutResult} canRun={!!canRun} />}
 
       {done && (
         <>
@@ -170,6 +193,8 @@ function Results({ id }: { id: string }) {
         </>
       )}
 
+      {scan.status !== "FAILED" && scan.status !== "CANCELLED" && <SaveToProject scanId={scan.id} projectId={scan.project_id} onSaved={() => void load()} />}
+
       {done && (
         <p className="a11y-note text-lg">
           <NextLink href={`/workspace/scan/workbench?id=${scan.id}`} className="font-bold underline underline-offset-4 hover:text-accent">Open the Fix Workbench</NextLink>
@@ -179,7 +204,7 @@ function Results({ id }: { id: string }) {
       {done && <ReportsPanel scanId={scan.id} standard={sm.standard} />}
       {done && <VpatStart scanId={scan.id} standard={sm.standard} />}
 
-      {scan.pages.length > 1 && (
+      {scan.pages.length > 1 && !scan.selected && (
         <section aria-labelledby="pages" className="flex flex-col gap-3">
           <h2 id="pages" className="text-xl font-bold">Pages scanned</h2>
           <Table<ScanDetail["pages"][number]>
