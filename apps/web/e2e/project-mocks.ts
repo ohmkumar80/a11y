@@ -3,6 +3,8 @@ import type { Role } from "./fixtures";
 
 export const PROJECT_ID = "44444444-aaaa-4bbb-8ccc-444444444444";
 export const PARTNER_ID = "55555555-aaaa-4bbb-8ccc-555555555555";
+export const PAGES_SCAN_ID = "88888888-aaaa-4bbb-8ccc-888888888888";
+export const NEW_AUDIT_ID = "99999999-aaaa-4bbb-8ccc-999999999999";
 export const OLD_ID = "66666666-aaaa-4bbb-8ccc-666666666666";
 
 const none = { attention: "none_yet", last_audit_id: null, last_audit_at: null, pages_audited: null, issues: { critical: 0, serious: 0, moderate: 0, minor: 0, total: 0 } };
@@ -91,6 +93,62 @@ export async function mockPages(page: Page, role: string) {
   return { calls, rows };
 }
 
+
+const AUDIT_PLAN = (ids: string[], over: object = {}) => ({
+  pages: ids.length, credits: ids.length, max_per_audit: 100, can_start: true, note: "One credit is used for each page that is audited. A credit for a page that could not be audited is returned.",
+  standards: ["WCAG_2_2_AA"], balance: { unlimited: false, limit: 100, used: 60, left: 40, left_after: 40 - ids.length }, skipped: [], skipped_count: 0, problems: [],
+  page_list: ids.map((id) => ({ id, url: BASE + "/" + id, title: id })), ...over,
+});
+const SELECTED = [
+  { url: BASE + "/", page_id: "a", state: "done", error_code: null, error_detail: null },
+  { url: BASE + "/about", page_id: "b", state: "done", error_code: null, error_detail: null },
+  { url: BASE + "/blog/one", page_id: null, state: "failed", error_code: "timeout", error_detail: "The page took too long to load." },
+  { url: BASE + "/blog/two", page_id: null, state: "waiting", error_code: null, error_detail: null },
+];
+const pagesScan = (status: string, selected: object[]) => ({
+  id: PAGES_SCAN_ID, url: BASE + "/", mode: "pages", max_pages: 4, standards: ["WCAG_2_2_AA"], status, error_code: null, error_detail: null,
+  pages_scanned: 2, findings_count: 3, created_at: "2026-11-27T01:00:00Z", started_at: null, finished_at: null, project_id: PROJECT_ID,
+  engine_versions: { axe: "4.14.1" }, rules_version: "2026-11-27.1", attempts: 1, pages: [], selected, parent_scan_id: null,
+  credits_charged: status === "SUCCEEDED" ? 2 : null,
+  by_kind: { violation: { critical: 1, serious: 1 } },
+  summary: { standard: "WCAG_2_2_AA", label: "WCAG 2.2 Level AA", legal_status: "reference", citation: null, notes: null, automated_coverage: { tested: 30, total: 55 }, failed: ["1.1.1"], needs_review: [], no_issues_found: [], not_tested: [], review_status: "draft", disclaimer: "Automated tests cover only part of WCAG. This is not a statement of conformance." },
+});
+
+/** Choosing pages and auditing them: a fake of the select, preview and start calls, and of one audit of chosen pages. */
+export async function mockAudits(page: Page) {
+  const calls: string[] = [];
+  let mode: "running" | "done" = "done";
+  await page.route("**/api/projects/*/pages/select?*", (r) => {
+    const q = new URL(r.request().url()).searchParams;
+    calls.push("select " + q.toString());
+    const one = q.get("one_per_template") === "true";
+    const ids = one ? ["pg1", "pg2", "pg3"] : ["pg1", "pg2", "pg3", "pg4", "pg8"];
+    return r.fulfill({ json: { ids, count: ids.length, matching: ids.length, not_auditable: one ? 0 : 3, without_known_template: one ? 1 : 0, max_per_audit: 100, over_audit_limit: false } });
+  });
+  await page.route("**/api/projects/*/audits/preview", (r) => {
+    const b = r.request().postDataJSON() as { page_ids: string[] };
+    calls.push("preview " + b.page_ids.length);
+    const tooMany = b.page_ids.length > 50;
+    return r.fulfill({ json: AUDIT_PLAN(b.page_ids, tooMany ? { can_start: false, problems: [{ code: "not_enough_credits", detail: `This needs ${b.page_ids.length} credits and you have 40 left this month.` }] } : b.page_ids.length === 2 ? { skipped_count: 1, skipped: [{ id: "x", url: BASE + "/old", reason: "It redirects. Audit the page it leads to." }] } : {}) });
+  });
+  await page.route("**/api/projects/*/audits", (r) => {
+    if (r.request().method() !== "POST") return r.fallback();
+    const b = r.request().postDataJSON() as { page_ids: string[] };
+    calls.push("start " + b.page_ids.length);
+    return r.fulfill({ status: 202, json: { id: NEW_AUDIT_ID, status: "QUEUED", pages: b.page_ids.length, credits_reserved: b.page_ids.length } });
+  });
+  await page.route(new RegExp(`/api/scans/${PAGES_SCAN_ID}$`), (r) => r.fulfill({ json: mode === "running" ? pagesScan("RUNNING", SELECTED) : pagesScan("SUCCEEDED", SELECTED.map((x) => (x.state === "waiting" ? { ...x, state: "not_reached", error_detail: "The audit ended before this page was reached." } : x))) }));
+  await page.route(new RegExp(`/api/scans/${PAGES_SCAN_ID}\\?`), (r) => r.fulfill({ json: pagesScan("SUCCEEDED", SELECTED.map((x) => (x.state === "waiting" ? { ...x, state: "not_reached", error_detail: "The audit ended before this page was reached." } : x))) }));
+  const fresh = () => ({ ...pagesScan("RUNNING", SELECTED.map((x) => ({ ...x, state: "waiting", error_code: null, error_detail: null }))), id: NEW_AUDIT_ID, credits_charged: null });
+  await page.route(new RegExp(`/api/scans/${NEW_AUDIT_ID}(\\?.*)?$`), (r) => r.fulfill({ json: fresh() }));
+  await page.route(`**/api/scans/${NEW_AUDIT_ID}/findings?*`, (r) => r.fulfill({ json: { total: 0, findings: [] } }));
+  await page.route(`**/api/scans/${PAGES_SCAN_ID}/reports`, (r) => r.fulfill({ json: [] }));
+  await page.route(`**/api/scans/${PAGES_SCAN_ID}/findings?*`, (r) => r.fulfill({ json: { total: 0, findings: [] } }));
+  await page.route(`**/api/scans/${PAGES_SCAN_ID}/failed-pages`, (r) => r.fulfill({ json: { ...AUDIT_PLAN(["a", "b"]), pages: 2, credits: 2, page_list: [{ url: BASE + "/blog/one", title: null }, { url: BASE + "/blog/two", title: null }] } }));
+  await page.route(`**/api/scans/${PAGES_SCAN_ID}/rerun`, (r) => { calls.push("rerun"); return r.fulfill({ status: 202, json: { id: NEW_AUDIT_ID, status: "QUEUED", pages: 2, credits_reserved: 2 } }); });
+  return { calls, setMode: (m: "running" | "done") => { mode = m; } };
+}
+
 /** A stateful fake of /projects. The signed-in role decides what the list says you can do. */
 export async function mockProjects(page: Page, role: Exclude<Role, "ANON" | "SUPER_ADMIN" | "REVIEWER"> | string = "COMPANY_ADMIN") {
   const admin = role === "COMPANY_ADMIN";
@@ -160,5 +218,6 @@ export async function mockProjects(page: Page, role: Exclude<Role, "ANON" | "SUP
     return r.fulfill({ json: { id: "x", project_id: PARTNER_ID } });
   });
   const pageMock = await mockPages(page, role);
-  return { calls, projects, pageMock };
+  const auditMock = await mockAudits(page);
+  return { calls, projects, pageMock, auditMock };
 }

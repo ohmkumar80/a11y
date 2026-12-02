@@ -275,6 +275,18 @@ async def get_scan(
                 {"i": scan_id},
             )
         ).all()
+        selected = None
+        if job.mode == "pages":
+            # Each chosen page and what became of it, in the order they were chosen (ADR 0032).
+            selected = (
+                await db.execute(
+                    text(
+                        "SELECT jp.url, sp.id AS page_id, sp.status, sp.error_code, sp.error_detail FROM scan_job_pages jp "
+                        "LEFT JOIN scan_pages sp ON sp.scan_id = jp.scan_id AND sp.url = jp.url WHERE jp.scan_id=:i ORDER BY jp.position"
+                    ),
+                    {"i": scan_id},
+                )
+            ).all()
         rows = (
             await db.execute(
                 text(
@@ -326,6 +338,31 @@ async def get_scan(
         ],
         "by_kind": _group_counts(counts),
         "summary": _summary(reg, std, rows),
+        "parent_scan_id": str(job.parent_scan_id) if job.parent_scan_id else None,
+        "credits_charged": job.credits_charged,
+        "selected": None
+        if selected is None
+        else [
+            {
+                "url": x.url,
+                "page_id": str(x.page_id) if x.page_id else None,
+                "state": "done"
+                if x.status == "OK"
+                else (
+                    "failed"
+                    if x.status
+                    else ("waiting" if job.status in ("QUEUED", "RUNNING") else "not_reached")
+                ),
+                "error_code": x.error_code,
+                "error_detail": x.error_detail
+                or (
+                    "The audit ended before this page was reached."
+                    if not x.status and job.status not in ("QUEUED", "RUNNING")
+                    else None
+                ),
+            }
+            for x in selected
+        ],
     }
 
 

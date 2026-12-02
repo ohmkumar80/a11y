@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, mockApi, test } from "./fixtures";
-import { PARTNER_ID, PROJECT_ID, mockProjects } from "./project-mocks";
+import { NEW_AUDIT_ID, PAGES_SCAN_ID, PARTNER_ID, PROJECT_ID, mockProjects } from "./project-mocks";
 import { SCAN_ID } from "./scan-mocks";
 
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
@@ -246,4 +246,141 @@ test("pages: keyboard only, and the tab reflows at 320px", async ({ page }) => {
     expect(box!.height).toBeGreaterThanOrEqual(24);
     expect(box!.width).toBeGreaterThanOrEqual(24);
   }
+});
+
+// --- slice C: choosing pages and auditing them -------------------------------------------------------------------------------------
+
+/** Click the visible box of a checkbox whose label is only for assistive technology. */
+const tick = (page: import("@playwright/test").Page, name: string) => page.locator("label", { has: page.getByRole("checkbox", { name }) }).click();
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`audit pages: choose, hear the count, review the cost, start (${scheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await mockApi(page, "COMPANY_ADMIN");
+    const m = await mockProjects(page, "COMPANY_ADMIN");
+    await page.goto(`/workspace/projects/view?id=${PROJECT_ID}&tab=pages`);
+    await expect(page.getByRole("row", { name: /First post/ })).toBeVisible();
+    const count = page.getByRole("status").filter({ hasText: /selected|cleared/ });
+
+    // Pages that cannot be audited cannot be chosen, and say why in their name.
+    await expect(page.getByRole("checkbox", { name: /cannot be audited: Redirects to \/about/ })).toBeDisabled();
+    await expect(page.getByRole("checkbox", { name: /cannot be audited: The site answered with HTTP 404/ })).toBeDisabled();
+
+    await tick(page, "Select First post");
+    await expect(count).toHaveText("1 page selected.");
+    await expect(page.getByRole("region", { name: "Chosen pages" })).toContainText("1 page chosen");
+    await tick(page, "Select Second post");
+    await expect(count).toHaveText("2 pages selected.");
+    await tick(page, "Select every page shown that can be audited");
+    await expect(count).toContainText("pages on this page of the list selected.");
+    await tick(page, "Select every page shown that can be audited");
+    await expect(count).toHaveText("0 pages selected.");
+    await expect(page.getByRole("region", { name: "Chosen pages" })).toHaveCount(0);
+
+    await page.getByRole("button", { name: "One page per template" }).click();
+    await expect(count).toContainText("3 pages selected, one for each layout.");
+    await expect(count).toContainText("1 were left out because their layout is not known yet");
+    await page.getByRole("button", { name: /^Select all that match/ }).click();
+    await expect(count).toContainText("5 pages selected.");
+    expect(m.auditMock.calls.some((c) => c.startsWith("select ") && c.includes("one_per_template=true"))).toBe(true);
+    await audit(page, "pages tab with a selection");
+
+    await page.getByRole("button", { name: "Review cost and audit" }).click();
+    const dialog = page.getByRole("dialog", { name: "Audit the chosen pages" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText("Pages to audit")).toBeVisible();
+    await expect(dialog.locator("dd").nth(0)).toHaveText("5");
+    await expect(dialog.getByText("Credits left this month")).toBeVisible();
+    await expect(dialog.getByText("Left after this audit")).toBeVisible();
+    await expect(dialog.getByText(/A credit for a page that could not be audited is returned/)).toBeVisible();
+    await audit(page, "cost preview");
+    await dialog.getByRole("button", { name: "Start audit of 5 pages" }).click();
+    await expect(page).toHaveURL(new RegExp(`/workspace/scan\\?id=${NEW_AUDIT_ID}`));
+    expect(m.auditMock.calls).toContain("start 5");
+  });
+
+  test(`audit pages: a problem in the preview stops the start, and says what to do (${scheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await mockApi(page, "COMPANY_ADMIN");
+    await mockProjects(page, "COMPANY_ADMIN");
+    await page.route("**/api/projects/*/audits/preview", (r) => r.fulfill({ json: {
+      pages: 5, credits: 5, max_per_audit: 100, can_start: false, note: "One credit is used for each page that is audited. A credit for a page that could not be audited is returned.", standards: ["WCAG_2_2_AA"],
+      balance: { unlimited: false, limit: 10, used: 8, left: 2, left_after: 0 }, skipped: [], skipped_count: 0,
+      problems: [{ code: "not_enough_credits", detail: "This needs 5 credits and you have 2 left this month." }], page_list: [],
+    } }));
+    await page.goto(`/workspace/projects/view?id=${PROJECT_ID}&tab=pages`);
+    await page.getByRole("button", { name: /^Select all that match/ }).click();
+    await page.getByRole("button", { name: "Review cost and audit" }).click();
+    const dialog = page.getByRole("dialog", { name: "Audit the chosen pages" });
+    await expect(dialog.getByRole("alert")).toContainText("This needs 5 credits and you have 2 left this month.");
+    await expect(dialog.getByRole("link", { name: "See your plan" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: /Start audit of/ })).toBeDisabled();
+    await audit(page, "cost preview with a problem");
+  });
+
+  test(`audit pages: per-page progress, credits and re-running pages without a result (${scheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await mockApi(page, "COMPANY_ADMIN");
+    const m = await mockProjects(page, "COMPANY_ADMIN");
+    await page.goto(`/workspace/scan?id=${PAGES_SCAN_ID}`);
+    await expect(page.getByText("4 chosen pages")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Main site" }).first()).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "Pages in this audit" })).toBeVisible();
+    await expect(page.getByText("2 of 4 pages audited, 2 without a result.")).toBeVisible();
+    await expect(page.getByRole("row", { name: /blog\/one.*Could not be audited.*took too long/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /blog\/two.*Not reached/ })).toBeVisible();
+    await expect(page.getByText(/2 used for the pages that were audited; 2 returned/)).toBeVisible();
+    await audit(page, "audit of chosen pages");
+    await page.getByRole("button", { name: "Re-run these 2 pages" }).click();
+    const dialog = page.getByRole("dialog", { name: "Re-run the pages without a result" });
+    await expect(dialog.getByText("Credits needed")).toBeVisible();
+    await audit(page, "re-run preview");
+    await dialog.getByRole("button", { name: "Start the re-run" }).click();
+    await expect(page).toHaveURL(new RegExp(`/workspace/scan\\?id=${NEW_AUDIT_ID}`));
+    expect(m.auditMock.calls).toContain("rerun");
+  });
+}
+
+test("audit pages: a running audit shows how far it got and announces progress", async ({ page }) => {
+  await mockApi(page, "COMPANY_ADMIN");
+  const m = await mockProjects(page, "COMPANY_ADMIN");
+  m.auditMock.setMode("running");
+  await page.goto(`/workspace/scan?id=${PAGES_SCAN_ID}`);
+  await expect(page.getByRole("progressbar", { name: "Audit progress" })).toHaveAttribute("aria-valuetext", "3 of 4 pages done");
+  await expect(page.getByRole("row", { name: /blog\/two.*Waiting/ })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /Scanning: 3 of 4 pages done/ })).toBeVisible();
+});
+
+test("audit pages: choosing pages works by keyboard alone, and the action bar never covers the focused row", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 420 });
+  await mockApi(page, "COMPANY_ADMIN");
+  await mockProjects(page, "COMPANY_ADMIN");
+  await page.goto(`/workspace/projects/view?id=${PROJECT_ID}&tab=pages`);
+  const first = page.getByRole("checkbox", { name: "Select Home" });
+  await first.focus();
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("status").filter({ hasText: "1 page selected." })).toBeVisible();
+  // Tab through every row: whichever control has focus is never behind the action bar (SC 2.4.11).
+  const bar = page.getByRole("region", { name: "Chosen pages" });
+  await expect(bar).toBeVisible();
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press("Tab");
+    const covered = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null;
+      const barEl = document.querySelector('[aria-label="Chosen pages"]') as HTMLElement | null;
+      if (!el || el === document.body || !barEl || barEl.contains(el)) return null; // focus left the page (the browser's own controls): nothing to cover
+      const a = el.getBoundingClientRect();
+      const b = barEl.getBoundingClientRect();
+      return a.height > 0 && a.bottom > b.top && a.top < b.bottom ? `${el.tagName} "${(el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 50)}" bottom ${Math.round(a.bottom)} bar top ${Math.round(b.top)}` : null;
+    });
+    expect(covered, `step ${i}`).toBeNull();
+  }
+});
+
+test("audit pages: viewers see no checkboxes or audit actions", async ({ page }) => {
+  await mockApi(page, "STANDARD_USER");
+  await page.goto(`/workspace/projects/view?id=${PROJECT_ID}&tab=pages`);
+  await expect(page.getByRole("row", { name: /First post/ })).toBeVisible();
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Select all that match|One page per template/ })).toHaveCount(0);
 });

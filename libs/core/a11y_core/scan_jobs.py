@@ -45,6 +45,22 @@ def is_customer_fault(code: str | None) -> bool:
     return bool(code) and (code in CUSTOMER_FAULTS or code.startswith("http_"))
 
 
+async def settle_pages_credits(db, scan_id: uuid.UUID) -> int | None:
+    """Audit of chosen pages (ADR 0032): keep one credit for each page that got a result, give back the rest, and record how many were kept.
+    Safe to call again. Returns the number kept, or None if the credits were already settled."""
+    audited = (
+        await db.execute(
+            text("SELECT count(*) FROM scan_pages WHERE scan_id=:i AND status='OK'"), {"i": scan_id}
+        )
+    ).scalar_one()
+    kept = await billing.settle_partial(db, USAGE_FEATURE, str(scan_id), audited)
+    if kept is not None:
+        await db.execute(
+            text("UPDATE scan_jobs SET credits_charged=:k WHERE id=:i"), {"k": kept, "i": scan_id}
+        )
+    return kept
+
+
 async def fail_scan(
     org_id: uuid.UUID,
     scan_id: uuid.UUID,
@@ -60,14 +76,18 @@ async def fail_scan(
             await db.execute(
                 text(
                     "UPDATE scan_jobs SET status='FAILED', error_code=:c, error_detail=:d, finished_at=now() "
-                    "WHERE id=:i AND status IN ('QUEUED','RUNNING') RETURNING id"
+                    "WHERE id=:i AND status IN ('QUEUED','RUNNING') RETURNING id, mode"
                 ),
                 {"c": code, "d": detail, "i": scan_id},
             )
         ).first()
         if row is None:
             return False  # already finished (idempotent)
-        if system_fault:
+        if row.mode == "pages":
+            # Pages that already have a result keep their credit whoever's fault the end was; every other page gives it back.
+            kept = await settle_pages_credits(db, scan_id)
+            system_fault = not kept
+        elif system_fault:
             await billing.release_usage(db, USAGE_FEATURE, str(scan_id))
         else:
             await billing.commit_usage(db, USAGE_FEATURE, str(scan_id))
@@ -124,7 +144,7 @@ async def sweep_orphaned_reservations() -> dict[str, int]:
         rows = (
             await db.execute(
                 text(
-                    "SELECT r.organization_id, r.job_id, s.status AS scan_status, s.error_code "
+                    "SELECT r.organization_id, r.job_id, s.status AS scan_status, s.error_code, s.mode AS scan_mode "
                     "FROM usage_reservations r LEFT JOIN scan_jobs s ON s.id::text = r.job_id "
                     "WHERE r.status = 'RESERVED' AND r.feature_key = :f AND r.created_at < now() - CAST(:age AS interval) "
                     "AND (s.id IS NULL OR s.status IN ('SUCCEEDED', 'FAILED', 'CANCELLED'))"
@@ -138,7 +158,10 @@ async def sweep_orphaned_reservations() -> dict[str, int]:
             r.scan_status == "FAILED" and is_customer_fault(r.error_code)
         )
         async with tenant_session(r.organization_id) as db:
-            if keep:
+            if r.scan_mode == "pages":
+                ok = await settle_pages_credits(db, uuid.UUID(r.job_id)) is not None
+                keep = True  # counted as "committed" below; the pages decide how much
+            elif keep:
                 ok = await billing.commit_usage(db, USAGE_FEATURE, r.job_id)
             else:
                 ok = await billing.release_usage(db, USAGE_FEATURE, r.job_id)

@@ -569,7 +569,7 @@ async def project_audits(
 
 
 NEXT_STEPS = {
-    "first_audit": "Run a quick check of your site, then use Save to project to add it here. Finding and choosing pages comes next.",
+    "first_audit": "Find your site's pages on the Pages tab, choose the ones to audit, and start an audit. Or run a quick check of one address and save it here.",
     "verify_domain": "Confirm that you own {host}. After that, larger crawls of this site are allowed.",
     "fix_critical": "Start with the critical issues from the last audit. They block people the most.",
     "fix_serious": "Work through the serious issues from the last audit.",

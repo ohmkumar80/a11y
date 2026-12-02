@@ -17,6 +17,7 @@ export const ROUTES: Array<{ path: string; roles: Role[] }> = [
   { path: "/accessibility", roles: ["ANON"] },
   { path: "/workspace", roles: ["COMPANY_ADMIN", "STANDARD_USER"] },
   { path: "/workspace/scan?id=11111111-aaaa-4bbb-8ccc-111111111111", roles: ["COMPANY_ADMIN", "STANDARD_USER"] },
+  { path: "/workspace/scan?id=88888888-aaaa-4bbb-8ccc-888888888888", roles: ["COMPANY_ADMIN", "STANDARD_USER"] }, // an audit of chosen pages
   { path: "/workspace/scan/workbench?id=11111111-aaaa-4bbb-8ccc-111111111111", roles: ["COMPANY_ADMIN", "STANDARD_USER"] },
   { path: "/workspace/vpat?id=33333333-aaaa-4bbb-8ccc-333333333333", roles: ["COMPANY_ADMIN", "STANDARD_USER"] },
   { path: "/workspace/projects", roles: ["COMPANY_ADMIN", "STANDARD_USER"] },

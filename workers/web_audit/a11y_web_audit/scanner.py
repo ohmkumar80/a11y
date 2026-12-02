@@ -371,15 +371,21 @@ async def scan_site(
     opts: ScanOptions | None = None,
     on_page=None,
     skip: set[str] | None = None,
+    only_urls: list[str] | None = None,
 ) -> list[PageResult]:
     """Scan ``start_url``, and if ``max_pages`` > 1 crawl same-origin links breadth-first.
 
     ``on_page(result)`` is awaited after each page (persist + heartbeat there). ``skip``: URLs
-    already scanned (resume). robots.txt is honoured (disallowed pages are recorded, not fetched)."""
+    already scanned (resume). robots.txt is honoured (disallowed pages are recorded, not fetched).
+
+    ``only_urls``: audit exactly these pages (ADR 0032): no links are followed, and robots.txt applies to every one of them."""
     opts = opts or ScanOptions()
     origin = f"{urlsplit(start_url).scheme}://{urlsplit(start_url).netloc}"
     robots = await _robots(origin, opts.ports) if (opts.respect_robots and max_pages > 1) else None
-    queue: deque[str] = deque([urldefrag(start_url)[0]])
+    if only_urls:
+        max_pages = len(only_urls)
+        robots = await _robots(origin, opts.ports) if opts.respect_robots else None
+    queue: deque[str] = deque(only_urls if only_urls else [urldefrag(start_url)[0]])
     seen: set[str] = set(queue) | (skip or set())
     results: list[PageResult] = []
     async with async_playwright() as p:
@@ -401,7 +407,11 @@ async def scan_site(
                 url = queue.popleft()
                 if url in (skip or set()):
                     continue
-                if robots and not robots.can_fetch(USER_AGENT, url) and url != start_url:
+                if (
+                    robots
+                    and not robots.can_fetch(USER_AGENT, url)
+                    and (url != start_url or only_urls)
+                ):
                     r = PageResult(
                         url=url,
                         status="BLOCKED",
@@ -417,7 +427,7 @@ async def scan_site(
                 results.append(r)
                 if on_page:
                     await on_page(r)
-                if r.status == "OK" and len(seen) < max_pages * 20:
+                if r.status == "OK" and not only_urls and len(seen) < max_pages * 20:
                     for link in _same_site_links(r.final_url or url, r.links, origin):
                         if link not in seen:
                             seen.add(link)

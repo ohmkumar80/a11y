@@ -1,12 +1,14 @@
+export type ScanMode = "single" | "crawl" | "pages";
 export type ScanStatus = "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELLED";
 export type Severity = "critical" | "serious" | "moderate" | "minor";
 export type Kind = "violation" | "needs_review" | "best_practice";
 
 export interface ScanRow {
-  id: string; url: string; mode: "single" | "crawl"; max_pages: number; standards: string[]; status: ScanStatus;
+  id: string; url: string; mode: ScanMode; max_pages: number; standards: string[]; status: ScanStatus;
   error_code: string | null; error_detail: string | null; pages_scanned: number; findings_count: number;
   created_at: string; started_at: string | null; finished_at: string | null; project_id?: string | null;
 }
+export interface SelectedPage { url: string; page_id: string | null; state: "waiting" | "done" | "failed" | "not_reached"; error_code: string | null; error_detail: string | null }
 export interface PageShotMeta { width: number; height: number; page_height: number; truncated: boolean }
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface ScanDetail extends ScanRow {
@@ -14,6 +16,10 @@ export interface ScanDetail extends ScanRow {
   pages: Array<{ id: string; url: string; status: string; error_detail: string | null; title: string | null; screenshot?: PageShotMeta | null }>;
   by_kind: Partial<Record<Kind, Partial<Record<Severity, number>>>>;
   summary: Summary;
+  /** Audits of chosen pages only: each chosen page and what became of it. */
+  selected?: SelectedPage[] | null;
+  parent_scan_id?: string | null;
+  credits_charged?: number | null;
 }
 export interface Summary {
   standard: string; label: string; legal_status: string; citation: string | null; notes: string | null;

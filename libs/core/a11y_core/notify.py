@@ -730,7 +730,11 @@ async def notify_scan_done(org_id: uuid.UUID, scan_id: uuid.UUID) -> None:
         async with tenant_session(org_id) as db:
             job = (
                 await db.execute(
-                    text("SELECT created_by, start_url FROM scan_jobs WHERE id=:i"), {"i": scan_id}
+                    text(
+                        "SELECT j.created_by, j.start_url, j.mode, j.pages_scanned, j.credits_charged, p.name AS project "
+                        "FROM scan_jobs j LEFT JOIN projects p ON p.id = j.project_id WHERE j.id=:i"
+                    ),
+                    {"i": scan_id},
                 )
             ).first()
             if job is None:
@@ -765,11 +769,17 @@ async def notify_scan_done(org_id: uuid.UUID, scan_id: uuid.UUID) -> None:
         )
         to = await user_email(org_id, job.created_by)
         recipients = [to] if to else await org_admin_emails(org_id)
+        # An audit of chosen pages has no single address: say how many pages of which project.
+        shown = (
+            f"{_plural(job.pages_scanned, 'page', 'pages')} of {job.project or 'your project'}"
+            if job.mode == "pages"
+            else job.start_url
+        )
         await emit(
             "scan.completed",
             org_id=org_id,
             recipients=recipients,
-            variables={"url": job.start_url, "summary": summary, "scan_id": str(scan_id)},
+            variables={"url": shown, "summary": summary, "scan_id": str(scan_id)},
             dedupe_key=f"scan.completed:{scan_id}",
         )
     except Exception:  # noqa: BLE001

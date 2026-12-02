@@ -282,24 +282,16 @@ async def discovery_status(project_id: uuid.UUID, p: Principal = Depends(current
     }
 
 
-# --- the page list -----------------------------------------------------------------------------------------------------------
-@router.get("/{project_id}/pages")
-async def list_pages(
+def page_filter(
     project_id: uuid.UUID,
-    q: str | None = Query(None, max_length=200),
-    section: str | None = Query(None, max_length=120),
-    template: str | None = Query(None, max_length=16),
-    state: str | None = Query(
-        None, pattern="^(ok|redirect|error|blocked|excluded|removed|unchecked|new)$"
-    ),
-    source: str | None = Query(None, pattern="^(sitemap|link|manual|csv)$"),
-    sort: str = Query("address", pattern="^(address|title|section|depth|seen|added)$"),
-    limit: int = Query(50, ge=1, le=200),
-    offset: int = Query(0, ge=0),
-    p: Principal = Depends(current_principal),
-):
-    await ensure_flag("projects", p)
-    where, params = ["project_id = :p"], {"p": project_id, "l": limit, "o": offset}
+    q: str | None,
+    section: str | None,
+    template: str | None,
+    state: str | None,
+    source: str | None,
+) -> tuple[str, dict]:
+    """The WHERE clause (and its parameters) that the page list and "select all matching" share, so they always agree."""
+    where, params = ["project_id = :p"], {"p": project_id}
     if q:
         where.append("(url ILIKE :q OR title ILIKE :q)")
         params["q"] = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
@@ -321,7 +313,28 @@ async def list_pages(
         params["state"] = state
     if state != "removed" and state != "new":
         where.append("removed_at IS NULL")  # pages that left the site are hidden unless asked for
-    w = " AND ".join(where)
+    return " AND ".join(where), params
+
+
+# --- the page list -----------------------------------------------------------------------------------------------------------
+@router.get("/{project_id}/pages")
+async def list_pages(
+    project_id: uuid.UUID,
+    q: str | None = Query(None, max_length=200),
+    section: str | None = Query(None, max_length=120),
+    template: str | None = Query(None, max_length=16),
+    state: str | None = Query(
+        None, pattern="^(ok|redirect|error|blocked|excluded|removed|unchecked|new)$"
+    ),
+    source: str | None = Query(None, pattern="^(sitemap|link|manual|csv)$"),
+    sort: str = Query("address", pattern="^(address|title|section|depth|seen|added)$"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    p: Principal = Depends(current_principal),
+):
+    await ensure_flag("projects", p)
+    w, params = page_filter(project_id, q, section, template, state, source)
+    params |= {"l": limit, "o": offset}
     async with psession(p) as db:
         await load_project(db, p, project_id, allow_archived=True)
         rows = (

@@ -121,7 +121,7 @@ test("invite dialog-free flow: sent invite shows a polite toast, not the only si
   await mockApi(page, "COMPANY_ADMIN");
   await page.route("**/api/invites", (r) => r.fulfill({ status: 202, json: { message: "ok" } }));
   await page.goto("/org");
-  await expect(page.getByRole("grid", { name: "Team members" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Team members" })).toBeVisible();
   await page.getByLabel("Email").fill("new@example.com");
   await page.getByRole("button", { name: "Send invitation" }).click();
   await expect(page.getByText("Invitation sent")).toBeVisible();

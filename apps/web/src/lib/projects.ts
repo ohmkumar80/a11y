@@ -111,3 +111,16 @@ export const STATE_LABEL: Record<PageState, string> = {
 export const SOURCE_LABEL: Record<PageRow["source"], string> = {
   sitemap: "Sitemap", link: "Link on the site", manual: "Added by hand", csv: "Added from a file",
 };
+
+// --- choosing and auditing pages (slice C) -----------------------------------------------------------------------------------
+export interface SelectResult {
+  ids: string[]; count: number; matching: number; not_auditable: number; without_known_template: number;
+  max_per_audit: number; over_audit_limit: boolean;
+}
+export interface AuditPreview {
+  pages: number; credits: number; max_per_audit: number; can_start: boolean; note: string; standards: string[];
+  balance: { unlimited: boolean; limit: number | null; used: number; left: number | null; left_after: number | null };
+  skipped: Array<{ id: string; url: string | null; reason: string }>; skipped_count: number;
+  problems: Array<{ code: string; detail: string }>;
+  page_list: Array<{ id?: string; url: string; title: string | null }>;
+}

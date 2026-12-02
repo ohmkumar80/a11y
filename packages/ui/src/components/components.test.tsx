@@ -117,7 +117,7 @@ describe("Meter / ProgressBar", () => {
 });
 
 describe("Table", () => {
-  it("renders a real grid with column headers and sort state", async () => {
+  it("renders a native table with column headers and sort state", async () => {
     const rows = [{ id: 1, name: "Acme" }, { id: 2, name: "Globex" }];
     const { container } = render(
       <Table label="Tenants" rows={rows} rowKey={(r) => r.id} sortDescriptor={{ column: "name", direction: "ascending" }}
@@ -125,6 +125,33 @@ describe("Table", () => {
     );
     expect(screen.getByRole("columnheader", { name: /Name/ })).toHaveAttribute("aria-sort", "ascending");
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("lets Tab reach buttons and links inside cells, in order (P3-24)", async () => {
+    const rows = [{ id: 1, name: "Acme" }, { id: 2, name: "Globex" }];
+    render(
+      <Table label="Tenants" rows={rows} rowKey={(r) => r.id}
+        columns={[
+          { id: "name", header: "Name", isRowHeader: true, render: (r) => r.name },
+          { id: "act", header: "Action", render: (r) => <><Button>Edit {r.name}</Button><Link href="/x">Open {r.name}</Link></> },
+        ]} />,
+    );
+    const user = userEvent.setup();
+    await user.tab(); // the scrollable region
+    for (const name of ["Edit Acme", "Open Acme", "Edit Globex", "Open Globex"]) {
+      await user.tab();
+      expect(screen.getByRole(name.startsWith("Edit") ? "button" : "link", { name })).toHaveFocus();
+    }
+  });
+
+  it("sorts with a real button in the header", async () => {
+    const onSort = vi.fn();
+    render(
+      <Table label="Tenants" rows={[{ id: 1, name: "A" }]} rowKey={(r) => r.id} onSortChange={onSort}
+        columns={[{ id: "name", header: "Name", isRowHeader: true, allowsSorting: true, render: (r) => r.name }]} />,
+    );
+    await userEvent.setup().click(screen.getByRole("button", { name: /Name/ }));
+    expect(onSort).toHaveBeenCalledWith({ column: "name", direction: "ascending" });
   });
 });
 

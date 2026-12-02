@@ -356,6 +356,44 @@ async def release_usage(db: AsyncSession, feature: str, job_id: str) -> bool:
     return await _settle(db, feature, job_id, ReservationStatus.RELEASED)
 
 
+async def settle_partial(db: AsyncSession, feature: str, job_id: str, keep: int) -> int | None:
+    """The job ran, and ``keep`` of the reserved credits were earned: keep those and give the rest back. Returns how many were kept, or None
+    if there was nothing to settle (unknown or already settled: safe to call again). ``keep`` is clamped to what was reserved."""
+    row = (
+        await db.execute(
+            select(UsageReservation)
+            .where(
+                UsageReservation.feature_key == feature,
+                UsageReservation.job_id == job_id,
+                UsageReservation.status == ReservationStatus.RESERVED,
+            )
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        return None
+    keep = max(0, min(keep, row.amount))
+    if keep == 0:
+        await _settle(db, feature, job_id, ReservationStatus.RELEASED)
+        return 0
+    back = row.amount - keep
+    await db.execute(
+        text(
+            "UPDATE usage_reservations SET status='COMMITTED', charged=:k, settled_at=now() WHERE id=:i"
+        ),
+        {"k": keep, "i": row.id},
+    )
+    if back:
+        await db.execute(
+            text(
+                "UPDATE usage_ledger SET used = used - :a "
+                "WHERE organization_id=:o AND feature_key=:f AND period_start=:p"
+            ),
+            {"a": back, "o": row.organization_id, "f": feature, "p": row.period_start},
+        )
+    return keep
+
+
 async def usage_used(db: AsyncSession, feature: str, now: datetime | None = None) -> int:
     return (
         await db.execute(

@@ -33,7 +33,7 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(h).toHaveCount(0);
 
     await page.getByRole("button", { name: /Deliveries for https:\/\/hooks\.example\.com/ }).click();
-    const hist = page.getByRole("grid", { name: "Recent deliveries" });
+    const hist = page.getByRole("table", { name: "Recent deliveries" });
     await expect(hist.getByRole("row", { name: /scan\.completed/ }).first()).toBeVisible();
     await expect(hist).toContainText("Gave up: HTTP 500");
     await audit(page, "webhooks: deliveries");

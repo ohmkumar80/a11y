@@ -1,14 +1,15 @@
 "use client";
 
 import NextLink from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, ErrorSummary, Form, Select, StatusMessage, TextArea, TextField, notify } from "@a11y/ui";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Button, Checkbox, Dialog, ErrorSummary, Form, Select, StatusMessage, TextArea, TextField, notify } from "@a11y/ui";
 import { useForm } from "@/components/useForm";
 import { get, patch, post, postFile, type Problem } from "@/lib/api";
 import { formatDate } from "@/lib/billing";
 import {
   SOURCE_LABEL, STATE_LABEL,
-  type AddPagesResult, type DiscoveryStatus, type PageRow, type PageState, type PagesResponse, type Project,
+  type AddPagesResult, type AuditPreview, type DiscoveryStatus, type PageRow, type PageState, type PagesResponse, type Project, type SelectResult,
 } from "@/lib/projects";
 import { Section, td, th } from "./shared";
 
@@ -170,7 +171,12 @@ function describe(p: PageRow) {
   return STATE_LABEL[p.state];
 }
 
-function PageList({ project, canEdit, version, refresh }: { project: Project; canEdit: boolean; version: number; refresh: () => void }) {
+const auditable = (p: PageRow) => p.state === "ok" || p.state === "unchecked";
+
+function PageList({ project, canEdit, version, refresh, selected, setSelected, announce }: {
+  project: Project; canEdit: boolean; version: number; refresh: () => void;
+  selected: Set<string>; setSelected: (s: Set<string>, why?: string) => void; announce: string;
+}) {
   const [q, setQ] = useState("");
   const [search, setSearch] = useState("");
   const [state, setState] = useState<StateFilter>("all");
@@ -181,6 +187,7 @@ function PageList({ project, canEdit, version, refresh }: { project: Project; ca
   const [data, setData] = useState<PagesResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+  const [picking, setPicking] = useState(false);
 
   useEffect(() => { const t = setTimeout(() => { setSearch(q); setOffset(0); }, 300); return () => clearTimeout(t); }, [q]);
   useEffect(() => {
@@ -202,6 +209,38 @@ function PageList({ project, canEdit, version, refresh }: { project: Project; ca
   const toggle = async (p: PageRow) => {
     const r = await patch(`/projects/${project.id}/pages/${p.id}`, { excluded: !p.excluded });
     if (r.ok) { setMessage(`${path(p.url)} ${p.excluded ? "will be included again" : "is now excluded"}.`); refresh(); } else setError(r.problem.detail);
+  };
+  const rowsOk = data.pages.filter(auditable);
+  const onPage = rowsOk.filter((p) => selected.has(p.id)).length;
+  const toggleAll = (on: boolean) => {
+    const next = new Set(selected);
+    for (const p of rowsOk) { if (on) next.add(p.id); else next.delete(p.id); }
+    setSelected(next, on ? `${rowsOk.length} pages on this page of the list selected.` : undefined);
+  };
+  const toggleOne = (p: PageRow, on: boolean) => {
+    const next = new Set(selected);
+    if (on) next.add(p.id); else next.delete(p.id);
+    setSelected(next);
+  };
+  // "Select all that match" and "one page per template" ask the server, so they cover every page of the filter, not only this page of the list.
+  const pick = async (onePer: boolean) => {
+    setPicking(true);
+    const qs = new URLSearchParams();
+    if (search) qs.set("q", search);
+    if (state === "ok" || state === "unchecked" || state === "new") qs.set("state", state);
+    if (section !== "__all") qs.set("section", section === "" ? "(home)" : section);
+    if (template !== "__all") qs.set("template", template);
+    if (onePer) qs.set("one_per_template", "true");
+    const r = await get<SelectResult>(`/projects/${project.id}/pages/select?${qs}`);
+    setPicking(false);
+    if (!r.ok) { setError(r.problem.detail); return; }
+    const d = r.data;
+    const extra = [
+      d.not_auditable ? `${d.not_auditable} could not be chosen because they cannot be audited` : "",
+      d.without_known_template ? `${d.without_known_template} were left out because their layout is not known yet` : "",
+      d.over_audit_limit ? `One audit can cover ${d.max_per_audit} pages, so choose fewer before starting` : "",
+    ].filter(Boolean).join(". ");
+    setSelected(new Set(d.ids), `${d.count} ${d.count === 1 ? "page" : "pages"} selected${onePer ? ", one for each layout" : ""}.${extra ? ` ${extra}.` : ""}`);
   };
   const stateOptions: Array<{ id: StateFilter; label: string }> = [
     { id: "all", label: `All pages (${c.all})` }, { id: "ok", label: `Found (${c.ok})` }, { id: "redirect", label: `Redirects (${c.redirect})` },
@@ -241,20 +280,43 @@ function PageList({ project, canEdit, version, refresh }: { project: Project; ca
         </details>
       )}
       {template !== "__all" && <p>Showing one template group. <Button variant="secondary" onPress={() => { setTemplate("__all"); setOffset(0); }}>Show all templates</Button></p>}
+      {canEdit && (
+        <div role="group" aria-label="Choose pages to audit" className="flex flex-wrap items-center gap-3">
+          <Button variant="secondary" isPending={picking} pendingLabel="Choosing pages" onPress={() => void pick(false)}>
+            Select all that match{filtered ? " the filters" : ""}
+          </Button>
+          <Button variant="secondary" isPending={picking} pendingLabel="Choosing pages" onPress={() => void pick(true)}>One page per template</Button>
+          <Button variant="secondary" isDisabled={selected.size === 0} onPress={() => setSelected(new Set(), "Selection cleared.")}>Clear selection</Button>
+        </div>
+      )}
+      <p role="status" className="min-h-6 font-semibold">{announce}</p>
       <p role="status">{message || (data.total === 0 ? (filtered ? "No pages match." : "No pages yet.") : `${data.total} ${data.total === 1 ? "page" : "pages"}${filtered ? " match" : ""}.`)}</p>
       {filtered && <div><Button variant="secondary" onPress={reset}>Clear filters</Button></div>}
       {data.pages.length > 0 && (
         <div className="relative overflow-x-auto">
-          <table className="w-full min-w-[44rem] border-collapse text-left">
+          <table className="w-full min-w-[48rem] border-collapse text-left">
             <caption className="a11y-sr-only">Pages of {project.name}</caption>
             <thead><tr>
+              {canEdit && (
+                <th scope="col" className={th}>
+                  <Checkbox label="Select every page shown that can be audited" labelHidden isDisabled={rowsOk.length === 0}
+                    isSelected={rowsOk.length > 0 && onPage === rowsOk.length} isIndeterminate={onPage > 0 && onPage < rowsOk.length}
+                    onChange={toggleAll} />
+                </th>
+              )}
               <th scope="col" className={th}>Page</th><th scope="col" className={th}>Section</th><th scope="col" className={th}>Status</th>
               <th scope="col" className={th}>Depth</th><th scope="col" className={th}>Last audit</th><th scope="col" className={th}>Source</th>
               {canEdit && <th scope="col" className={th}>Action</th>}
             </tr></thead>
             <tbody>
               {data.pages.map((p) => (
-                <tr key={p.id}>
+                <tr key={p.id} className="scroll-mb-28">
+                  {canEdit && (
+                    <td className={td}>
+                      <Checkbox label={auditable(p) ? `Select ${p.title || path(p.url)}` : `${p.title || path(p.url)} cannot be audited: ${describe(p)}`} labelHidden
+                        isDisabled={!auditable(p)} isSelected={selected.has(p.id)} onChange={(on) => toggleOne(p, on)} />
+                    </td>
+                  )}
                   <th scope="row" className={`${td} font-normal [overflow-wrap:anywhere]`}>
                     <span className="font-semibold">{p.title || "No title"}</span>
                     <span className="block text-sm text-fg-muted">{path(p.url)}</span>
@@ -283,9 +345,92 @@ function PageList({ project, canEdit, version, refresh }: { project: Project; ca
   );
 }
 
+function Money({ n, one, many }: { n: number; one: string; many: string }) { return <>{n} {n === 1 ? one : many}</>; }
+
+/** The cost preview: pages, credits, the balance now and after, and anything that stops the audit. Nothing is reserved until Start audit. */
+function AuditDialog({ project, ids, isOpen, onOpenChange }: { project: Project; ids: string[]; isOpen: boolean; onOpenChange: (o: boolean) => void }) {
+  const router = useRouter();
+  const [preview, setPreview] = useState<AuditPreview | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  useEffect(() => {
+    if (!isOpen) return;
+    setPreview(null); setError(null);
+    let live = true;
+    void post<AuditPreview>(`/projects/${project.id}/audits/preview`, { page_ids: ids }).then((r) => { if (!live) return; if (r.ok) setPreview(r.data); else setError(r.problem.detail); });
+    return () => { live = false; };
+  }, [isOpen, project.id, ids]);
+  const b = preview?.balance;
+  return (
+    <Dialog title="Audit the chosen pages" isOpen={isOpen} onOpenChange={onOpenChange}>
+      <div className="flex flex-col gap-3">
+        {error && <StatusMessage>{error}</StatusMessage>}
+        {!preview && !error && <p role="status">Working out the cost.</p>}
+        {preview && b && (
+          <>
+            <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
+              <dt className="font-semibold">Pages to audit</dt><dd>{preview.pages}</dd>
+              <dt className="font-semibold">Credits needed</dt><dd>{preview.credits}</dd>
+              <dt className="font-semibold">Credits left this month</dt><dd>{b.unlimited ? "No monthly limit" : b.left}</dd>
+              {!b.unlimited && <><dt className="font-semibold">Left after this audit</dt><dd>{b.left_after}</dd></>}
+            </dl>
+            <p className="text-sm text-fg-muted">{preview.note}</p>
+            {preview.skipped_count > 0 && (
+              <details className="border-2 border-fg p-2">
+                <summary className="min-h-6 cursor-default font-bold"><Money n={preview.skipped_count} one="chosen page is" many="chosen pages are" /> not included</summary>
+                <ul className="mt-2 list-disc pl-6 text-sm [overflow-wrap:anywhere]">{preview.skipped.map((x) => <li key={x.id}>{x.url ? path(x.url) : "A page"}: {x.reason}</li>)}</ul>
+              </details>
+            )}
+            {preview.problems.length > 0 && (
+              <div role="alert" className="border-2 border-danger bg-danger-bg p-3 text-danger-fg">
+                <ul className="list-disc pl-5">{preview.problems.map((x) => <li key={x.code}>{x.detail}{x.code === "not_enough_credits" && <> <NextLink href="/org" className="underline">See your plan</NextLink>.</>}</li>)}</ul>
+              </div>
+            )}
+            <p className="text-sm">Checked against: {preview.standards.map((x) => x.replace(/_/g, " ")).join(", ")}. You can change the project&apos;s standards in its settings.</p>
+            <div>
+              <Button isDisabled={!preview.can_start} isPending={starting} pendingLabel="Starting the audit" onPress={async () => {
+                setStarting(true); setError(null);
+                const r = await post<{ id: string }>(`/projects/${project.id}/audits`, { page_ids: ids });
+                setStarting(false);
+                if (r.ok) router.push(`/workspace/scan?id=${r.data.id}`); else setError(r.problem.detail);
+              }}>Start audit of {preview.pages} {preview.pages === 1 ? "page" : "pages"}</Button>
+            </div>
+          </>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+/** Stays at the bottom of the window while pages are chosen. The page keeps room below so that a focused row is never hidden behind it (SC 2.4.11). */
+function ActionBar({ count, onReview, onClear }: { count: number; onReview: () => void; onClear: () => void }) {
+  useEffect(() => {
+    const root = document.documentElement;
+    const before = root.style.scrollPaddingBottom;
+    root.style.scrollPaddingBottom = "7rem";
+    return () => { root.style.scrollPaddingBottom = before; };
+  }, []);
+  return (
+    <div role="region" aria-label="Chosen pages" className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-3 border-t-4 border-fg bg-bg px-4 py-3 shadow-lift">
+      <p className="font-bold">{count} {count === 1 ? "page" : "pages"} chosen</p>
+      <Button onPress={onReview}>Review cost and audit</Button>
+      <Button variant="secondary" onPress={onClear}>Clear selection</Button>
+    </div>
+  );
+}
+
 export function PagesTab({ project, reload }: { project: Project; reload: () => void }) {
   const [version, setVersion] = useState(0);
   const bump = useCallback(() => setVersion((v) => v + 1), []);
+  const [selected, setSelectedRaw] = useState<Set<string>>(new Set());
+  const [announce, setAnnounce] = useState("");
+  const [open, setOpen] = useState(false);
+  // Every change says how many pages are chosen now, politely, so a screen reader hears the count without moving focus.
+  const setSelected = useCallback((next: Set<string>, why?: string) => {
+    setSelectedRaw(next);
+    setAnnounce(why ?? `${next.size} ${next.size === 1 ? "page" : "pages"} selected.`);
+  }, []);
+  const ids = useMemo(() => [...selected], [selected]);
   const canRun = (project.role === "manager" || project.role === "contributor") && !project.archived;
   return (
     <div className="flex flex-col gap-10">
@@ -293,7 +438,9 @@ export function PagesTab({ project, reload }: { project: Project; reload: () => 
       {!project.url ? <StatusMessage>This project has no site address, so there are no pages to look for.</StatusMessage> : (
         <>
           <FindPages project={project} canRun={canRun} onDone={bump} />
-          <PageList project={project} canEdit={canRun} version={version} refresh={bump} />
+          <PageList project={project} canEdit={canRun} version={version} refresh={bump} selected={selected} setSelected={setSelected} announce={announce} />
+          {canRun && selected.size > 0 && <ActionBar count={selected.size} onReview={() => setOpen(true)} onClear={() => setSelected(new Set(), "Selection cleared.")} />}
+          {canRun && <AuditDialog project={project} ids={ids} isOpen={open} onOpenChange={setOpen} />}
           {canRun && <AddPages project={project} onAdded={bump} />}
           <ExcludePatterns key={project.updated_at} project={project} canEdit={canRun && project.role === "manager"} reload={() => { reload(); bump(); }} />
         </>

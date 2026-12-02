@@ -16,7 +16,7 @@ for (const scheme of ["light", "dark"] as const) {
     await page.goto("/admin?tab=tenants");
     await page.getByRole("button", { name: /Exceptions for Acme Ltd/ }).click();
     const dialog = page.getByRole("dialog", { name: "Exceptions for Acme Ltd" });
-    const table = dialog.getByRole("grid", { name: "Exceptions for this organisation" });
+    const table = dialog.getByRole("table", { name: "Exceptions for this organisation" });
     await expect(table.getByRole("row", { name: /Website scans this month/ })).toContainText("On, up to 500");
     await expect(table.getByRole("row", { name: /Byok ai/i })).toContainText("On, no limit");
     await expect(dialog.getByText(/replaces what the plan says for this organisation only/)).toBeVisible();
@@ -49,7 +49,7 @@ for (const scheme of ["light", "dark"] as const) {
     await mockApi(page, "SUPER_ADMIN");
     await page.goto("/admin?tab=tenants");
     await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Coupons", exact: true }).click();
-    const camps = page.getByRole("grid", { name: "Coupon campaigns" });
+    const camps = page.getByRole("table", { name: "Coupon campaigns" });
     await expect(camps.getByRole("row", { name: /Partner webinar/ })).toContainText("25");
     await expect(camps.getByRole("row", { name: /Old promo/ }).getByRole("button")).toHaveCount(0); // nothing left to switch off
     await audit(page, "campaigns: list");

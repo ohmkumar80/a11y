@@ -331,6 +331,9 @@ class UsageReservation(Base):
     job_id: Mapped[str] = mapped_column(String(100))
     period_start: Mapped[datetime] = mapped_column(Date)
     amount: Mapped[int] = mapped_column(BigInteger)
+    charged: Mapped[int | None] = mapped_column(
+        Integer
+    )  # set when only part of the reservation was earned (audits of chosen pages)
     status: Mapped[str] = mapped_column(String(16))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
