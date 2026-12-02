@@ -631,6 +631,28 @@ register(
 )
 
 
+class ScheduleLimits(BaseModel):
+    """Scheduled re-audits of chosen pages in a project (ADR 0034)."""
+
+    enabled: bool = Field(True, description="Allow scheduled audits")
+    max_per_project: int = Field(5, ge=1, le=50, description="Schedules one project can have")
+    max_runs_per_sweep: int = Field(
+        50, ge=1, le=500, description="Most schedules started in one pass of the scheduler"
+    )
+
+
+register(
+    SettingDef(
+        key="projects.schedules",
+        model=ScheduleLimits,
+        default=ScheduleLimits(),
+        description="Scheduled audits of a project's chosen pages: on or off, and how many a project can have. Each run costs credits like any audit. Override per plan or organisation.",
+        scopes=frozenset({Scope.GLOBAL, Scope.PLAN, Scope.ORG}),
+        tags=("scan", "projects"),
+    )
+)
+
+
 class CodeFixPolicy(BaseModel):
     enabled: bool = Field(True, description="Offer code-fix suggestions on findings")
     per_minute: int = Field(

@@ -42,6 +42,7 @@ from .routers import (
     project_issues,
     project_pages,
     project_reports,
+    project_schedules,
     project_share,
     projects,
     reports,
@@ -146,6 +147,7 @@ app.include_router(project_pages.router)
 app.include_router(project_audits.router)
 app.include_router(project_issues.router)
 app.include_router(project_reports.router)
+app.include_router(project_schedules.router)
 app.include_router(project_share.router)
 app.include_router(reports.router)
 

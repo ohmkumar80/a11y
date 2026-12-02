@@ -306,6 +306,39 @@ export async function mockShare(page: Page) {
   return { calls, links };
 }
 
+
+/** Scheduled audits: a stateful fake of the list, create, switch, remove and run-now calls. */
+export async function mockSchedules(page: Page, role: string) {
+  const calls: string[] = [];
+  const schedules: Array<Record<string, unknown>> = [
+    { id: "s1", name: "Key pages every week", frequency: "weekly", pages: 5, enabled: true, created_by: "company_admin@example.com", next_run_at: "2026-12-04T03:00:00Z", last_run_at: "2026-11-27T03:00:00Z", last_error: null, runs: 4, standards: ["WCAG_2_2_AA"],
+      last_audit: { id: "11111111-aaaa-4bbb-8ccc-111111111111", status: "SUCCEEDED", finished_at: "2026-11-27T03:05:00Z", pages_audited: 5, pages_chosen: 5 }, changes: { new: 2, no_longer_found: 3, found_again: 1 } },
+    { id: "s2", name: "Pricing monthly", frequency: "monthly", pages: 2, enabled: true, created_by: "member@example.com", next_run_at: "2026-12-15T03:00:00Z", last_run_at: "2026-11-15T03:00:00Z", last_error: "It needs 2 credits and you have 0 left this month.", runs: 1, standards: ["WCAG_2_2_AA"], last_audit: null, changes: null },
+  ];
+  await page.route(/\/api\/projects\/[0-9a-f-]{36}\/schedules$/, (r) => {
+    if (r.request().method() === "POST") {
+      const b = r.request().postDataJSON() as { name: string; frequency: string; page_ids: string[]; first_run_at?: string };
+      calls.push(`create ${b.name} ${b.frequency} ${b.page_ids.length}${b.first_run_at ? " " + b.first_run_at : ""}`);
+      schedules.push({ id: "s" + (schedules.length + 1), name: b.name, frequency: b.frequency, pages: b.page_ids.length, enabled: true, created_by: "company_admin@example.com", next_run_at: "2026-12-03T04:00:00Z", last_run_at: null, last_error: null, runs: 0, standards: ["WCAG_2_2_AA"], last_audit: null, changes: null });
+      return r.fulfill({ status: 201, json: { id: "snew", pages: b.page_ids.length, pages_left_out: 0, next_run_at: "2026-12-03T04:00:00Z" } });
+    }
+    return r.fulfill({ json: { schedules } });
+  });
+  await page.route(/\/api\/projects\/[0-9a-f-]{36}\/schedules\/[0-9a-z]+(\/run)?$/, (r) => {
+    const parts = r.request().url().split("/");
+    const run = parts[parts.length - 1] === "run";
+    const id = run ? parts[parts.length - 2]! : parts[parts.length - 1]!;
+    const sch = schedules.find((x) => x.id === id);
+    if (run) { calls.push("run " + id); return r.fulfill({ status: 202, json: { id: "scan-x", status: "QUEUED" } }); }
+    if (r.request().method() === "DELETE") { calls.push("delete " + id); schedules.splice(schedules.indexOf(sch!), 1); return r.fulfill({ status: 204, body: "" }); }
+    const b = r.request().postDataJSON() as { enabled?: boolean };
+    calls.push(`patch ${id} ${JSON.stringify(b)}`);
+    if (sch && b.enabled !== undefined) sch.enabled = b.enabled;
+    return r.fulfill({ json: { schedules } });
+  });
+  return { calls, schedules, role };
+}
+
 /** A stateful fake of /projects. The signed-in role decides what the list says you can do. */
 export async function mockProjects(page: Page, role: Exclude<Role, "ANON" | "SUPER_ADMIN" | "REVIEWER"> | string = "COMPANY_ADMIN") {
   const admin = role === "COMPANY_ADMIN";
@@ -379,5 +412,6 @@ export async function mockProjects(page: Page, role: Exclude<Role, "ANON" | "SUP
   const reportMock = await mockProjectReports(page, role);
   const issueMock = await mockIssues(page, role);
   const shareMock = await mockShare(page);
-  return { calls, projects, pageMock, auditMock, reportMock, issueMock, shareMock };
+  const scheduleMock = await mockSchedules(page, role);
+  return { calls, projects, pageMock, auditMock, reportMock, issueMock, shareMock, scheduleMock };
 }

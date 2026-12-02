@@ -18,6 +18,7 @@ QUEUES = ("system", "web", "docs", "media", "mobile", "ai")
 _include = [
     "a11y_core.billing_jobs",
     "a11y_core.scan_jobs",
+    "a11y_core.project_schedules",
     "a11y_core.notify",
     "a11y_core.org_storage",
     "a11y_core.ai_tools",

@@ -626,3 +626,62 @@ test("share links: only managers see the section, and the share page reflows at 
   await expect(page.getByRole("row", { name: /Images need a text alternative/ })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
+
+
+// --- slice E: scheduled audits ---------------------------------------------------------------------------------------------------------
+for (const scheme of ["light", "dark"] as const) {
+  test(`schedules: see what the last run changed, run now, switch off, remove, and make one from the chosen pages (${scheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await mockApi(page, "COMPANY_ADMIN");
+    const m = await mockProjects(page, "COMPANY_ADMIN");
+    await page.goto(`/workspace/projects/view?id=${PROJECT_ID}&tab=audits`);
+    await expect(page.getByRole("heading", { level: 2, name: "Scheduled audits" })).toBeVisible();
+    await expect(page.getByRole("row", { name: /Key pages every week.*Every week, 5 pages.*2 new, 3 no longer found, 1 found again/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /Pricing monthly.*Skipped: It needs 2 credits and you have 0 left this month\./ })).toBeVisible();
+    await audit(page, "schedules");
+
+    await page.getByRole("button", { name: "Run now Key pages every week" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "An audit of Key pages every week was started." })).toBeVisible();
+    await page.getByRole("button", { name: "Switch off Key pages every week" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Key pages every week is switched off." })).toBeVisible();
+    await expect(page.getByRole("row", { name: /Key pages every week.*Switched off/ })).toBeVisible();
+    await page.getByRole("button", { name: "Remove Pricing monthly" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Pricing monthly was removed." })).toBeVisible();
+    expect(m.scheduleMock.calls).toEqual(expect.arrayContaining(["run s1", 'patch s1 {"enabled":false}', "delete s2"]));
+
+    // Nothing chosen yet: the form says so and cannot be sent. Choose pages on the Pages tab, then come back.
+    await expect(page.getByRole("button", { name: "Create schedule" })).toBeDisabled();
+    await page.getByRole("tab", { name: "Pages" }).click();
+    await page.getByRole("button", { name: "One page per template" }).click();
+    await expect(page.getByRole("status").filter({ hasText: /3 pages selected/ })).toBeVisible();
+    await page.getByRole("tab", { name: "Audits" }).click();
+    await expect(page.getByText("3 pages are chosen.")).toBeVisible();
+    await page.getByLabel("Name", { exact: true }).fill("Templates monthly");
+    await page.getByRole("button", { name: /How often/ }).click();
+    await page.getByRole("option", { name: "Every month" }).click();
+    await page.getByRole("button", { name: "Create schedule" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Schedule created." })).toBeVisible();
+    expect(m.scheduleMock.calls).toContain("create Templates monthly monthly 3");
+    await expect(page.getByRole("row", { name: /Templates monthly.*Every month, 3 pages/ })).toBeVisible();
+    await audit(page, "schedules after changes");
+  });
+}
+
+test("schedules: a viewer reads them and cannot change or add any", async ({ page }) => {
+  await mockApi(page, "STANDARD_USER");
+  await page.goto(`/workspace/projects/view?id=${PROJECT_ID}&tab=audits`);
+  await expect(page.getByRole("row", { name: /Key pages every week/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(Run now|Switch off|Remove|Create schedule)/ })).toHaveCount(0);
+});
+
+test("schedules: the Audits tab reflows at 320px", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await mockApi(page, "COMPANY_ADMIN");
+  await page.goto(`/workspace/projects/view?id=${PROJECT_ID}&tab=audits`);
+  await expect(page.getByRole("row", { name: /Key pages every week/ })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  for (const b of await page.getByRole("button", { name: /^(Run now|Switch off|Remove|Create schedule)/ }).all()) {
+    const box = await b.boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(24);
+  }
+});

@@ -7,19 +7,25 @@ at once, one is kept for each page that gets a result, and the rest are returned
 
 import uuid
 
-from a11y_core import billing, notify
-from a11y_core.celery_app import celery_app
+from a11y_core import billing
 from a11y_core.config import definitions as _definitions  # noqa: F401
 from a11y_core.config import get_config
-from a11y_core.models import AuditLog
+from a11y_core.project_audits import AuditStartError, start_pages_audit
 from a11y_core.rules import get_registry
-from a11y_core.scan_jobs import USAGE_FEATURE, fail_scan
+from a11y_core.scan_jobs import USAGE_FEATURE
 from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from ..deps import current_principal, ensure_flag
-from ..projects import domain_verified, ensure_scan_visible, load_project, problem, psession
+from ..projects import (
+    domain_verified,
+    ensure_scan_visible,
+    is_org_admin,
+    load_project,
+    problem,
+    psession,
+)
 from ..security import Principal
 from .project_pages import STATE_SQL, page_filter
 from .scans import DEFAULT_STANDARD, _rate_limit
@@ -227,92 +233,23 @@ async def begin_audit(
     """Reserve the credits, store the audit and its pages, and queue it. Nothing is created if the credits are not there."""
     async with psession(p) as db:
         await billing.require_writable(db)
-        sub, s, _, _, _ = await _limits(db, p)
+        _, s, _, _, _ = await _limits(db, p)
     await _rate_limit(p.org_id, s.creations_per_minute)
-    scan_id = uuid.uuid4()
     try:
-        async with psession(p) as db:
-            await billing.require_writable(
-                db, lock=True
-            )  # serialises per organisation, so the cap below cannot be raced past
-            running = (
-                await db.execute(
-                    text("SELECT count(*) FROM scan_jobs WHERE status IN ('QUEUED','RUNNING')")
-                )
-            ).scalar_one()
-            if running >= s.max_concurrent_per_org:
-                e = problem(
-                    429,
-                    f"{running} audits are already running. Wait for one to finish.",
-                    code="too_many_scans",
-                )
-                e.headers = {"Retry-After": "30"}
-                raise e
-            await billing.reserve(
-                db, p.org_id, USAGE_FEATURE, str(scan_id), len(rows)
-            )  # QuotaExceeded -> 402, nothing is created
-            await db.execute(
-                text(
-                    "INSERT INTO scan_jobs (id, organization_id, created_by, start_url, mode, max_pages, standards, project_id, parent_scan_id) "
-                    "VALUES (:i, :o, :u, :url, 'pages', :n, :s, :pr, :par)"
-                ),
-                {
-                    "i": scan_id,
-                    "o": p.org_id,
-                    "u": p.user_id,
-                    "url": rows[0].url,
-                    "n": len(rows),
-                    "s": standards,
-                    "pr": project_id,
-                    "par": parent,
-                },
-            )
-            for pos, r in enumerate(rows):
-                await db.execute(
-                    text(
-                        "INSERT INTO scan_job_pages (id, organization_id, scan_id, project_page_id, url, position) "
-                        "VALUES (gen_random_uuid(), :o, :s, :pp, :u, :pos)"
-                    ),
-                    {
-                        "o": p.org_id,
-                        "s": scan_id,
-                        "pp": getattr(r, "id", None),
-                        "u": r.url,
-                        "pos": pos,
-                    },
-                )
-            db.add(
-                AuditLog(
-                    organization_id=p.org_id,
-                    actor_user_id=p.user_id,
-                    action="project.audit_started",
-                    detail={
-                        "project_id": str(project_id),
-                        "scan_id": str(scan_id),
-                        "pages": len(rows),
-                        "rerun_of": str(parent) if parent else None,
-                    },
-                )
-            )
-    except billing.QuotaExceeded as e:
-        if e.code == "quota_exceeded" and e.extra.get("limit") is not None:
-            await notify.notify_quota_reached(
-                p.org_id, e.extra["used"], e.extra["limit"], str(billing.period_start())
-            )
-        raise
-    try:
-        celery_app.send_task("web.scan", args=[str(p.org_id), str(scan_id)], queue="web")
-    except Exception:  # noqa: BLE001
-        await fail_scan(
-            p.org_id, scan_id, "queue_unavailable",
-            "We could not start the audit. Your credits were returned. Try again shortly.",
-            system_fault=True, email=False,
-        )  # fmt: skip
-        raise problem(
-            503,
-            "We could not start the audit right now. Please try again shortly.",
-            code="queue_unavailable",
-        ) from None
+        scan_id = await start_pages_audit(
+            p.org_id,
+            p.user_id,
+            project_id,
+            rows,
+            standards,
+            parent=parent,
+            org_admin=is_org_admin(p),
+        )
+    except AuditStartError as e:
+        err = problem(e.status, e.message, code=e.code)
+        if e.retry_after:
+            err.headers = {"Retry-After": str(e.retry_after)}
+        raise err from None
     return {
         "id": str(scan_id),
         "status": "QUEUED",

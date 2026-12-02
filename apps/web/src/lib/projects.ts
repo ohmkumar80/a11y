@@ -159,3 +159,12 @@ export const ISSUE_STATUS_HELP: Record<IssueStatus, string> = {
   ignored: "Not going to be fixed; a reason is kept.",
   accepted_risk: "Known and accepted by the organisation; a reason is kept.",
 };
+
+// --- schedules (slice E) -------------------------------------------------------------------------------------------------------------
+export interface Schedule {
+  id: string; name: string; frequency: "daily" | "weekly" | "monthly"; pages: number; enabled: boolean; created_by: string | null;
+  next_run_at: string | null; last_run_at: string | null; last_error: string | null; runs: number; standards: string[];
+  last_audit: { id: string; status: string; finished_at: string | null; pages_audited: number; pages_chosen: number } | null;
+  changes: { new: number; no_longer_found: number; found_again: number } | null;
+}
+export const FREQUENCY_LABEL = { daily: "Every day", weekly: "Every week", monthly: "Every month" } as const;

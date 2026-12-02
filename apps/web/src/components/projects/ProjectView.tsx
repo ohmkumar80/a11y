@@ -44,7 +44,7 @@ export function ProjectView({ id, user }: { id: string; user: User }) {
         items={[
           { id: "overview", label: "Overview", content: <OverviewTab project={project} /> },
           { id: "pages", label: "Pages", content: <PagesTab project={project} reload={() => void reload()} selected={selected} setSelectedRaw={setSelected} /> },
-          { id: "audits", label: "Audits", content: <AuditsTab project={project} /> },
+          { id: "audits", label: "Audits", content: <AuditsTab project={project} chosen={chosen} /> },
           { id: "issues", label: "Issues", content: <IssuesTab project={project} initialIssue={issue} /> },
           { id: "reports", label: "Reports", content: <ReportsTab project={project} chosen={chosen} isAdmin={isAdmin} /> },
           { id: "settings", label: "Settings", content: <SettingsTab project={project} isAdmin={isAdmin} reload={() => void reload()} /> },
