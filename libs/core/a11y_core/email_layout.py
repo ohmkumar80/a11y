@@ -2,7 +2,9 @@
 is made here and nowhere else. ``notify.render_event`` calls it for all email events, the admin preview and the test send.
 
 Design rules, and why:
-* Real text and real semantic elements (``header``, ``main``, ``h1``, ``p``, ``footer``), a language, and no images: many mail
+* Real text and real semantic elements (``header``, ``main``, ``h1``, ``p``, ``footer``), a language, and no images. The spacing and
+  backgrounds are on plain ``div`` wrappers AROUND those elements, never on them: some mail clients ignore the styles on ``main``
+  and friends, and the padding would vanish (seen in a real inbox): many mail
   clients block images by default and a screen reader gets nothing from one. The name "a11y" is text.
 * No layout tables. Every client that matters renders a single centred column from ``div``s with ``max-width``; Outlook for
   Windows ignores ``max-width`` and shows the column full width, which still reads well.
@@ -79,19 +81,25 @@ def render_html(
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">{escape(_preheader(intro))}</div>
 <div class="bg" style="padding:24px 12px;background:{PAPER}">
 <div class="card" style="max-width:600px;margin:0 auto;background:#ffffff;border:2px solid {INK}">
-<header class="band" style="padding:16px 28px;background:{INK};border-bottom:4px solid {ACCENT}">
+<div class="band" style="padding:16px 28px;background:{INK};border-bottom:4px solid {ACCENT}">
+<header>
 <p style="margin:0;font-size:22px;font-weight:bold;line-height:1.2;letter-spacing:.5px;color:#fbf9f3">{PRODUCT}</p>
 </header>
-<main style="padding:28px 28px 12px">
+</div>
+<div style="padding:28px 28px 12px">
+<main>
 <h1 class="ink" style="margin:0 0 16px;font-size:26px;line-height:1.25;color:{INK}">{escape(title)}</h1>
 {_paragraphs(intro, p)}
 {action}{_paragraphs(outro, p)}
 </main>
-<footer class="foot" style="padding:18px 28px;background:{SOFT};border-top:1px solid #6c6558;font-size:14px;line-height:1.6;color:{MUTED}">
+</div>
+<div class="foot" style="padding:18px 28px;background:{SOFT};border-top:1px solid #6c6558;font-size:14px;line-height:1.6;color:{MUTED}">
+<footer>
 <p class="muted" style="margin:0 0 8px;color:{MUTED}">You received this email from {PRODUCT} because of activity on your account or organisation.</p>
 <p class="muted" style="margin:0 0 8px;color:{MUTED}"><a class="link" href="{escape(base)}/accessibility" style="{link}">Accessibility statement</a> &nbsp;|&nbsp; <a class="link" href="{escape(base)}/help" style="{link}">Help and contact</a></p>
 <p class="muted" style="margin:0;color:{MUTED}">Powered by <a class="link" href="{POWERED_BY_URL}" style="{link}">{POWERED_BY}</a></p>
 </footer>
+</div>
 </div>
 </div>
 </body></html>"""
