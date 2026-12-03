@@ -70,6 +70,18 @@ def add_table(
     return t
 
 
+SHOT_WIDTH = Mm(95)  # about half the text width: a picture of a problem is never page wide
+
+
+def add_shot(doc: Document, e) -> None:
+    """The cropped, outlined picture of a problem (see shots.py) with its text alternative, and a caption in words."""
+    if not e.shot_b64:
+        return
+    doc.add_picture(io.BytesIO(base64.b64decode(e.shot_b64)), width=SHOT_WIDTH)
+    doc.inline_shapes[-1]._inline.docPr.set("descr", e.shot_alt or f"Screenshot of {e.page}")
+    doc.add_paragraph("The outlined area is the element with the problem.")
+
+
 def audit_docx(d: AuditReportData) -> Document:
     doc = new_document(f"Accessibility audit report: {d.site_host}")
     doc.add_heading("Accessibility audit report", level=1)
@@ -181,6 +193,7 @@ def audit_docx(d: AuditReportData) -> Document:
         doc.add_paragraph().add_run("Examples").bold = True
         for e in c.examples:
             doc.add_paragraph(f"On {e.page}" + (f": {e.message}" if e.message else ""))
+            add_shot(doc, e)
             r = doc.add_paragraph().add_run(e.html)
             r.font.name = "Courier New"
             r.font.size = Pt(8.5)
@@ -437,6 +450,7 @@ def project_docx(d: ProjectReportData) -> Document:
             doc.add_paragraph(
                 f"On {c.example.page}" + (f": {c.example.message}" if c.example.message else "")
             )
+            add_shot(doc, c.example)
             r = doc.add_paragraph().add_run(c.example.html)
             r.font.name = "Courier New"
             r.font.size = Pt(8.5)

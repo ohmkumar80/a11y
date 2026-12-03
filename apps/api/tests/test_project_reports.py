@@ -164,6 +164,47 @@ async def test_a_scope_that_cannot_be_reported_on_says_why():
             assert e.value.code == code, kw
 
 
+async def test_a_problem_shows_its_cropped_and_outlined_picture_when_the_page_screenshot_was_saved():
+    import io
+
+    from PIL import Image
+
+    org, admin, _ = await make_org()
+    pid, a, b = await project_with_results(org)
+    buf = io.BytesIO()
+    Image.new("RGB", (1280, 1000), (240, 240, 240)).save(buf, "JPEG")
+    jpeg = buf.getvalue()
+    for pg in await sql("SELECT id, scan_id FROM scan_pages WHERE scan_id = ANY($1)", [a, b]):
+        await sql(
+            "INSERT INTO page_screenshots (id, organization_id, scan_id, page_id, mime, content, width, height, page_height, truncated, size_bytes) "
+            "VALUES ($1,$2,$3,$4,'image/jpeg',$5,1280,1000,1000,false,$6)",
+            uuid.uuid4(), org, pg["scan_id"], pg["id"], jpeg, len(jpeg),
+        )  # fmt: skip
+    await sql(
+        'UPDATE scan_findings SET rect = \'{"x": 600, "y": 400, "w": 100, "h": 40}\'::jsonb WHERE canonical_rule_id = \'image-alt\''
+    )
+    rid = uuid.uuid4()
+    ids = [r["id"] for r in await sql("SELECT id FROM scan_pages WHERE scan_id = ANY($1)", [a, b])]
+    await sql(
+        "INSERT INTO reports (id, organization_id, project_id, kind, standard, scope, scan_ids, result_ids, created_at) "
+        "VALUES ($1,$2,$3,'project_pdf','WCAG_2_2_AA', $4::jsonb, $5, $6, $7)",
+        rid, org, pid, '{"mode": "latest", "days": 30, "pages_found": 5}', [a, b], ids, NOW,
+    )  # fmt: skip
+    async with tenant_session(org, org_admin=True) as db:
+        rep = (await db.execute(text("SELECT * FROM reports WHERE id=:i"), {"i": rid})).first()
+        d = await load_project_report(db, rep, organization="Example Org")
+    img = next(i for i in d.issues if i.rule == "image-alt")
+    btn = next(i for i in d.issues if i.rule == "button-name")
+    assert (
+        img.example.shot_b64
+        and img.example.shot_w == 480
+        and "Screenshot of https://example.com" in img.example.shot_alt
+    )
+    assert (
+        btn.example.shot_b64 is None
+    )  # that element has no position, so there is nothing to outline
+
+
 # --- what the report says -------------------------------------------------------------------------------------------------------------
 async def test_each_problem_is_listed_once_with_every_page_it_affects():
     org, admin, _ = await make_org()
