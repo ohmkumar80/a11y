@@ -352,3 +352,74 @@ async def test_trial_reminders_and_expiry_each_email_once(dev):
     await expire_trials()
     got = await log_rows(expired, "trial.expired")
     assert len(got) == 1 and got[0]["to_email"] == e3.lower()
+
+
+# -- the shared email layout (a11y_core.email_layout) ----------------------------------------------------
+def _ratio(fg: str, bg: str) -> float:
+    def lum(h: str) -> float:
+        c = [int(h.lstrip("#")[i : i + 2], 16) / 255 for i in (0, 2, 4)]
+        c = [v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in c]
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+
+    a, b = sorted((lum(fg), lum(bg)), reverse=True)
+    return (a + 0.05) / (b + 0.05)
+
+
+def test_every_email_has_the_shared_layout_header_button_footer_and_credit():
+    for key, ev in notify.EVENTS.items():
+        r = notify.render_event(key, ev.sample)
+        assert "<header" in r.html and "<main" in r.html and "<footer" in r.html, key
+        assert (
+            "Powered by" in r.html
+            and "9th Direction Technology Solutions Private Limited" in r.html
+        ), key
+        assert "https://www.9th-direction.com" in r.html and "Accessibility statement" in r.html, (
+            key
+        )
+        assert "Powered by 9th Direction Technology Solutions Private Limited" in r.text, key
+        if ev.action_path:
+            assert 'class="btn"' in r.html, (
+                key
+            )  # a button-styled link, with its address printed under it too
+
+
+def test_the_layout_works_without_styles_or_images():
+    r = notify.render_event("auth.verify_email", notify.EVENTS["auth.verify_email"].sample)
+    assert "<img" not in r.html and "<table" not in r.html
+    body = r.html.split("</head>")[1]
+    assert "{" not in body  # no CSS or placeholder left in the message itself
+    assert (
+        "prefers-color-scheme: dark" in r.html and 'content="light dark"' in r.html
+    )  # dark mode where supported
+    assert r.html.count("<h1") == 1
+
+
+def test_the_preheader_is_the_first_sentence_and_is_hidden():
+    r = notify.render_event("auth.verify_email", notify.EVENTS["auth.verify_email"].sample)
+    first = notify.EVENTS["auth.verify_email"].intro.split(". ")[0].rstrip(".")
+    pre = r.html.split('<div style="display:none')[1].split("</div>")[0]
+    assert first[:40] in pre and "display:none" in r.html
+
+
+def test_blank_lines_make_paragraphs_and_everything_typed_is_escaped():
+    from a11y_core import email_layout
+
+    html = email_layout.render_html(
+        title="T <i>", intro="One.\n\nTwo <script>x</script>\nline", action_label="Go <b>",
+        url="https://x.example/a?b=1&c=2", outro="", web_base="https://w.example/",
+    )  # fmt: skip
+    assert html.count('<p class="ink"') == 2 and "<br>line" in html
+    assert "<script>" not in html and "&lt;script&gt;" in html and "&amp;c=2" in html
+    assert "Go &lt;b&gt;" in html and 'href="https://w.example/accessibility"' in html
+
+
+def test_the_colours_are_strong_enough_in_light_and_dark():
+    from a11y_core import email_layout as L
+
+    pairs = [
+        (L.INK, "#ffffff"), (L.ACCENT_FG, L.ACCENT), (L.MUTED, L.PAPER), (L.MUTED, L.SOFT),
+        (L.ACCENT, "#ffffff"), (L.ACCENT, L.SOFT), ("#fbf9f3", L.INK),
+        ("#f4efe3", "#1d1a14"), ("#16130e", "#ff9d6b"), ("#b9b1a0", "#13110d"), ("#ff9d6b", "#13110d"),
+    ]  # fmt: skip
+    for fg, bg in pairs:
+        assert _ratio(fg, bg) >= 4.5, (fg, bg, _ratio(fg, bg))
