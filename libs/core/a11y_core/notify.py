@@ -22,6 +22,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import text
 
+from . import email_layout
 from .config import get_config
 from .config.registry import GuardrailError, SettingDef, register
 from .db import tenant_session
@@ -479,26 +480,12 @@ def render_event(
     title = _fill(subject, variables, html=False)
     plain = _fill(intro, variables, html=False)
     plain_outro = _fill(outro, variables, html=False)
-    action_html = (
-        f'<p><a href="{escape(url)}" style="color:#0b4f9e;font-weight:bold;text-decoration:underline">{escape(_fill(label, variables, html=False))}</a></p>\n'
-        f"<p>If the link does not work, copy this address into your browser:<br>{escape(url)}</p>\n"
-        if url
-        else ""
+    label_text = _fill(label, variables, html=False)
+    kw = dict(
+        title=title, intro=plain, action_label=label_text, url=url, outro=plain_outro, web_base=base
     )
-    html = f"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>{escape(title)}</title></head>
-<body style="margin:0;padding:24px;background:#ffffff;color:#1a1a1a;font:16px/1.5 Arial,Helvetica,sans-serif">
-<main style="max-width:36rem;margin:0 auto">
-<h1 style="font-size:24px;line-height:1.3;margin:0 0 16px">{escape(title)}</h1>
-<p>{escape(plain)}</p>
-{action_html}<p>{escape(plain_outro)}</p>
-</main></body></html>"""
-    text_body = (
-        f"{title}\n\n{plain}\n\n"
-        + (f"{_fill(label, variables, html=False)}: {url}\n\n" if url else "")
-        + f"{plain_outro}\n"
-    )
+    html = email_layout.render_html(**kw)
+    text_body = email_layout.render_text(**kw)
     return Rendered(title, text_body, html, enabled=o.enabled if o else True, edited=bool(o))
 
 
