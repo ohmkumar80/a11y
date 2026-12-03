@@ -97,3 +97,17 @@ test("a project's audits list links each finished audit to its workbench", async
   const link = page.getByRole("link", { name: /Fix Workbench for the audit started 27 November 2026/ });
   await expect(link).toHaveAttribute("href", `/workspace/scan/workbench?id=${SCAN_ID}`);
 });
+
+test("fix workbench: switch to another project and open its latest audit", async ({ page }) => {
+  await setup(page);
+  const proj = (id: string, name: string, last: string) => ({
+    id, name, slug: name.toLowerCase().replace(/\W+/g, "-"), type: "website", url: "https://example.com", host: "example.com", standards: ["WCAG_2_2_AA"], crawl_settings: {}, product_info: {}, branding: {},
+    has_logo: false, visibility: "organisation", archived: false, archived_at: null, created_at: "2026-11-20T00:00:00Z", updated_at: "2026-11-27T00:00:00Z", role: "manager", member_count: 0, audit_count: 2,
+    health: { attention: "critical", last_audit_id: last, last_audit_at: "2026-11-27T01:00:00Z", pages_audited: 5, issues: { critical: 1, serious: 1, moderate: 0, minor: 0, total: 2 } },
+  });
+  await page.route("**/api/projects?*", (r) => r.fulfill({ json: { can_create: true, projects: [proj(PROJECT_ID, "Main site", SCAN_ID), proj("aaaaaaaa-aaaa-4bbb-8ccc-aaaaaaaaaaaa", "Orjur", OTHER_ID)] } }));
+  await page.goto(`/workspace/scan/workbench?id=${SCAN_ID}`);
+  await page.getByRole("button", { name: /Main site Project/ }).click();
+  await page.getByRole("option", { name: "Orjur" }).click();
+  await expect(page).toHaveURL(new RegExp(`workbench\\?id=${OTHER_ID}`));
+});

@@ -1,5 +1,7 @@
-{#- Shared accessible shell for every report. Colours: #1a1a1a on #fff = 17:1; links #0b4f9e on #fff = 8.6:1;
-    severity text never relies on colour (always spelled out). Decoration, if any, must be CSS backgrounds (ADR 0008). -#}
+{#- Shared accessible shell for every report. Colours: #1a1a1a on #fff = 17:1; links #0b4f9e on #fff = 8.6:1; headings #0b3d7a on #fff = 10.6:1;
+    table headers #1a1a1a on #e6eef9 = 14:1; severity text #9b1c1c / #a8430a / #7a5a00 / #1e4e8c on #fff, each above 6:1.
+    Severity text never relies on colour (always spelled out). Decoration, if any, must be CSS backgrounds (ADR 0008).
+    The "Powered by" line is a page-footer margin box, so it repeats on every page and is not part of the reading order. -#}
 <!doctype html>
 <html lang="{{ lang|default('en') }}">
 <head>
@@ -7,20 +9,28 @@
 <title>{% block title %}{% endblock %}</title>
 <style>
   @page { size: A4; margin: 22mm 18mm 22mm 18mm;
-    @bottom-center { content: "Page " counter(page) " of " counter(pages); font: 9pt Arial, sans-serif; color: #444; }
+    @bottom-left { content: "Powered by 9th Direction Technology Solutions Private Limited"; width: 75%; font: 9pt Arial, sans-serif; color: #444; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 9pt Arial, sans-serif; color: #444; }
     @top-right { content: "{% block running_head %}{% endblock %}"; font: 9pt Arial, sans-serif; color: #444; } }
   body { font: 10.5pt/1.5 "Noto Sans", Arial, Helvetica, sans-serif; color: #1a1a1a; }
-  h1 { font-size: 24pt; margin: 0 0 6pt; } h2 { font-size: 16pt; margin: 20pt 0 6pt; break-after: avoid; }
-  h3 { font-size: 12.5pt; margin: 14pt 0 4pt; break-after: avoid; }
+  h1 { font-size: 24pt; margin: 0 0 6pt; color: #0b3d7a; border-bottom: 4pt solid #0b4f9e; padding-bottom: 4pt; }
+  h2 { font-size: 16pt; margin: 20pt 0 6pt; break-after: avoid; color: #0b3d7a; border-left: 5pt solid #0b4f9e; padding-left: 6pt; }
+  h3 { font-size: 12.5pt; margin: 14pt 0 4pt; break-after: avoid; color: #0b3d7a; }
   table { border-collapse: collapse; width: 100%; margin: 6pt 0 10pt; }
   th, td { border: 1px solid #555; padding: 3pt 5pt; text-align: left; vertical-align: top; font-size: 9.5pt; overflow-wrap: anywhere; }
+  th { background: #e6eef9; }
   thead { display: table-header-group; } tr { break-inside: avoid; }
   table.keep { break-inside: avoid; }
   caption { text-align: left; font-weight: bold; margin-bottom: 3pt; }
   pre { background: #f3f3f3; border: 1px solid #bbb; padding: 4pt 6pt; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 8.5pt; margin: 3pt 0; }
   code { font-family: "Noto Sans Mono", "Courier New", monospace; }
   a { color: #0b4f9e; }
-  .notice { border: 2px solid #1a1a1a; padding: 6pt 9pt; margin: 10pt 0; }
+  .notice { border: 2px solid #0b4f9e; background: #f1f6fd; padding: 6pt 9pt; margin: 10pt 0; }
+  /* Severity: the word is always written out; the colour is an extra cue. */
+  .sev { font-weight: bold; }
+  .sev-critical { color: #9b1c1c; } .sev-serious { color: #a8430a; } .sev-moderate { color: #7a5a00; } .sev-minor { color: #1e4e8c; }
+  .bar-critical { background: #b3261e; } .bar-serious { background: #d9480f; } .bar-moderate { background: #b7791f; }
+  .bar-minor { background: #2b6cb0; } .bar-review { background: #6b46c1; } .bar-best { background: #2f855a; }
   dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 2pt 14pt; } dl.facts dt { font-weight: bold; } dl.facts dd { margin: 0; }
   /* Bars are decoration drawn with a CSS background (an artifact in the PDF); the number beside them is the information. */
   .bar { display: inline-block; height: 10pt; background: #1a1a1a; min-width: 1pt; }

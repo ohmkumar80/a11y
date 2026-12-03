@@ -10,6 +10,7 @@ import { PageShot } from "@/components/PageShot";
 import { RequireAuth } from "@/components/RequireAuth";
 import { RuleGuidance } from "@/components/RuleGuidance";
 import { get } from "@/lib/api";
+import { useFlags } from "@/lib/flags";
 import { formatDate } from "@/lib/billing";
 import type { AuditsResponse, ProjectList } from "@/lib/projects";
 import { useApi } from "@/lib/useApi";
@@ -46,8 +47,11 @@ function Workbench({ id, initialPage }: { id: string; initialPage: string }) {
   }, [id, kind, severity, pageId]);
 
   const done = scan?.status === "SUCCEEDED";
-  const projects = useApi<ProjectList>(scan?.project_id ? "/projects?archived=all" : null);
+  const flags = useFlags();
+  const projects = useApi<ProjectList>(flags.projects ? "/projects?archived=all" : null);
   const project = projects.data?.projects.find((x) => x.id === scan?.project_id) ?? null;
+  // Projects that have a finished audit to open. Choosing one opens the workbench for its latest audit.
+  const withAudit = (projects.data?.projects ?? []).filter((x) => x.type === "website" && x.health.last_audit_id && (!x.archived || x.id === scan?.project_id));
   const audits = useApi<AuditsResponse>(scan?.project_id ? `/projects/${scan.project_id}/audits?limit=50` : null);
   const finished = (audits.data?.scans ?? []).filter((a) => a.status === "SUCCEEDED");
   useEffect(() => { if (done) { setCurrent(null); setItems([]); setTotal(null); void fetchPage(0); } }, [done, fetchPage]);
@@ -77,7 +81,11 @@ function Workbench({ id, initialPage }: { id: string; initialPage: string }) {
         <p><span className="font-semibold">{project ? "Project:" : "Scan of:"}</span> {project ? <NextLink href={`/workspace/projects/view?id=${project.id}&tab=audits`} className="underline underline-offset-4">{project.name}</NextLink> : <span className="[overflow-wrap:anywhere]">{scan.url}</span>}</p>
         <p><span className="font-semibold">Audit:</span> {scan.mode === "pages" ? `${scan.max_pages} chosen ${scan.max_pages === 1 ? "page" : "pages"}` : `${scan.pages.length} ${scan.pages.length === 1 ? "page" : "pages"} scanned`}, started {formatDate(scan.created_at)}. <NextLink href={`/workspace/scan?id=${id}`} className="underline underline-offset-4">See the full results</NextLink></p>
       </div>
-      <div className="grid gap-4 border-2 border-fg bg-bg-subtle p-4 sm:grid-cols-2 lg:grid-cols-[repeat(4,minmax(0,16rem))]">
+      <div className="grid gap-4 border-2 border-fg bg-bg-subtle p-4 sm:grid-cols-2 lg:grid-cols-[repeat(5,minmax(0,16rem))]">
+        {withAudit.length > 1 && (
+          <Select label="Project" value={scan.project_id ?? "none"} onChange={(k) => { const next = withAudit.find((x) => x.id === String(k)); if (next?.health.last_audit_id) router.push(`/workspace/scan/workbench?id=${next.health.last_audit_id}`); }}
+            options={[...(scan.project_id ? [] : [{ id: "none", label: "Quick check (not in a project)" }]), ...withAudit.map((x) => ({ id: x.id, label: x.name }))]} />
+        )}
         {finished.length > 1 && (
           <Select label="Audit" value={id} onChange={(k) => router.push(`/workspace/scan/workbench?id=${String(k)}`)}
             options={finished.map((a) => ({ id: a.id, label: `${formatDate(a.created_at)}: ${a.mode === "pages" ? `${a.max_pages} chosen ${a.max_pages === 1 ? "page" : "pages"}` : a.url}, ${a.failures} ${a.failures === 1 ? "failure" : "failures"}` }))} />

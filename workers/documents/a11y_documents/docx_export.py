@@ -31,8 +31,13 @@ def new_document(title: str, *, lang: str = "en") -> Document:
     rpr.append(el)
     for name in ("Heading 1", "Heading 2", "Heading 3"):
         doc.styles[name].font.color.rgb = RGBColor(
-            0x1A, 0x1A, 0x1A
-        )  # strong contrast, no theme blue
+            0x0B, 0x3D, 0x7A
+        )  # deep blue, 10.6:1 on white (same as the PDF headings)
+    footer = doc.sections[0].footer.paragraphs[0]
+    footer.text = "Powered by 9th Direction Technology Solutions Private Limited"
+    for run in footer.runs:
+        run.font.size = Pt(9)
+        run.font.color.rgb = RGBColor(0x44, 0x44, 0x44)
     return doc
 
 
