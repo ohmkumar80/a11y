@@ -75,7 +75,8 @@
     </table>
     <p><strong>Examples</strong></p>
     {% for e in c.examples %}
-    <p>On {{ e.page }}{% if e.message %}: {{ e.message }}{% endif %}</p>
+    <p{% if e.shot_b64 %} class="keep-next"{% endif %}>On {{ e.page }}{% if e.message %}: {{ e.message }}{% endif %}</p>
+    {% if e.shot_b64 %}<figure class="shot"><img src="data:image/jpeg;base64,{{ e.shot_b64 }}" alt="{{ e.shot_alt }}" width="{{ e.shot_w }}" height="{{ e.shot_h }}"><figcaption>The outlined area is the element with the problem.</figcaption></figure>{% endif %}
     <pre><code>{{ e.html }}</code></pre>
     {% endfor %}
   </section>

@@ -99,7 +99,8 @@
     {% if c.fix %}<p><strong>How to fix it</strong>{% if c.fix_is_draft %} (draft guidance, not yet reviewed by an accessibility specialist){% endif %}</p>
     <ol>{% for s in c.fix %}<li>{{ s }}</li>{% endfor %}</ol>{% endif %}
     {% if c.example %}<p><strong>Example</strong></p>
-    <p>On {{ c.example.page }}{% if c.example.message %}: {{ c.example.message }}{% endif %}</p>
+    <p{% if c.example.shot_b64 %} class="keep-next"{% endif %}>On {{ c.example.page }}{% if c.example.message %}: {{ c.example.message }}{% endif %}</p>
+    {% if c.example.shot_b64 %}<figure class="shot"><img src="data:image/jpeg;base64,{{ c.example.shot_b64 }}" alt="{{ c.example.shot_alt }}" width="{{ c.example.shot_w }}" height="{{ c.example.shot_h }}"><figcaption>The outlined area is the element with the problem.</figcaption></figure>{% endif %}
     <pre><code>{{ c.example.html }}</code></pre>{% endif %}
   </section>
   {% endfor %}

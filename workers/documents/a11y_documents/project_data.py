@@ -17,12 +17,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .data import (
     CONF_LABEL,
     LEGAL_LABEL,
+    MAX_SHOTS,
     SEVERITIES,
     CriteriaBuckets,
     CriterionRef,
     Example,
     StandardInfo,
     _crit,
+    shot_fields,
 )
 
 MAX_ISSUES = 150
@@ -341,16 +343,21 @@ async def load_project_report(db: AsyncSession, rep, *, organization: str) -> Pr
         )
     ).scalar_one()
     issues: list[IssueRow] = []
+    budget = MAX_SHOTS
     for r in rows:
         ex = (
             await db.execute(
                 text(
-                    "SELECT pg.url, f.css, f.html, f.message FROM scan_findings f JOIN scan_pages pg ON pg.id = f.page_id "
+                    "SELECT pg.id AS page_id, pg.url, f.css, f.html, f.message, f.rect FROM scan_findings f JOIN scan_pages pg ON pg.id = f.page_id "
                     "WHERE f.page_id = ANY(CAST(:r AS uuid[])) AND f.cluster_key = :k ORDER BY pg.url, f.xpath LIMIT 1"
                 ),
                 {"r": ids, "k": r.cluster_key},
             )
         ).first()
+        pic: dict = {}
+        if ex and budget > 0:
+            pic = await shot_fields(db, ex.page_id, ex.url, ex.rect)
+            budget -= 1 if pic else 0
         guide = reg.content.get(r.rule)
         urls = sorted(r.urls)
         issues.append(
@@ -369,7 +376,7 @@ async def load_project_report(db: AsyncSession, rep, *, organization: str) -> Pr
                 agreement=f"{r.agree} of {max(r.cover, r.agree)} engines",
                 fix=list(guide.steps[:3]) if guide else [],
                 fix_is_draft=bool(guide and guide.status == "draft"),
-                example=Example(page=ex.url, css=ex.css, html=ex.html, message=ex.message)
+                example=Example(page=ex.url, css=ex.css, html=ex.html, message=ex.message, **pic)
                 if ex
                 else None,
             )

@@ -34,6 +34,9 @@
   dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 2pt 14pt; } dl.facts dt { font-weight: bold; } dl.facts dd { margin: 0; }
   /* Bars are decoration drawn with a CSS background (an artifact in the PDF); the number beside them is the information. */
   .bar { display: inline-block; height: 10pt; background: #1a1a1a; min-width: 1pt; }
+  /* The picture of a problem: about half the text width, never page wide. */
+  .keep-next { break-after: avoid; }
+  figure.shot img { display: block; width: 95mm; max-width: 100%; height: auto; border: 1px solid #555; }
   figure { margin: 8pt 0; break-inside: avoid; } figcaption { font-size: 9pt; }
 </style>
 </head>

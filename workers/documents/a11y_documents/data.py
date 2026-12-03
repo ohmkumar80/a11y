@@ -14,9 +14,12 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from . import shots
+
 SEVERITIES = ("critical", "serious", "moderate", "minor")
 MAX_CLUSTERS = 150  # keep reports readable; the CSV has every finding
 MAX_EXAMPLES = 3
+MAX_SHOTS = 60  # pictures per report: keeps the file a sensible size; the first example of each problem gets one
 
 
 class CriterionRef(BaseModel):
@@ -31,6 +34,11 @@ class Example(BaseModel):
     css: str
     html: str
     message: str
+    # The element on its page, cropped and outlined (see shots.py). Empty when the element cannot be shown.
+    shot_b64: str | None = None
+    shot_w: int | None = None
+    shot_h: int | None = None
+    shot_alt: str | None = None
 
 
 class ClusterRow(BaseModel):
@@ -145,6 +153,29 @@ def build_narrative(d: AuditReportData) -> list[str]:
     return out
 
 
+async def shot_fields(
+    db: AsyncSession, page_id: uuid.UUID, page_url: str, rect: dict | None
+) -> dict:
+    """The picture fields of an ``Example`` for an element on a page, or nothing when there is no saved screenshot or the element
+    cannot be shown."""
+    if not rect:
+        return {}
+    row = (
+        await db.execute(
+            text("SELECT content FROM page_screenshots WHERE page_id = :p"), {"p": page_id}
+        )
+    ).first()
+    shot = shots.crop(bytes(row.content), rect) if row else None
+    if shot is None:
+        return {}
+    return {
+        "shot_b64": shot.b64,
+        "shot_w": shot.w,
+        "shot_h": shot.h,
+        "shot_alt": shots.alt(page_url),
+    }
+
+
 async def load_audit_data(
     db: AsyncSession, scan_id: uuid.UUID, standard_id: str, *, organization: str
 ) -> AuditReportData:
@@ -210,16 +241,24 @@ async def load_audit_data(
         )
     ).scalar_one()
     clusters: list[ClusterRow] = []
+    budget = MAX_SHOTS
     for r in rows:
         ex = (
             await db.execute(
                 text(
-                    "SELECT pg.url, f.css, f.html, f.message FROM scan_findings f JOIN scan_pages pg ON pg.id=f.page_id "
+                    "SELECT pg.id AS page_id, pg.url, f.css, f.html, f.message, f.rect FROM scan_findings f JOIN scan_pages pg ON pg.id=f.page_id "
                     "WHERE f.scan_id=:i AND f.cluster_key=:k ORDER BY pg.scanned_at, f.xpath LIMIT :n"
                 ),
                 {"i": scan_id, "k": r.cluster_key, "n": MAX_EXAMPLES},
             )
         ).all()
+        examples: list[Example] = []
+        for e in ex:
+            pic: dict = {}
+            if budget > 0 and not any(x.shot_b64 for x in examples):  # one picture per problem
+                pic = await shot_fields(db, e.page_id, e.url, e.rect)
+                budget -= 1 if pic else 0
+            examples.append(Example(page=e.url, css=e.css, html=e.html, message=e.message, **pic))
         clusters.append(
             ClusterRow(
                 rule=r.rule,
@@ -233,9 +272,7 @@ async def load_audit_data(
                 pages=r.pages,
                 confidence=CONF_LABEL.get(r.conf, r.conf),
                 agreement=f"{r.agree} of {max(r.cover, r.agree)} engines",
-                examples=[
-                    Example(page=e.url, css=e.css, html=e.html, message=e.message) for e in ex
-                ],
+                examples=examples,
             )
         )
     site = scan.start_url
