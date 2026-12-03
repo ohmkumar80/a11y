@@ -423,3 +423,19 @@ def test_the_colours_are_strong_enough_in_light_and_dark():
     ]  # fmt: skip
     for fg, bg in pairs:
         assert _ratio(fg, bg) >= 4.5, (fg, bg, _ratio(fg, bg))
+
+
+def test_nothing_depends_on_styles_placed_on_header_main_or_footer():
+    """A real inbox ignored the padding on <main>, so the text ran into the border. Spacing and colour sit on plain divs around
+    those elements, and the email still looks right when a client removes the elements altogether."""
+    import re
+
+    r = notify.render_event("scan.completed", notify.EVENTS["scan.completed"].sample)
+    for tag in ("header", "main", "footer"):
+        assert re.search(rf"<{tag}>", r.html), f"<{tag}> has no attributes"  # no style, no class
+    stripped = re.sub(r"</?(header|main|footer)>", "", r.html)
+    assert (
+        'style="padding:28px 28px 12px"' in stripped
+        and 'class="band"' in stripped
+        and 'class="foot"' in stripped
+    )
