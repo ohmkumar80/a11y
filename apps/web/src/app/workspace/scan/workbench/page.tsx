@@ -1,7 +1,7 @@
 "use client";
 
 import NextLink from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Button, Select, StatusMessage } from "@a11y/ui";
 import { FixSuggestion } from "@/components/FixSuggestion";
@@ -10,17 +10,22 @@ import { PageShot } from "@/components/PageShot";
 import { RequireAuth } from "@/components/RequireAuth";
 import { RuleGuidance } from "@/components/RuleGuidance";
 import { get } from "@/lib/api";
-import { CONFIDENCE_LABEL, KIND_LABEL, SEVERITY_ICON, SEVERITY_LABEL, type Finding, type Kind, type ScanDetail, type Severity } from "@/lib/scans";
+import { formatDate } from "@/lib/billing";
+import type { AuditsResponse, ProjectList } from "@/lib/projects";
+import { useApi } from "@/lib/useApi";
+import { CONFIDENCE_LABEL, KIND_LABEL, SEVERITY_ICON, SEVERITY_LABEL, pagePath, type Finding, type Kind, type ScanDetail, type Severity } from "@/lib/scans";
 
 const BATCH = 100;
 const SEVERITIES: Severity[] = ["critical", "serious", "moderate", "minor"];
 const KINDS: Kind[] = ["violation", "needs_review"];
 
-function Workbench({ id }: { id: string }) {
+function Workbench({ id, initialPage }: { id: string; initialPage: string }) {
+  const router = useRouter();
   const [scan, setScan] = useState<ScanDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [kind, setKind] = useState<Kind>("violation");
   const [severity, setSeverity] = useState("all");
+  const [pageId, setPageId] = useState(initialPage);
   const [items, setItems] = useState<Finding[]>([]);
   const [total, setTotal] = useState<number | null>(null);
   const [current, setCurrent] = useState<string | null>(null);
@@ -33,13 +38,18 @@ function Workbench({ id }: { id: string }) {
   const fetchPage = useCallback(async (offset: number) => {
     const q = new URLSearchParams({ kind, limit: String(BATCH), offset: String(offset) });
     if (severity !== "all") q.set("severity", severity);
+    if (pageId !== "all") q.set("page_id", pageId);
     const r = await get<{ total: number; findings: Finding[] }>(`/scans/${id}/findings?${q}`);
     if (!r.ok) { setError(r.problem.detail); return; }
     setTotal(r.data.total);
     setItems((prev) => (offset === 0 ? r.data.findings : [...prev, ...r.data.findings]));
-  }, [id, kind, severity]);
+  }, [id, kind, severity, pageId]);
 
   const done = scan?.status === "SUCCEEDED";
+  const projects = useApi<ProjectList>(scan?.project_id ? "/projects?archived=all" : null);
+  const project = projects.data?.projects.find((x) => x.id === scan?.project_id) ?? null;
+  const audits = useApi<AuditsResponse>(scan?.project_id ? `/projects/${scan.project_id}/audits?limit=50` : null);
+  const finished = (audits.data?.scans ?? []).filter((a) => a.status === "SUCCEEDED");
   useEffect(() => { if (done) { setCurrent(null); setItems([]); setTotal(null); void fetchPage(0); } }, [done, fetchPage]);
 
   const index = items.findIndex((f) => f.id === current);
@@ -63,7 +73,19 @@ function Workbench({ id }: { id: string }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid gap-4 border-2 border-fg bg-bg-subtle p-4 sm:grid-cols-[repeat(2,minmax(0,16rem))]">
+      <div className="flex flex-col gap-1 border-2 border-fg bg-bg-subtle p-4">
+        <p><span className="font-semibold">{project ? "Project:" : "Scan of:"}</span> {project ? <NextLink href={`/workspace/projects/view?id=${project.id}&tab=audits`} className="underline underline-offset-4">{project.name}</NextLink> : <span className="[overflow-wrap:anywhere]">{scan.url}</span>}</p>
+        <p><span className="font-semibold">Audit:</span> {scan.mode === "pages" ? `${scan.max_pages} chosen ${scan.max_pages === 1 ? "page" : "pages"}` : `${scan.pages.length} ${scan.pages.length === 1 ? "page" : "pages"} scanned`}, started {formatDate(scan.created_at)}. <NextLink href={`/workspace/scan?id=${id}`} className="underline underline-offset-4">See the full results</NextLink></p>
+      </div>
+      <div className="grid gap-4 border-2 border-fg bg-bg-subtle p-4 sm:grid-cols-2 lg:grid-cols-[repeat(4,minmax(0,16rem))]">
+        {finished.length > 1 && (
+          <Select label="Audit" value={id} onChange={(k) => router.push(`/workspace/scan/workbench?id=${String(k)}`)}
+            options={finished.map((a) => ({ id: a.id, label: `${formatDate(a.created_at)}: ${a.mode === "pages" ? `${a.max_pages} chosen ${a.max_pages === 1 ? "page" : "pages"}` : a.url}, ${a.failures} ${a.failures === 1 ? "failure" : "failures"}` }))} />
+        )}
+        {scan.pages.length > 1 && (
+          <Select label="Page" value={pageId} onChange={(k) => setPageId(String(k))}
+            options={[{ id: "all", label: "All pages" }, ...[...scan.pages].sort((a, b) => a.url.localeCompare(b.url)).map((x) => ({ id: x.id, label: pagePath(x.url) }))]} />
+        )}
         <Select label="Show" value={kind} onChange={(k) => setKind(String(k) as Kind)} options={KINDS.map((k) => ({ id: k, label: KIND_LABEL[k] }))} />
         <Select label="Severity" value={severity} onChange={(k) => setSeverity(String(k))} options={[{ id: "all", label: "All" }, ...SEVERITIES.map((s) => ({ id: s, label: SEVERITY_LABEL[s] }))]} />
       </div>
@@ -143,8 +165,9 @@ function Workbench({ id }: { id: string }) {
 }
 
 function Content() {
-  const id = useSearchParams().get("id");
-  return id ? <Workbench id={id} /> : <StatusMessage>No scan was chosen. <NextLink href="/workspace" className="underline">Go to your scans</NextLink>.</StatusMessage>;
+  const params = useSearchParams();
+  const id = params.get("id");
+  return id ? <Workbench key={id} id={id} initialPage={params.get("page") ?? "all"} /> : <StatusMessage>No scan was chosen. <NextLink href="/workspace" className="underline">Go to your scans</NextLink>.</StatusMessage>;
 }
 
 export default function WorkbenchPage() {

@@ -113,7 +113,7 @@ export function AuditsTab({ project, chosen }: { project: Project; chosen: strin
           <div className="relative overflow-x-auto">
             <table className="w-full min-w-[40rem] border-collapse text-left">
               <caption className="a11y-sr-only">Audits in {project.name}, newest first</caption>
-              <thead><tr><th scope="col" className={th}>Address</th><th scope="col" className={th}>Status</th><th scope="col" className={th}>Pages</th><th scope="col" className={th}>Failures</th><th scope="col" className={th}>To review and best practice</th><th scope="col" className={th}>Started</th></tr></thead>
+              <thead><tr><th scope="col" className={th}>Address</th><th scope="col" className={th}>Status</th><th scope="col" className={th}>Pages</th><th scope="col" className={th}>Failures</th><th scope="col" className={th}>To review and best practice</th><th scope="col" className={th}>Started</th><th scope="col" className={th}>Fix</th></tr></thead>
               <tbody>
                 {data.scans.map((s) => (
                   <tr key={s.id}>
@@ -123,6 +123,7 @@ export function AuditsTab({ project, chosen }: { project: Project; chosen: strin
                     <td className={td}>{s.status === "SUCCEEDED" ? s.failures : "Not available"}</td>
                     <td className={td}>{s.status === "SUCCEEDED" ? s.to_review + s.best_practice : "Not available"}</td>
                     <td className={td}>{formatDate(s.created_at)}</td>
+                    <td className={td}>{s.status === "SUCCEEDED" && s.failures + s.to_review > 0 ? <NextLink href={`/workspace/scan/workbench?id=${s.id}`} className="underline underline-offset-4 hover:text-accent">Fix Workbench<span className="a11y-sr-only"> for the audit started {formatDate(s.created_at)}</span></NextLink> : "Not available"}</td>
                   </tr>
                 ))}
               </tbody>
