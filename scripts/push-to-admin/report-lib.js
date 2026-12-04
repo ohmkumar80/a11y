@@ -237,6 +237,8 @@ function parseTrivy(json, label) {
   return parsed(`trivy-${label}`, findings, []);
 }
 
+// The first whole sentence of an HTML description, so nothing is ever cut mid-sentence.
+const firstSentence = (html) => { const t = stripAnsi(String(html || '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim(); const m = /^.*?[.!?](?=\s|$)/.exec(t); return m ? m[0] : t; };
 const ZAP_SEV = { 3: 's2', 2: 's3', 1: 's4' }; // riskcode 0 is informational: not a defect
 function parseZap(json) {
   if (!json || !Array.isArray(json.site)) throw new Error('not a ZAP report (no site list)');
@@ -244,7 +246,7 @@ function parseZap(json) {
   for (const site of json.site || []) for (const al of site.alerts || []) {
     const sev = ZAP_SEV[Number(al.riskcode)]; if (!sev) continue;
     const where = (al.instances || []).slice(0, 5).map((i) => `${i.method || 'GET'} ${i.uri}`).join('; ');
-    findings.push(mk('security', 'zap', `zap ${al.alert || al.name} (${al.pluginid})`, { severity: sev, message: `${al.riskdesc || al.alert}. ${stripAnsi(String(al.desc || '').replace(/<[^>]+>/g, ' ')).trim().slice(0, 400)} Seen on ${al.count || (al.instances || []).length} URL(s): ${where}`, command: 'ZAP baseline against the local stack' }));
+    findings.push(mk('security', 'zap', `zap ${al.alert || al.name} (${al.pluginid})`, { severity: sev, message: `${al.riskdesc || al.alert}. ${firstSentence(al.desc)} Seen on ${al.count || (al.instances || []).length} URL(s): ${where}`, command: 'ZAP baseline against the local stack' }));
   }
   return parsed('zap', findings, []);
 }
@@ -313,7 +315,7 @@ function stepsFor(f, ctx, seenCount = 1) {
     `Check: ${f.check}`, f.where && `Where: ${f.where}`, f.count > 1 && `Occurrences in this run: ${f.count}`,
     `Run: ${ctx.runUrl}`, `Commit: ${ctx.sha || '(unknown)'}${ctx.ref ? ` on ${ctx.ref}` : ''}`,
     f.command && `Re-run: ${f.command}`, '', 'Observed:', excerpt(f.message) || '(the tool gave no message)', '',
-    `Seen on ${seenCount} nightly run(s). Last seen: ${ctx.date} ${ctx.runUrl}`,
+    `Seen on ${seenCount} run(s). Last seen: ${ctx.date} ${ctx.runUrl}`,
   ].filter((x) => x !== false && x !== undefined).join('\n');
 }
 function bugFields(f, ctx) {
@@ -327,10 +329,10 @@ function bugFields(f, ctx) {
 }
 // Adds this run to an existing bug without growing it: the "Last seen" and count lines are replaced, not appended.
 function refreshedSteps(existingSteps, ctx) {
-  const seen = Number((/Seen on (\d+) nightly run/.exec(existingSteps || '') || [])[1] || 1) + 1;
-  const line = `Seen on ${seen} nightly run(s). Last seen: ${ctx.date} ${ctx.runUrl}`;
+  const seen = Number((/Seen on (\d+) run/.exec(existingSteps || '') || [])[1] || 1) + 1;
+  const line = `Seen on ${seen} run(s). Last seen: ${ctx.date} ${ctx.runUrl}`;
   const lines = String(existingSteps || '').split('\n');
-  const i = lines.findIndex((l) => /^Seen on \d+ nightly run/.test(l));
+  const i = lines.findIndex((l) => /^Seen on \d+ run/.test(l));
   if (i >= 0) lines[i] = line; else lines.push('', line);
   return lines.join('\n');
 }

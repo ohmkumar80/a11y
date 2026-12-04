@@ -19,14 +19,14 @@ const fakeTracker = (impl = () => ({})) => { const calls = []; return { calls, r
 
 test('dedup: an open bug with the same title is updated, never duplicated', async () => {
   const f = one('functional', 'e2e a.spec.ts › x');
-  const existing = [{ id: 7, key: 'A11Y-300', title: f.findings[0].title, status: 'todo', type: 'bug', severity: 's2', stepsToReproduce: 'auto-id: x\n\nSeen on 3 nightly run(s). Last seen: 2026-12-03 old-url' }];
+  const existing = [{ id: 7, key: 'A11Y-300', title: f.findings[0].title, status: 'todo', type: 'bug', severity: 's2', stepsToReproduce: 'auto-id: x\n\nSeen on 3 run(s). Last seen: 2026-12-03 old-url' }];
   const p = run([f], { existing });
   assert.deepEqual(p.actions.map((a) => a.kind), ['update']);
   const t = fakeTracker();
   await L.execute(p, t, { live: true });
   assert.deepEqual(t.calls.map((c) => c[0] + ' ' + c[1]), ['PUT /project-tasks/7']);
   const steps = t.calls[0][2].stepsToReproduce;
-  assert.match(steps, /Seen on 4 nightly run\(s\)\. Last seen: 2026-12-05 https:\/\/github\.com\/o\/r\/actions\/runs\/9/);
+  assert.match(steps, /Seen on 4 run\(s\)\. Last seen: 2026-12-05 https:\/\/github\.com\/o\/r\/actions\/runs\/9/);
   assert.equal((steps.match(/Seen on/g) || []).length, 1, 'the line is replaced, not appended, so the field never grows');
 });
 

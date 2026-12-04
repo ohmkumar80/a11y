@@ -55,7 +55,7 @@ Lighthouse and k6 are used because the first measures what a browser experiences
 
 - **Real failures only.** A functional test that fails is run once more. Failed twice is real. Failed then passed is flaky: shown in the summary, never filed. A failure that was not re-run is not filed either.
 - **One bug per distinct defect.** Title format `[auto] <area>: <check>`; the title is the dedup key. Image findings are grouped per image and package; CodeQL per rule and file; npm per advisory.
-- **No duplicates.** If an open task has the same title, its steps are updated in place (the "Seen on N nightly runs. Last seen" line is replaced, so the field never grows). A done bug with the same title does not block a new one: that is a regression.
+- **No duplicates.** If an open task has the same title, its steps are updated in place (the "Seen on N runs. Last seen" line is replaced, so the field never grows). A done bug with the same title does not block a new one: that is a regression.
 - **Limits.** A field over the tracker's limit is never sent or cut: it is reported in the summary and the run exits with 3. Only an error message is quoted with a visible cut marker ("[message cut at 1500 of N characters ...]") and the result is still checked against the limit. The limits for `stepsToReproduce`, `environment` and `foundIn` are not documented, so the values in `report-lib.js` are conservative guesses; the server's own `{error}` is reported if it disagrees.
 - **A failed tracker call does not stop the rest.** It is listed with the server's message and the run exits with 3.
 - **Missing results are not "all clear".** If a tool crashed before writing its file, or wrote an error instead of a report, the summary says so.
