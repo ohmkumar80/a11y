@@ -7,7 +7,7 @@
         "http://localhost:3000/signup",
         "http://localhost:3000/developers",
         "http://localhost:3000/legal/terms",
-        "http://localhost:3000/release-notes"
+        "http://localhost:3000/accessibility"
       ],
       "numberOfRuns": 3,
       "settings": {
