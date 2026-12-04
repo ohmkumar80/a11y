@@ -308,6 +308,38 @@ export async function mockShare(page: Page) {
 }
 
 
+/** The test-account login of a project (ADR 0036): a stateful fake. It never sends a username or password back, like the real thing. */
+export async function mockLogin(page: Page, start: "none" | "working" | "paused" = "none") {
+  const calls: string[] = [];
+  const bodies: Array<Record<string, unknown>> = [];
+  let polls = 0;
+  const base = { login_url: "https://example.com/login", username_hint: "qa•••@example.com", username_selector: null, password_selector: null, submit_selector: null, success_selector: null, screenshots: false, enabled: true, consecutive_failures: 0, testing: false, usable: true, paused: false, last_test_at: null, last_test_ok: null, last_test_code: null, last_test_detail: null, last_landed_path: null, last_used_at: null, message: null };
+  let login: Record<string, unknown> | null = start === "none" ? null
+    : start === "working" ? { ...base, status: "WORKING", last_test_ok: true, last_test_at: "2026-12-03T09:00:00Z", last_landed_path: "/account" }
+    : { ...base, status: "FAILING", consecutive_failures: 3, usable: false, paused: true, last_test_ok: false, last_test_code: "login_rejected", last_test_at: "2026-12-03T09:00:00Z", message: "The site did not accept the username and password, or the page still looks like a sign-in page afterwards." };
+  await page.route(/\/api\/projects\/[0-9a-f-]{36}\/login$/, (r) => {
+    const m = r.request().method();
+    if (m === "PUT") {
+      const b = r.request().postDataJSON() as Record<string, unknown>;
+      bodies.push(b); calls.push("save");
+      if (b.current_password !== "correct horse battery") return r.fulfill({ status: 422, json: { detail: "That password is not right.", field: "current_password" } });
+      login = { ...base, ...(login ?? {}), login_url: b.login_url, screenshots: b.screenshots, enabled: b.enabled, status: "UNTESTED", last_test_ok: null, message: null };
+      return r.fulfill({ json: { login } });
+    }
+    if (m === "PATCH") { calls.push("switch"); login = { ...login!, enabled: (r.request().postDataJSON() as { enabled: boolean }).enabled }; return r.fulfill({ json: { login } }); }
+    if (login && login.testing && ++polls >= 2) login = { ...login, testing: false, status: "WORKING", last_test_ok: true, last_test_at: "2026-12-04T09:00:00Z", last_landed_path: "/account" };
+    return r.fulfill({ json: { login, site: "example.com", domain_verified: true, lock_after: 3 } });
+  });
+  await page.route(/\/api\/projects\/[0-9a-f-]{36}\/login\/test$/, (r) => { calls.push("test"); polls = 0; login = { ...login!, testing: true }; return r.fulfill({ status: 202, json: { testing: true, site: "example.com" } }); });
+  await page.route(/\/api\/projects\/[0-9a-f-]{36}\/login\/remove$/, (r) => {
+    const b = r.request().postDataJSON() as { current_password: string };
+    if (b.current_password !== "correct horse battery") return r.fulfill({ status: 422, json: { detail: "That password is not right.", field: "current_password" } });
+    calls.push("remove"); login = null; return r.fulfill({ json: { removed: true } });
+  });
+  return { calls, bodies };
+}
+
+
 /** Scheduled audits: a stateful fake of the list, create, switch, remove and run-now calls. */
 export async function mockSchedules(page: Page, role: string) {
   const calls: string[] = [];
@@ -453,5 +485,6 @@ export async function mockProjects(page: Page, role: Exclude<Role, "ANON" | "SUP
   const shareMock = await mockShare(page);
   const scheduleMock = await mockSchedules(page, role);
   const docsMock = await mockDocumentsProject(page, role);
-  return { calls, projects, pageMock, auditMock, reportMock, issueMock, shareMock, scheduleMock, docsMock };
+  const loginMock = await mockLogin(page);
+  return { calls, projects, pageMock, auditMock, reportMock, issueMock, shareMock, scheduleMock, docsMock, loginMock };
 }

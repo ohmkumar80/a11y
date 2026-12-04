@@ -118,7 +118,7 @@ export function AuditsTab({ project, chosen }: { project: Project; chosen: strin
                 {data.scans.map((s) => (
                   <tr key={s.id}>
                     <th scope="row" className={`${td} font-normal [overflow-wrap:anywhere]`}><NextLink href={`/workspace/scan?id=${s.id}`} className="font-bold underline underline-offset-4 hover:text-accent">{s.mode === "pages" ? `${s.max_pages} chosen ${s.max_pages === 1 ? "page" : "pages"}` : s.url}</NextLink>{s.mode === "pages" && s.url ? <span className="block text-sm text-fg-muted">starting with {s.url}</span> : null}</th>
-                    <td className={td}>{STATUS_LABEL[s.status]}</td>
+                    <td className={td}>{STATUS_LABEL[s.status]}{s.authenticated && <span className="block text-sm text-fg-muted">Signed in</span>}</td>
                     <td className={td}>{s.mode === "pages" ? `${s.pages_scanned} of ${s.max_pages}` : s.pages_scanned}</td>
                     <td className={td}>{s.status === "SUCCEEDED" ? s.failures : "Not available"}</td>
                     <td className={td}>{s.status === "SUCCEEDED" ? s.to_review + s.best_practice : "Not available"}</td>

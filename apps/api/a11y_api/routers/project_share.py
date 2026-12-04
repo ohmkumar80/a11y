@@ -40,6 +40,13 @@ PRIVATE = {
 }
 
 
+# ADR 0036: findings from signed-in pages keep a short piece of each page's code, which can hold what the test account sees.
+SIGNED_IN_NOTICE = (
+    "This project audits pages behind a sign-in. A shared view lists those pages' addresses and short pieces of their code. "
+    "Share it only with people you would trust with what the test account can see."
+)
+
+
 def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -133,9 +140,15 @@ async def list_links(project_id: uuid.UUID, p: Principal = Depends(current_princ
                 {"p": project_id},
             )
         ).all()
+        has_login = (
+            await db.execute(
+                text("SELECT 1 FROM project_logins WHERE project_id=:p"), {"p": project_id}
+            )
+        ).first() is not None
     return {
         "max_days": MAX_DAYS,
         "max_active": MAX_ACTIVE,
+        "signed_in_notice": SIGNED_IN_NOTICE if has_login else None,
         "links": [
             {
                 "id": str(r.id),

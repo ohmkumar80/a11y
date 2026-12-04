@@ -10,7 +10,7 @@ import uuid
 from a11y_core import billing
 from a11y_core.config import definitions as _definitions  # noqa: F401
 from a11y_core.config import get_config
-from a11y_core.project_audits import AuditStartError, start_pages_audit
+from a11y_core.project_audits import AuditStartError, sign_in_outlook, start_pages_audit
 from a11y_core.rules import get_registry
 from a11y_core.scan_jobs import USAGE_FEATURE
 from fastapi import APIRouter, Depends, Query, status
@@ -45,6 +45,8 @@ WHY_NOT = {
 class PageIds(BaseModel):
     page_ids: list[uuid.UUID] = Field(min_length=1, max_length=MAX_IDS)
     standards: list[str] | None = Field(None, min_length=1, max_length=8)
+    # Sign in with the project's test account (ADR 0036). Left out: follow the project (sign in if it has a login that is switched on).
+    signed_in: bool | None = None
 
 
 async def _limits(db, p: Principal):
@@ -216,6 +218,9 @@ async def preview_audit(
         project, _ = await load_project(db, p, project_id, "contributor")
         rows, skipped = await _resolve(db, project_id, body.page_ids)
         out = await _plan(db, p, project, rows, skipped)
+        plan_id = (await billing.load_subscription(db)).plan_id
+    outlook = await sign_in_outlook(p.org_id, project_id, plan_id)
+    out["sign_in"] = outlook  # none | off | ready | paused | not_available (ADR 0036)
     return out | {
         "page_list": [{"id": str(r.id), "url": r.url, "title": r.title} for r in rows[:20]]
     }
@@ -229,6 +234,7 @@ async def begin_audit(
     rows: list,
     standards: list[str],
     parent: uuid.UUID | None,
+    signed_in: bool | None = None,
 ) -> dict:
     """Reserve the credits, store the audit and its pages, and queue it. Nothing is created if the credits are not there."""
     async with psession(p) as db:
@@ -244,6 +250,7 @@ async def begin_audit(
             standards,
             parent=parent,
             org_admin=is_org_admin(p),
+            signed_in=signed_in,
         )
     except AuditStartError as e:
         err = problem(e.status, e.message, code=e.code)
@@ -276,14 +283,16 @@ async def start_audit(
             raise problem(
                 403, prob["detail"], "page_ids", code="domain_not_verified", host=project.host
             )
-    return await begin_audit(p, project_id, project, rows, standards, None)
+    return await begin_audit(p, project_id, project, rows, standards, None, body.signed_in)
 
 
 # --- re-running what failed -----------------------------------------------------------------------------------------------------------
 async def _failed(db, scan_id: uuid.UUID):
     job = (
         await db.execute(
-            text("SELECT id, mode, status, project_id, standards FROM scan_jobs WHERE id=:i"),
+            text(
+                "SELECT id, mode, status, project_id, standards, authenticated FROM scan_jobs WHERE id=:i"
+            ),
             {"i": scan_id},
         )
     ).first()
@@ -339,4 +348,6 @@ async def rerun_failed(scan_id: uuid.UUID, p: Principal = Depends(current_princi
             raise problem(422, prob["detail"], code=prob["code"])
         if prob["code"] == "domain_not_verified":
             raise problem(403, prob["detail"], code="domain_not_verified", host=project.host)
-    return await begin_audit(p, job.project_id, project, list(rows), list(job.standards), scan_id)
+    return await begin_audit(
+        p, job.project_id, project, list(rows), list(job.standards), scan_id, job.authenticated
+    )

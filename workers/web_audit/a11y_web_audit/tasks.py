@@ -16,7 +16,7 @@ import json
 import logging
 import uuid
 
-from a11y_core import billing, notify, project_issues
+from a11y_core import billing, notify, project_issues, project_logins
 from a11y_core.celery_app import celery_app
 from a11y_core.config import definitions as _definitions  # noqa: F401
 from a11y_core.config import get_config
@@ -27,7 +27,7 @@ from a11y_core.scan_jobs import USAGE_FEATURE, fail_scan, is_customer_fault, set
 from sqlalchemy import func, text
 
 from .engines import load_bundles
-from .scanner import PageResult, ScanOptions, scan_site
+from .scanner import PageResult, ScanOptions, SignInFailed, scan_site
 
 log = logging.getLogger(__name__)
 MAX_SHOT_BYTES = (
@@ -44,7 +44,7 @@ async def run_scan(
         job = (
             await db.execute(
                 text(
-                    "SELECT status, start_url, max_pages, attempts, mode FROM scan_jobs WHERE id=:i FOR UPDATE"
+                    "SELECT status, start_url, max_pages, attempts, mode, project_id, authenticated FROM scan_jobs WHERE id=:i FOR UPDATE"
                 ),
                 {"i": scan_id},
             )
@@ -103,6 +103,35 @@ async def run_scan(
                     )
                 ).all()
             ]
+    login = None
+    if job.authenticated and job.project_id:
+        try:
+            login = await _load_login(org_id, job.project_id)
+        except Exception:  # noqa: BLE001 - the credential could not be read (for example a retired master key): our fault, and nothing is logged
+            log.error("scan %s: the project's login could not be read", scan_id)
+            await fail_scan(
+                org_id, scan_id, "system_error",
+                "Something went wrong on our side. Your credit was returned. Please try again.",
+                system_fault=True,
+            )  # fmt: skip
+            return "FAILED"
+        if login is None:
+            await fail_scan(
+                org_id, scan_id, "login_error",
+                "The project's login was removed before the audit started. No credits were used.",
+                system_fault=False,
+            )  # fmt: skip
+            return "FAILED"
+        if (
+            not login.screenshots
+        ):  # a signed-in page can hold personal data: no pictures unless the project asks for them
+            opts.screenshot = False
+
+    async def on_login(res) -> None:
+        await project_logins.record_result(
+            org_id, job.project_id, res.ok, res.code, res.landed_path, from_audit=True
+        )
+
     totals = {"pages": 0, "findings": 0, "shots": 0}
     first: list[PageResult] = []
 
@@ -192,7 +221,19 @@ async def run_scan(
             opts=opts,
             on_page=on_page,
             only_urls=chosen or None,
+            login=login,
+            on_login=on_login if login else None,
         )
+    except SignInFailed as e:
+        await fail_scan(
+            org_id,
+            scan_id,
+            e.code,
+            project_logins.MESSAGES.get(e.code, project_logins.MESSAGES["login_error"])
+            + " No credits were used.",
+            system_fault=False,
+        )
+        return "FAILED"
     except Exception as e:  # noqa: BLE001 - anything unexpected is OUR fault: fail cleanly, give the credit back
         log.exception("scan %s crashed", scan_id)
         await fail_scan(
@@ -228,6 +269,14 @@ async def run_scan(
         await billing.commit_usage(db, USAGE_FEATURE, str(scan_id))
     await notify.notify_scan_done(org_id, scan_id)
     return "SUCCEEDED"
+
+
+async def _load_login(org_id: uuid.UUID, project_id: uuid.UUID):
+    async with tenant_session(org_id, org_admin=True) as db:
+        host = (
+            await db.execute(text("SELECT host FROM projects WHERE id=:p"), {"p": project_id})
+        ).scalar_one_or_none()
+    return await project_logins.load_secret(org_id, project_id, host or "")
 
 
 async def _finish_pages_audit(
@@ -291,6 +340,57 @@ def scan_task(org_id: str, scan_id: str) -> str:
             return status
         finally:
             await dispose_engines()  # asyncio.run closes the loop; drop its connections
+
+    return asyncio.run(run())
+
+
+# -- test sign-in (ADR 0036): signs in once, reads no page, costs nothing ---------------------------------------------------
+async def run_login_test(org_id: uuid.UUID, project_id: uuid.UUID) -> bool:
+    from a11y_core.ssrf import dev_allow_hosts
+    from playwright.async_api import async_playwright
+
+    from .egress import EgressProxy
+    from .login import sign_in
+    from .scanner import CHROMIUM_ARGS, _Guard
+
+    try:
+        secret = await _load_login(org_id, project_id)
+    except Exception:  # noqa: BLE001
+        log.error("login test for project %s: the credential could not be read", project_id)
+        await project_logins.record_result(org_id, project_id, False, "login_error")
+        return False
+    if secret is None:
+        return False
+    opts = ScanOptions()
+    ok, code, landed = False, "login_error", None
+    try:
+        async with async_playwright() as p:
+            proxy = EgressProxy(ports=opts.ports, allow_hosts=dev_allow_hosts())
+            port = await proxy.start()
+            browser = await p.chromium.launch(
+                args=[*CHROMIUM_ARGS, "--proxy-bypass-list=<-loopback>"],
+                chromium_sandbox=False,
+                proxy={"server": f"http://127.0.0.1:{port}"},
+            )
+            try:
+                res = await sign_in(browser, secret, opts, _Guard(opts, proxy))
+                ok, code, landed = res.ok, res.code, res.landed_path
+            finally:
+                await browser.close()
+                await proxy.stop()
+    except Exception:  # noqa: BLE001
+        log.error("login test for project %s did not finish", project_id)
+    await project_logins.record_result(org_id, project_id, ok, code, landed)
+    return ok
+
+
+@celery_app.task(name="web.login_test", max_retries=0)
+def login_test_task(org_id: str, project_id: str) -> bool:
+    async def run() -> bool:
+        try:
+            return await run_login_test(uuid.UUID(org_id), uuid.UUID(project_id))
+        finally:
+            await dispose_engines()
 
     return asyncio.run(run())
 
