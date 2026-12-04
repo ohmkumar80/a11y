@@ -71,10 +71,17 @@ async function connect(args) {
 async function ensureEpics(args) {
   const { tracker, project, host } = await connect(args);
   console.log(`${args.live ? 'LIVE' : 'DRY RUN'}: ensure the nightly epics in project ${project.key} on ${host}`);
-  const ids = epicIdsFrom(asList(await tracker.request('GET', `/project-ideas?project=${project.id}`), 'ideas', 'items'));
+  const ideas = asList(await tracker.request('GET', `/project-ideas?project=${project.id}`), 'ideas', 'items');
+  const ids = epicIdsFrom(ideas);
   for (const area of L.AREAS) {
     const title = L.EPIC_TITLES[area];
-    if (ids[area]) { console.log(`  exists (idea ${ids[area]}): ${title}`); continue; }
+    if (ids[area]) {
+      const idea = ideas.find((x) => x.id === ids[area]);
+      if (idea.status === 'accepted') { console.log(`  exists (idea ${ids[area]}): ${title}`); continue; }
+      console.log(`  exists (idea ${ids[area]}) but its status is "${idea.status}", so it is not on the board as an epic: ${args.live ? 'accepting it' : 'would accept it'}`);
+      if (args.live) try { await tracker.request('PUT', `/project-ideas/${idea.id}`, { status: 'accepted' }); } catch (e) { console.log(`  FAILED: ${e.message}`); process.exitCode = 3; }
+      continue;
+    }
     if (!args.live) { console.log(`  would create: ${title}`); continue; }
     const rawText = `${title}\n\n${L.EPIC_TEXT[area]}\n\nBugs here are filed by scripts/push-to-admin/report-test-bugs.js. Their titles start with "[auto]".`;
     if (rawText.length > L.LIMITS.ideaText || title.length > L.LIMITS.draftTitle) die(`Epic text for ${area} is over the server limits; nothing sent.`, 2);
@@ -82,7 +89,8 @@ async function ensureEpics(args) {
       const made = await tracker.request('POST', '/project-ideas', { rawText, projectId: project.id });
       const idea = made && (made.id ? made : made.idea);
       if (!idea || !idea.id) throw new Error('create returned no id; stopping so nothing is duplicated');
-      await tracker.request('PUT', `/project-ideas/${idea.id}`, { aiDraft: { title, problem: '', outcome: '', scope: [], risks: [], openQuestions: [] } });
+      // status "accepted" is what makes an idea show as an epic on the board; a new idea stays in the inbox.
+      await tracker.request('PUT', `/project-ideas/${idea.id}`, { aiDraft: { title, problem: '', outcome: '', scope: [], risks: [], openQuestions: [] }, status: 'accepted' });
       console.log(`  created (idea ${idea.id}): ${title}`);
     } catch (e) { console.log(`  FAILED: ${title}: ${e.message}`); process.exitCode = 3; }
   }
