@@ -1,0 +1,474 @@
+{
+ "suites": [
+  {
+   "title": "a11y.spec.ts",
+   "file": "a11y.spec.ts",
+   "column": 0,
+   "line": 0,
+   "specs": [
+    {
+     "title": "allow-list entries are complete and unexpired",
+     "ok": true,
+     "tags": [],
+     "tests": [
+      {
+       "timeout": 30000,
+       "annotations": [],
+       "expectedStatus": "passed",
+       "projectId": "chromium",
+       "projectName": "chromium",
+       "results": [
+        {
+         "workerIndex": 0,
+         "parallelIndex": 0,
+         "status": "passed",
+         "duration": 1,
+         "errors": [],
+         "stdout": [],
+         "stderr": [],
+         "retry": 0,
+         "startTime": "2026-12-04T08:58:35.372Z",
+         "annotations": [],
+         "attachments": []
+        }
+       ],
+       "status": "expected"
+      }
+     ],
+     "id": "aa3ad05f8c0e05077efb-553a63b3e11edc628d1d",
+     "file": "a11y.spec.ts",
+     "line": 9,
+     "column": 1
+    },
+    {
+     "title": "axe: /login as ANON (light)",
+     "ok": false,
+     "tags": [],
+     "tests": [
+      {
+       "timeout": 30000,
+       "annotations": [],
+       "expectedStatus": "passed",
+       "projectId": "chromium",
+       "projectName": "chromium",
+       "results": [
+        {
+         "workerIndex": 1,
+         "parallelIndex": 1,
+         "status": "failed",
+         "duration": 1870,
+         "errors": [
+          {
+           "message": "\u001b[2mexpect(\u001b[22m\u001b[31mviolations\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: []\nReceived: [\"color-contrast: Elements must meet minimum color contrast ratio thresholds (.hint)\"]"
+          }
+         ],
+         "stdout": [],
+         "stderr": [],
+         "retry": 0,
+         "startTime": "2026-12-04T08:58:35.373Z",
+         "annotations": [],
+         "attachments": []
+        },
+        {
+         "workerIndex": 1,
+         "parallelIndex": 1,
+         "status": "failed",
+         "duration": 1870,
+         "errors": [
+          {
+           "message": "Expected: []\nReceived: [\"color-contrast: Elements must meet minimum color contrast ratio thresholds (.hint)\"]"
+          }
+         ],
+         "stdout": [],
+         "stderr": [],
+         "retry": 1,
+         "startTime": "2026-12-04T08:58:35.373Z",
+         "annotations": [],
+         "attachments": []
+        }
+       ],
+       "status": "unexpected"
+      }
+     ],
+     "id": "aa3ad05f8c0e05077efb-bb3cdafb75b7edc3e7c7",
+     "file": "a11y.spec.ts",
+     "line": 19,
+     "column": 7
+    },
+    {
+     "title": "axe: /legal/terms as ANON (light)",
+     "ok": true,
+     "tags": [],
+     "tests": [
+      {
+       "timeout": 30000,
+       "annotations": [],
+       "expectedStatus": "passed",
+       "projectId": "chromium",
+       "projectName": "chromium",
+       "results": [
+        {
+         "workerIndex": 2,
+         "parallelIndex": 2,
+         "status": "failed",
+         "duration": 1779,
+         "errors": [
+          {
+           "message": "Timeout 30000ms exceeded."
+          }
+         ],
+         "stdout": [],
+         "stderr": [],
+         "retry": 0,
+         "startTime": "2026-12-04T08:58:35.361Z",
+         "annotations": [],
+         "attachments": []
+        },
+        {
+         "workerIndex": 2,
+         "parallelIndex": 2,
+         "status": "passed",
+         "duration": 1779,
+         "errors": [],
+         "stdout": [],
+         "stderr": [],
+         "retry": 1,
+         "startTime": "2026-12-04T08:58:35.361Z",
+         "annotations": [],
+         "attachments": []
+        }
+       ],
+       "status": "flaky"
+      }
+     ],
+     "id": "aa3ad05f8c0e05077efb-629e83506548ccb279a9",
+     "file": "a11y.spec.ts",
+     "line": 19,
+     "column": 7
+    },
+    {
+     "title": "axe: /legal/terms as COMPANY_ADMIN (light)",
+     "ok": true,
+     "tags": [],
+     "tests": [
+      {
+       "timeout": 30000,
+       "annotations": [],
+       "expectedStatus": "passed",
+       "projectId": "chromium",
+       "projectName": "chromium",
+       "results": [
+        {
+         "workerIndex": 3,
+         "parallelIndex": 3,
+         "status": "passed",
+         "duration": 1771,
+         "errors": [],
+         "stdout": [],
+         "stderr": [],
+         "retry": 0,
+         "startTime": "2026-12-04T08:58:35.372Z",
+         "annotations": [],
+         "attachments": []
+        }
+       ],
+       "status": "expected"
+      }
+     ],
+     "id": "aa3ad05f8c0e05077efb-26b9e135d737ebd72422",
+     "file": "a11y.spec.ts",
+     "line": 19,
+     "column": 7
+    },
+    {
+     "title": "axe: /login as ANON (dark)",
+     "ok": true,
+     "tags": [],
+     "tests": [
+      {
+       "timeout": 30000,
+       "annotations": [],
+       "expectedStatus": "passed",
+       "projectId": "chromium",
+       "projectName": "chromium",
+       "results": [
+        {
+         "workerIndex": 4,
+         "parallelIndex": 4,
+         "status": "passed",
+         "duration": 1826,
+         "errors": [],
+         "stdout": [],
+         "stderr": [],
+         "retry": 0,
+         "startTime": "2026-12-04T08:58:35.363Z",
+         "annotations": [],
+         "attachments": []
+        }
+       ],
+       "status": "expected"
+      }
+     ],
+     "id": "aa3ad05f8c0e05077efb-33a94644ef30848620b3",
+     "file": "a11y.spec.ts",
+     "line": 19,
+     "column": 7
+    },
+    {
+     "title": "axe: /legal/terms as ANON (dark)",
+     "ok": true,
+     "tags": [],
+     "tests": [
+      {
+       "timeout": 30000,
+       "annotations": [],
+       "expectedStatus": "passed",
+       "projectId": "chromium",
+       "projectName": "chromium",
+       "results": [
+        {
+         "workerIndex": 0,
+         "parallelIndex": 0,
+         "status": "passed",
+         "duration": 1794,
+         "errors": [],
+         "stdout": [],
+         "stderr": [],
+         "retry": 0,
+         "startTime": "2026-12-04T08:58:35.403Z",
+         "annotations": [],
+         "attachments": []
+        }
+       ],
+       "status": "expected"
+      }
+     ],
+     "id": "aa3ad05f8c0e05077efb-20e31689b949a2f6dc47",
+     "file": "a11y.spec.ts",
+     "line": 19,
+     "column": 7
+    },
+    {
+     "title": "axe: /legal/terms as COMPANY_ADMIN (dark)",
+     "ok": true,
+     "tags": [],
+     "tests": [
+      {
+       "timeout": 30000,
+       "annotations": [],
+       "expectedStatus": "passed",
+       "projectId": "chromium",
+       "projectName": "chromium",
+       "results": [
+        {
+         "workerIndex": 2,
+         "parallelIndex": 2,
+         "status": "passed",
+         "duration": 1228,
+         "errors": [],
+         "stdout": [],
+         "stderr": [],
+         "retry": 0,
+         "startTime": "2026-12-04T08:58:37.677Z",
+         "annotations": [],
+         "attachments": []
+        }
+       ],
+       "status": "expected"
+      }
+     ],
+     "id": "aa3ad05f8c0e05077efb-1bc8b8efc1d8865bcbbf",
+     "file": "a11y.spec.ts",
+     "line": 19,
+     "column": 7
+    }
+   ]
+  },
+  {
+   "title": "legal.spec.ts",
+   "file": "legal.spec.ts",
+   "column": 0,
+   "line": 0,
+   "specs": [
+    {
+     "title": "a published legal page is readable by anyone, with real structure (light)",
+     "ok": true,
+     "tags": [],
+     "tests": [
+      {
+       "timeout": 30000,
+       "annotations": [],
+       "expectedStatus": "passed",
+       "projectId": "chromium",
+       "projectName": "chromium",
+       "results": [
+        {
+         "workerIndex": 3,
+         "parallelIndex": 3,
+         "status": "passed",
+         "duration": 731,
+         "errors": [],
+         "stdout": [],
+         "stderr": [],
+         "retry": 0,
+         "startTime": "2026-12-04T08:58:37.679Z",
+         "annotations": [],
+         "attachments": []
+        }
+       ],
+       "status": "expected"
+      }
+     ],
+     "id": "0fb7d420323fe6d6fc1e-407d13edc3739de06738",
+     "file": "legal.spec.ts",
+     "line": 11,
+     "column": 3
+    },
+    {
+     "title": "a published legal page is readable by anyone, with real structure (dark)",
+     "ok": true,
+     "tags": [],
+     "tests": [
+      {
+       "timeout": 30000,
+       "annotations": [],
+       "expectedStatus": "passed",
+       "projectId": "chromium",
+       "projectName": "chromium",
+       "results": [
+        {
+         "workerIndex": 0,
+         "parallelIndex": 0,
+         "status": "passed",
+         "duration": 723,
+         "errors": [],
+         "stdout": [],
+         "stderr": [],
+         "retry": 0,
+         "startTime": "2026-12-04T08:58:37.690Z",
+         "annotations": [],
+         "attachments": []
+        }
+       ],
+       "status": "expected"
+      }
+     ],
+     "id": "0fb7d420323fe6d6fc1e-f4c6ba90f91de562609f",
+     "file": "legal.spec.ts",
+     "line": 11,
+     "column": 3
+    },
+    {
+     "title": "the text is never interpreted as HTML or as an unsafe link",
+     "ok": true,
+     "tags": [],
+     "tests": [
+      {
+       "timeout": 30000,
+       "annotations": [],
+       "expectedStatus": "passed",
+       "projectId": "chromium",
+       "projectName": "chromium",
+       "results": [
+        {
+         "workerIndex": 4,
+         "parallelIndex": 4,
+         "status": "passed",
+         "duration": 353,
+         "errors": [],
+         "stdout": [],
+         "stderr": [],
+         "retry": 0,
+         "startTime": "2026-12-04T08:58:37.720Z",
+         "annotations": [],
+         "attachments": []
+        }
+       ],
+       "status": "expected"
+      }
+     ],
+     "id": "0fb7d420323fe6d6fc1e-ab460061d32372ce5e2b",
+     "file": "legal.spec.ts",
+     "line": 26,
+     "column": 1
+    },
+    {
+     "title": "the footer offers only the pages that are published",
+     "ok": true,
+     "tags": [],
+     "tests": [
+      {
+       "timeout": 30000,
+       "annotations": [],
+       "expectedStatus": "passed",
+       "projectId": "chromium",
+       "projectName": "chromium",
+       "results": [
+        {
+         "workerIndex": 1,
+         "parallelIndex": 1,
+         "status": "passed",
+         "duration": 614,
+         "errors": [],
+         "stdout": [],
+         "stderr": [],
+         "retry": 0,
+         "startTime": "2026-12-04T08:58:37.780Z",
+         "annotations": [],
+         "attachments": []
+        }
+       ],
+       "status": "expected"
+      }
+     ],
+     "id": "0fb7d420323fe6d6fc1e-d8f758a4126fd18cd0c9",
+     "file": "legal.spec.ts",
+     "line": 34,
+     "column": 1
+    },
+    {
+     "title": "an unpublished page says so plainly",
+     "ok": true,
+     "tags": [],
+     "tests": [
+      {
+       "timeout": 30000,
+       "annotations": [],
+       "expectedStatus": "passed",
+       "projectId": "chromium",
+       "projectName": "chromium",
+       "results": [
+        {
+         "workerIndex": 4,
+         "parallelIndex": 4,
+         "status": "passed",
+         "duration": 344,
+         "errors": [],
+         "stdout": [],
+         "stderr": [],
+         "retry": 0,
+         "startTime": "2026-12-04T08:58:38.081Z",
+         "annotations": [],
+         "attachments": []
+        }
+       ],
+       "status": "expected"
+      }
+     ],
+     "id": "0fb7d420323fe6d6fc1e-24eef658bf81c93bb858",
+     "file": "legal.spec.ts",
+     "line": 45,
+     "column": 1
+    }
+   ]
+  }
+ ],
+ "stats": {
+  "startTime": "2026-12-04T08:58:30.091Z",
+  "duration": 8848.714,
+  "expected": 12,
+  "skipped": 0,
+  "unexpected": 0,
+  "flaky": 0
+ }
+}
