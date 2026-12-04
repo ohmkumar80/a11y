@@ -24,7 +24,7 @@ const TIPS: [string, OrgTip[]][] = [
     { title: "Files already stored", body: "Connecting a bucket affects new files. Check the status panel to see what is stored where." },
   ]],
   ["/org/security/models", [
-    { title: "One model per kind of input", body: "Choose which of your models handles text, images, audio and video. Any kind you leave empty uses the platform's AI unless you turn on “Use only my own models”." },
+    { title: "One model per kind of input", body: "Choose which of your models handles text, images, audio and video. Any kind you leave empty uses the platform's AI if you choose to use only your own models." },
     { title: "Fallback", body: "Allow the platform's AI to step in if your model fails, so work is not blocked. Switch this off if no data may ever leave your accounts." },
     { title: "Keys stay private", body: "Keys you enter are stored encrypted and are never shown again." },
   ]],

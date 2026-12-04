@@ -36,6 +36,7 @@ test.describe("page structure on every route", () => {
 });
 
 test("titles are unique per route (SC 2.4.2)", async ({ page }) => {
+  test.setTimeout(120_000); // visits every route in one test, so it needs more than the 30s default on a slow runner
   await mockApi(page, "COMPANY_ADMIN");
   const titles = new Map<string, string>();
   // One visit per page (the same page with a different query string is the same page), INCLUDING pages that need ?id=.
