@@ -175,7 +175,6 @@ export default function WebhooksPage() {
     <RequireAuth requiredRole="COMPANY_ADMIN">
       {() => (
         <Page title="Webhooks" intro="Get a signed message at your own address when a scan or report finishes.">
-          <p><NextLink href="/org" className="underline">Back to your organisation</NextLink></p>
           <Content />
         </Page>
       )}
