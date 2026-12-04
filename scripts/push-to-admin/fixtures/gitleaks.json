@@ -1,0 +1,22 @@
+[
+ {
+  "RuleID": "aws-access-token",
+  "Description": "Identified a pattern that may indicate AWS credentials, risking unauthorized cloud resource access and data breaches on AWS platforms.",
+  "StartLine": 1,
+  "EndLine": 1,
+  "StartColumn": 22,
+  "EndColumn": 41,
+  "Match": "REDACTED",
+  "Secret": "REDACTED",
+  "File": "cfg.txt",
+  "SymlinkFile": "",
+  "Commit": "7e58174662e03908ec0a602747cbd684b9e5b101",
+  "Entropy": 3.7841837,
+  "Author": "t",
+  "Email": "a@b.c",
+  "Date": "2026-12-04T08:58:29Z",
+  "Message": "x",
+  "Tags": [],
+  "Fingerprint": "7e58174662e03908ec0a602747cbd684b9e5b101:cfg.txt:aws-access-token:1"
+ }
+]

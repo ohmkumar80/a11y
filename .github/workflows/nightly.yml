@@ -1,0 +1,355 @@
+# Nightly functional, performance and security checks. Every real failure becomes a bug in the 9th Direction tracker.
+# Design, severity rules and setup: scripts/push-to-admin/README.md ("Nightly tests").
+#
+# This workflow never deploys and never touches a server. Everything runs inside the runner, against a stack started
+# there. Scheduled workflows only run from the default branch (main).
+name: Nightly tests
+
+on:
+  schedule:
+    - cron: "30 19 * * *" # 19:30 UTC = 01:00 IST (UTC+5:30) the next calendar day. GitHub cron is UTC only, and a run can start a few minutes late.
+  workflow_dispatch:
+    inputs:
+      area:
+        description: Which area to run
+        type: choice
+        options: [all, functional, performance, security]
+        default: all
+      dry_run:
+        description: Dry run (the bug reporter prints what it would file and files nothing)
+        type: boolean
+        default: true
+
+# No permissions by default: each job asks for exactly what it needs.
+permissions: {}
+
+concurrency:
+  group: nightly-tests
+  cancel-in-progress: false
+
+env:
+  CI: "true"
+  # Fake, local-only values from .env.example are used for every stack in this workflow. No real data, no real keys.
+  PYTHON_VERSION: "3.12"
+  NODE_VERSION: "22"
+  RESULTS: ${{ github.workspace }}/results
+
+jobs:
+  # ------------------------------------------------------------------ functional: API and workers (pytest)
+  functional-api:
+    name: Functional - API and worker tests (pytest)
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.area == 'all' || inputs.area == 'functional' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres-dev-only
+          POSTGRES_DB: a11y
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 3s --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
+        ports: ["6379:6379"]
+    env:
+      PGPASSWORD: postgres-dev-only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "${{ env.PYTHON_VERSION }}", cache: pip }
+      - run: cp .env.example .env
+      - name: Create DB roles (same script docker-compose uses)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+          set -a; . ./.env; set +a
+          POSTGRES_USER=postgres POSTGRES_DB=a11y PGHOST=localhost sh infra/postgres/01-roles.sh
+      - run: pip install -e "libs/core[dev]" -e "workers/web_audit[dev]" -e "workers/documents[dev]" -e "apps/api[dev]"
+      # The scanner tests drive real Chromium with the pinned engine bundles (same setup as ci.yml).
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "${{ env.NODE_VERSION }}", cache: pnpm }
+      - run: pnpm install --frozen-lockfile --filter @a11y/engine-bundles...
+      - run: pnpm --filter @a11y/engine-bundles build
+      - run: python -m playwright install --with-deps chromium
+      - name: veraPDF (PDF/UA gate) and the system libraries WeasyPrint needs
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libpango-1.0-0 libpangoft2-1.0-0 fonts-noto-core
+          docker pull ghcr.io/verapdf/cli
+      - name: Migrations
+        working-directory: apps/api
+        run: |
+          set -a; . ../../.env; set +a
+          alembic upgrade head
+      # A failing test is run once more. Fails twice = real. Fails then passes = flaky: reported, never filed.
+      - name: pytest (attempt 1)
+        id: p1
+        continue-on-error: true
+        working-directory: apps/api
+        run: pytest -q --junitxml="$RESULTS/junit-pytest-api.attempt1.xml"
+      - name: pytest (re-run the failures once)
+        id: p2
+        if: ${{ steps.p1.outcome == 'failure' }}
+        continue-on-error: true
+        working-directory: apps/api
+        run: pytest -q --last-failed --junitxml="$RESULTS/junit-pytest-api.attempt2.xml"
+      - name: Fail the job if a test failed twice
+        if: ${{ steps.p1.outcome == 'failure' && steps.p2.outcome != 'success' }}
+        run: echo "::error::pytest failures that persisted on the re-run (see the junit artifact)"; exit 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with: { name: results-functional-api, path: results/, retention-days: 14, if-no-files-found: warn }
+
+  # ------------------------------------------------------------------ functional: web (Playwright e2e + axe, UI unit tests)
+  functional-web:
+    name: Functional - web (Playwright e2e with axe, UI tests)
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.area == 'all' || inputs.area == 'functional' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "${{ env.NODE_VERSION }}", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @a11y/web exec playwright install --with-deps chromium
+      - name: Design-token contrast (light and dark)
+        run: .github/nightly/as-junit.sh "$RESULTS/junit-checks-ui.xml" checks-ui design-tokens token-contrast -- pnpm --filter @a11y/ui check:contrast
+      - name: Component tests (vitest-axe and keyboard interaction)
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @a11y/ui exec vitest run --reporter=junit --outputFile="$RESULTS/junit-vitest-ui.xml"
+      # The suite builds the production app and mocks the API per test. The axe gate (WCAG 2.2 AA) is unchanged.
+      # playwright.config.ts retries a failing test once when CI is set; the JSON report marks fail-then-pass as "flaky".
+      - name: E2E - axe on every route, role and colour scheme
+        if: ${{ !cancelled() }}
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ github.workspace }}/results/playwright-e2e.json
+        run: pnpm --filter @a11y/web exec playwright test --reporter=json,github
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with: { name: results-functional-web, path: results/, retention-days: 14, if-no-files-found: warn }
+
+  # ------------------------------------------------------------------ performance: Lighthouse CI and k6 on a local stack
+  performance:
+    name: Performance - Lighthouse CI and k6 (local stack)
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.area == 'all' || inputs.area == 'performance' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    env:
+      COMPOSE_PROJECT_NAME: nightly
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: cp .env.example .env
+      - name: Start the stack (production images - postgres, redis, migrate and seed, api, web)
+        run: docker compose up -d --build --wait postgres redis migrate api web
+      - name: Wait until both ports answer
+        run: |
+          for _ in $(seq 1 40); do
+            curl -fsS http://localhost:8000/health/ready >/dev/null && curl -fsS -o /dev/null http://localhost:3000/login && exit 0
+            sleep 3
+          done
+          docker compose ps; docker compose logs --tail=60 api web; exit 1
+      - uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1.3.0
+      - name: k6 (at most 5 virtual users for about 50 seconds, against the local stack only)
+        env:
+          K6_RESULTS: ${{ github.workspace }}/results/k6-results.json
+          WEB_URL: http://localhost:3000
+          API_URL: http://localhost:8000
+        run: |
+          mkdir -p results
+          k6 run --quiet .github/nightly/k6/api.js
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: ${{ !cancelled() }}
+        with: { node-version: "${{ env.NODE_VERSION }}" }
+      - name: Lighthouse CI (public pages, median of 3 runs)
+        id: lh
+        if: ${{ !cancelled() }}
+        run: npx --yes @lhci/cli@0.16.1 autorun --config=.github/nightly/lighthouserc.json
+      # Assertion failures leave assertion-results.json. An empty list ("all passed") is written ONLY if Lighthouse
+      # itself succeeded: a crash (for example a page that returns 404) leaves no file, and the reporter says so.
+      - name: Keep the assertion results
+        if: ${{ !cancelled() }}
+        env:
+          LH_OUTCOME: ${{ steps.lh.outcome }}
+        run: |
+          mkdir -p results
+          if [ -f .lighthouseci/assertion-results.json ]; then cp .lighthouseci/assertion-results.json results/lighthouse-assertions.json
+          elif [ "$LH_OUTCOME" = success ]; then echo '[]' > results/lighthouse-assertions.json
+          else echo "::warning::Lighthouse did not finish, so no assertion results exist"; fi
+      - name: Stop the stack
+        if: ${{ always() }}
+        run: docker compose down -v
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with: { name: results-performance, path: results/, retention-days: 14, if-no-files-found: warn }
+
+  # ------------------------------------------------------------------ security 1/3: dependency audits and secret scan
+  security-deps:
+    name: Security - dependency audits and secret scan
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.area == 'all' || inputs.area == 'security' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - run: mkdir -p results
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "${{ env.NODE_VERSION }}" }
+      # Production dependencies only: a flaw in a dev tool is not a flaw in what we ship. Exit status is ignored on
+      # purpose: the reporter reads the file, and refuses to treat an error message as a clean report.
+      - name: pnpm audit (production dependencies)
+        run: pnpm audit --prod --json > results/pnpm-audit.json || true
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "${{ env.PYTHON_VERSION }}" }
+      - name: pip-audit (the exact versions the repo installs)
+        run: |
+          pip install -e libs/core -e workers/web_audit -e workers/documents -e apps/api
+          pip freeze --exclude-editable > "$RUNNER_TEMP/requirements.txt"
+          pip install pip-audit==2.10.1
+          pip-audit -r "$RUNNER_TEMP/requirements.txt" --no-deps --disable-pip --format json -o results/pip-audit.json || true
+      # --redact: the secret itself never reaches a log, an artifact or a bug. Uses the repo's .gitleaks.toml.
+      - name: gitleaks (full history)
+        run: |
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            detect --source /repo --config /repo/.gitleaks.toml --redact --no-banner --exit-code 0 \
+            --report-format json --report-path /repo/results/gitleaks.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with: { name: results-security-deps, path: results/, retention-days: 14, if-no-files-found: warn }
+
+  # ------------------------------------------------------------------ security 2/3: CodeQL
+  security-codeql:
+    name: Security - CodeQL (Python, JavaScript/TypeScript)
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.area == 'all' || inputs.area == 'security' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+      security-events: write # CodeQL's init step needs it. Results are NOT uploaded to the Security tab (upload: never).
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with: { languages: "python,javascript-typescript", build-mode: none }
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with: { output: codeql-sarif, upload: never }
+      - name: Collect the SARIF files
+        run: |
+          mkdir -p results
+          for f in codeql-sarif/*.sarif; do cp "$f" "results/codeql-$(basename "$f")"; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with: { name: results-security-codeql, path: results/, retention-days: 14, if-no-files-found: warn }
+
+  # ------------------------------------------------------------------ security 3/3: container images and ZAP baseline
+  security-stack:
+    name: Security - container images (Trivy) and ZAP baseline (local stack)
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.area == 'all' || inputs.area == 'security' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      COMPOSE_PROJECT_NAME: nightly
+      # Image findings are mostly base-image packages. CRITICAL and HIGH by default; set the repo variable
+      # TRIVY_SEVERITY to "CRITICAL,HIGH,MEDIUM" to include more. Only fixed vulnerabilities are listed.
+      TRIVY_SEVERITY: ${{ vars.TRIVY_SEVERITY || 'CRITICAL,HIGH' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: cp .env.example .env
+      - name: Build the four images (the same Dockerfiles ci.yml builds)
+        run: docker compose build api web web-worker docs-worker
+      - name: Scan the images
+        run: |
+          mkdir -p results trivy-cache
+          for svc in api web web-worker docs-worker; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/trivy-cache:/root/.cache" -v "$PWD/results:/out" \
+              ghcr.io/aquasecurity/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+              image --quiet --scanners vuln --ignore-unfixed --severity "$TRIVY_SEVERITY" --format json --output "/out/trivy-$svc.json" "nightly-$svc"
+          done
+      - name: Start the stack
+        run: docker compose up -d --wait postgres redis migrate api web
+      - name: Wait until the web app answers
+        run: |
+          for _ in $(seq 1 40); do curl -fsS -o /dev/null http://localhost:3000/login && exit 0; sleep 3; done
+          docker compose ps; docker compose logs --tail=60 api web; exit 1
+      # Baseline = spider plus passive checks only: ordinary GET requests, no attack traffic. Bounded to a few minutes.
+      - name: ZAP baseline against the local web app
+        run: |
+          mkdir -p zap && chmod 777 zap
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c \
+            zap-baseline.py -t http://localhost:3000 -J zap-baseline.json -I -m 2 -T 6
+          cp zap/zap-baseline.json results/zap-baseline.json
+      - name: Stop the stack
+        if: ${{ always() }}
+        run: docker compose down -v
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with: { name: results-security-stack, path: results/, retention-days: 14, if-no-files-found: warn }
+
+  # ------------------------------------------------------------------ report-bugs: the only job that sees the tracker credentials
+  report-bugs:
+    name: Report bugs to the tracker
+    needs: [functional-api, functional-web, performance, security-deps, security-codeql, security-stack]
+    # Never for pull requests or forks, never from another branch. The environment "bug-reporting" holds the
+    # NINTH_* secrets and should be limited to the main branch in the repository settings.
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && github.repository == 'ohmkumar80/a11y' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: bug-reporting
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: "results-*", path: results, merge-multiple: true }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "${{ env.NODE_VERSION }}" }
+      - name: Reporter unit tests
+        run: node --test scripts/push-to-admin/report-test-bugs.test.js
+      - name: File, update and (if switched on) close bugs
+        env:
+          EVENT: ${{ github.event_name }}
+          AREA_INPUT: ${{ inputs.area }}
+          DRY_RUN_INPUT: ${{ inputs.dry_run }}
+          # Live filing needs BOTH the repo variable REPORT_BUGS_LIVE=true and (for a manual run) dry_run unticked.
+          REPORT_BUGS_LIVE: ${{ vars.REPORT_BUGS_LIVE }}
+          NINTH_BASE_URL: ${{ secrets.NINTH_BASE_URL }}
+          NINTH_USER: ${{ secrets.NINTH_USER }}
+          NINTH_PASSWORD: ${{ secrets.NINTH_PASSWORD }}
+          NINTH_FIX_VERSION_ID: ${{ vars.NINTH_FIX_VERSION_ID }}
+          RELEASE_TAG: ${{ vars.RELEASE_TAG }}
+          AUTO_CLOSE_BUGS: ${{ vars.AUTO_CLOSE_BUGS }}
+          MIN_FILE_SEVERITY: ${{ vars.MIN_FILE_SEVERITY || 's3' }}
+          MAX_NEW_BUGS: ${{ vars.MAX_NEW_BUGS || '10' }}
+        run: |
+          [ -n "${NINTH_PASSWORD:-}" ] && echo "::add-mask::$NINTH_PASSWORD"
+          AREA=all; [ "$EVENT" = workflow_dispatch ] && AREA="$AREA_INPUT"
+          case "$AREA" in all) AREAS=functional,performance,security; FULL=--full-run ;; functional|performance|security) AREAS=$AREA; FULL= ;; *) echo "unknown area"; exit 1 ;; esac
+          MODE=--dry-run
+          if [ "$REPORT_BUGS_LIVE" = true ]; then
+            [ "$EVENT" = schedule ] && MODE=--live
+            [ "$EVENT" = workflow_dispatch ] && [ "$DRY_RUN_INPUT" = false ] && MODE=--live
+          fi
+          # A dry run with credentials also reads the tracker (login and GETs only) so it can preview dedupe.
+          ONLINE=; if [ "$MODE" = --dry-run ] && [ -n "${NINTH_PASSWORD:-}" ]; then ONLINE=--online; fi
+          echo "mode: $MODE $ONLINE  areas: $AREAS $FULL"
+          node scripts/push-to-admin/report-test-bugs.js --input results --areas "$AREAS" --require-complete $FULL $MODE $ONLINE

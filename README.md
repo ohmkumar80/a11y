@@ -98,6 +98,16 @@ infra/           Dockerfiles, Postgres role bootstrap
 docs/            Specification, architecture, plan, ADRs
 ```
 
+## Nightly tests
+
+A GitHub Actions workflow ([.github/workflows/nightly.yml](.github/workflows/nightly.yml)) runs functional, performance and security checks every night at **01:00 IST**, and files real failures as bugs in the project tracker. It can also be started by hand (Actions tab, "Nightly tests", Run workflow) for one area or all of them, as a dry run or live. It never deploys and never touches a server: everything runs in the GitHub runner against a stack started there. Setup, severity rules and the first-run checklist are in [scripts/push-to-admin/README.md](scripts/push-to-admin/README.md#nightly-tests).
+
+Things to know about the schedule:
+
+- **GitHub can start a scheduled run late.** Cron times are UTC only (`30 19 * * *` is 01:00 IST the next day), and at busy times GitHub may delay a scheduled run by several minutes, or occasionally skip it. Do not rely on the exact minute.
+- **GitHub switches schedules off after 60 days without repository activity.** If nothing is pushed to the repository for 60 days, scheduled workflows stop silently. Any push, or re-enabling the workflow on the Actions tab, turns it back on.
+- Scheduled workflows only run from the default branch (`main`), so changes to the workflow take effect once they are merged.
+
 ## Accessibility gates
 
 All of these block a merge in CI:
