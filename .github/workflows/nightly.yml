@@ -173,20 +173,27 @@ jobs:
           K6_RESULTS: ${{ github.workspace }}/results/k6-results.json
           WEB_URL: http://localhost:3000
           API_URL: http://localhost:8000
-        run: k6 run --quiet .github/nightly/k6/api.js
+        run: |
+          mkdir -p results
+          k6 run --quiet .github/nightly/k6/api.js
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: ${{ !cancelled() }}
         with: { node-version: "${{ env.NODE_VERSION }}" }
       - name: Lighthouse CI (public pages, median of 3 runs)
+        id: lh
         if: ${{ !cancelled() }}
         run: npx --yes @lhci/cli@0.16.1 autorun --config=.github/nightly/lighthouserc.json
-      - name: Keep the assertion results (an empty list means every assertion passed)
+      # Assertion failures leave assertion-results.json. An empty list ("all passed") is written ONLY if Lighthouse
+      # itself succeeded: a crash (for example a page that returns 404) leaves no file, and the reporter says so.
+      - name: Keep the assertion results
         if: ${{ !cancelled() }}
+        env:
+          LH_OUTCOME: ${{ steps.lh.outcome }}
         run: |
           mkdir -p results
-          if ls .lighthouseci/lhr-*.json >/dev/null 2>&1; then
-            if [ -f .lighthouseci/assertion-results.json ]; then cp .lighthouseci/assertion-results.json results/lighthouse-assertions.json; else echo '[]' > results/lighthouse-assertions.json; fi
-          fi
+          if [ -f .lighthouseci/assertion-results.json ]; then cp .lighthouseci/assertion-results.json results/lighthouse-assertions.json
+          elif [ "$LH_OUTCOME" = success ]; then echo '[]' > results/lighthouse-assertions.json
+          else echo "::warning::Lighthouse did not finish, so no assertion results exist"; fi
       - name: Stop the stack
         if: ${{ always() }}
         run: docker compose down -v
