@@ -19,13 +19,6 @@ on:
         description: Dry run (the bug reporter prints what it would file and files nothing)
         type: boolean
         default: true
-  # TEMPORARY, remove before merging: lets this pull request prove the jobs on GitHub's runners before the file is on main.
-  # It runs the test jobs only. The report-bugs job refuses to run for pull requests, and no job here has any secret.
-  pull_request:
-    paths:
-      - .github/workflows/nightly.yml
-      - .github/nightly/**
-      - scripts/push-to-admin/**
 
 # No permissions by default: each job asks for exactly what it needs.
 permissions: {}
