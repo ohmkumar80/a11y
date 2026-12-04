@@ -441,6 +441,8 @@ class ScanJob(Base):
     parent_scan_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("scan_jobs.id", ondelete="SET NULL")
     )
+    # The audit signed in with the project's test account (ADR 0036).
+    authenticated: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     credits_charged: Mapped[int | None] = mapped_column(Integer)
     issues_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     schedule_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))

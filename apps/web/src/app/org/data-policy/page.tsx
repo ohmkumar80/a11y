@@ -1,6 +1,5 @@
 "use client";
 
-import NextLink from "next/link";
 import { useEffect, useState } from "react";
 import { Button, Checkbox, Dialog, DialogTrigger, Select, StatusMessage, TextField } from "@a11y/ui";
 import { Page } from "@/components/Page";
@@ -60,7 +59,7 @@ function Content() {
     <div className="flex flex-col gap-8">
       <section aria-labelledby="now" className="flex max-w-3xl flex-col gap-2 border border-border p-4">
         <h2 id="now" className="text-xl font-bold">What is in force now</h2>
-        <dl className="grid grid-cols-[1fr_max-content] gap-x-6 gap-y-1">
+        <dl className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-[1fr_max-content]">
           <div className="contents"><dt>Files are kept for</dt><dd className="font-semibold">{e.retention_days} days (your plan allows up to {e.retention_ceiling})</dd></div>
           <div className="contents"><dt>New files are stored in</dt><dd className="font-semibold">{e.region.label}</dd></div>
           <div className="contents"><dt>People on our team may open files you ask them to check</dt><dd className="font-semibold">{yes(e.allow_human_review)}</dd></div>
@@ -142,7 +141,6 @@ export default function DataPolicyPage() {
     <RequireAuth requiredRole="COMPANY_ADMIN">
       {() => (
         <Page title="Data policy" intro="Decide how long your documents are kept, where they are stored, who may open them and whether AI may process them.">
-          <p><NextLink href="/org" className="underline">Back to your organisation</NextLink></p>
           <Content />
         </Page>
       )}

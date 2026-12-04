@@ -99,6 +99,7 @@ function Results({ id }: { id: string }) {
           <p className="[overflow-wrap:anywhere] text-lg"><span className="font-semibold">Address:</span> {scan.url}</p>
         )}
         <p><span className="font-semibold">Status:</span> <span className="ml-1 inline-flex border-[1.5px] border-fg bg-accent-subtle px-2 py-0.5 text-sm font-bold">{STATUS_LABEL[scan.status]}</span>{scan.mode === "crawl" ? `, up to ${scan.max_pages} pages` : ""}</p>
+        {scan.authenticated && <p><span className="font-semibold">Signed in:</span> this audit signed in with the project&apos;s test account, so it covers pages a visitor cannot see.</p>}
         {scan.mode === "pages" && scan.parent_scan_id && <p><NextLink href={`/workspace/scan?id=${scan.parent_scan_id}`} className="underline underline-offset-4">This re-runs pages of an earlier audit</NextLink></p>}
         {scan.mode === "pages" && !isActive(scan.status) && scan.credits_charged !== null && scan.credits_charged !== undefined && (
           <p><span className="font-semibold">Credits:</span> {scan.credits_charged} used for {scan.credits_charged === 1 ? "the page" : "the pages"} that {scan.credits_charged === 1 ? "was" : "were"} audited{scan.max_pages - scan.credits_charged > 0 ? `; ${scan.max_pages - scan.credits_charged} returned` : ""}.</p>

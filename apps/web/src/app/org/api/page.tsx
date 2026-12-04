@@ -132,7 +132,6 @@ export default function ApiKeysPage() {
     <RequireAuth requiredRole="COMPANY_ADMIN">
       {() => (
         <Page title="API keys" intro="Let your own systems start scans and read results.">
-          <p><NextLink href="/org" className="underline">Back to your organisation</NextLink></p>
           <Content />
         </Page>
       )}

@@ -116,7 +116,6 @@ export default function AiUsagePage() {
     <RequireAuth requiredRole="COMPANY_ADMIN">
       {() => (
         <Page title="AI usage" intro="How much AI your organisation has used, for what, and how far each AI tool is into its monthly limit.">
-          <p><NextLink href="/org" className="underline">Back to your organisation</NextLink></p>
           <Content />
         </Page>
       )}

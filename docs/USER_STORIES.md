@@ -319,7 +319,7 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 
 | ID | As a | I want | So that | Stage | Status | Notes |
 |---|---|---|---|---|---|---|
-| US-230 | Member | authenticated scans with encrypted login state | I can scan pages behind login | 2 | Later | |
+| US-230 | Member | authenticated scans with encrypted login state | I can scan pages behind login | 2 | Slice 1 done | Built 2026-12-04 as a project feature with a test-account login (ADR 0036). Later: saved browser session upload, discovery while signed in, two-step codes, single sign-on, several logins |
 | US-231 | Member | a keyboard and focus-trap check with an explanation of what it found | I find keyboard problems | 2 | Later | |
 | US-232 | Member | a virtual screen reader transcript in the workbench | I hear what a user would hear | 2 | Later | |
 | US-233 | Member | a vision check for text in images, contrast over images and alt text quality | I find what code checks miss | 2 | Later | |

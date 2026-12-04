@@ -61,6 +61,7 @@ export function FooterLinks({ className = "", linkClassName = footLink }: { clas
     <nav aria-label="Footer" className={className}>
       <NextLink href="/accessibility" className={linkClassName}>Accessibility statement</NextLink>
       <NextLink href="/developers" className={linkClassName}>Developers</NextLink>
+      <NextLink href="/release-notes" className={linkClassName}>Release notes</NextLink>
       <NextLink href="/help" className={linkClassName}>Help and contact</NextLink>
       <LegalLinks linkClassName={linkClassName} />
     </nav>

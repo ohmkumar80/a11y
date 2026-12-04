@@ -7,6 +7,8 @@ export interface ScanRow {
   id: string; url: string; mode: ScanMode; max_pages: number; standards: string[]; status: ScanStatus;
   error_code: string | null; error_detail: string | null; pages_scanned: number; findings_count: number;
   created_at: string; started_at: string | null; finished_at: string | null; project_id?: string | null;
+  /** Audited while signed in with the project's test account (ADR 0036). */
+  authenticated?: boolean;
 }
 export interface SelectedPage { url: string; page_id: string | null; state: "waiting" | "done" | "failed" | "not_reached"; error_code: string | null; error_detail: string | null }
 export interface PageShotMeta { width: number; height: number; page_height: number; truncated: boolean }

@@ -11,6 +11,7 @@ import {
 import type { StandardInfo } from "@/lib/scans";
 import { useApi } from "@/lib/useApi";
 import { formatDate } from "@/lib/billing";
+import { LoginSection } from "./LoginSection";
 import { Section, td, th } from "./shared";
 
 type Props = { project: Project; isAdmin: boolean; reload: () => void };
@@ -268,7 +269,7 @@ interface ShareLink { id: string; label: string; state: "active" | "expired" | "
 const STATE_LABEL = { active: "Active", expired: "Expired", revoked: "Withdrawn" } as const;
 
 function ShareSection({ project }: { project: Project }) {
-  const { data, reload } = useApi<{ max_days: number; max_active: number; links: ShareLink[] }>(`/projects/${project.id}/share-links`);
+  const { data, reload } = useApi<{ max_days: number; max_active: number; signed_in_notice?: string | null; links: ShareLink[] }>(`/projects/${project.id}/share-links`);
   const [label, setLabel] = useState("");
   const [days, setDays] = useState("30");
   const [fresh, setFresh] = useState<{ url: string; expires_at: string; notice: string } | null>(null);
@@ -290,6 +291,7 @@ function ShareSection({ project }: { project: Project }) {
           </div>
         </div>
       )}
+      {data?.signed_in_notice && <p className="max-w-3xl rounded-md border-2 border-fg p-3 font-semibold">{data.signed_in_notice}</p>}
       <ErrorSummary errors={form.errors} />
       <Form className="flex flex-wrap items-end gap-3" onSubmit={async (e) => {
         e.preventDefault();
@@ -380,6 +382,7 @@ export function SettingsTab({ project, isAdmin, reload }: Props) {
     <div className="flex flex-col gap-10">
       {project.archived && <StatusMessage>This project is archived and read-only.</StatusMessage>}
       {project.type === "website" && <DomainSection project={project} isAdmin={isAdmin} />}
+      {canEdit && project.type === "website" && project.slug !== "quick-checks" && <LoginSection project={project} />}
       {project.type === "website" ? <DefaultsSection key={project.updated_at} project={project} canEdit={canEdit} reload={reload} /> : <NameSection key={project.updated_at} project={project} canEdit={canEdit} reload={reload} />}
       <SharingSection key={`s-${project.updated_at}`} project={project} canEdit={canEdit} reload={reload} />
       {canEdit && project.type === "website" && project.slug !== "quick-checks" && <ShareSection project={project} />}

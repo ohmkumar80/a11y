@@ -36,6 +36,7 @@ test.describe("page structure on every route", () => {
 });
 
 test("titles are unique per route (SC 2.4.2)", async ({ page }) => {
+  test.setTimeout(120_000); // visits every route in one test, so it needs more than the 30s default on a slow runner
   await mockApi(page, "COMPANY_ADMIN");
   const titles = new Map<string, string>();
   // One visit per page (the same page with a different query string is the same page), INCLUDING pages that need ?id=.
@@ -129,7 +130,7 @@ test("invite dialog-free flow: sent invite shows a polite toast, not the only si
 
 test.describe("reflow at 320px (SC 1.4.10)", () => {
   test.use({ viewport: { width: 320, height: 640 } });
-  for (const path of ["/", "/login", "/signup", "/org", "/org/ai", "/help", "/accessibility", "/workspace", "/workspace/scan?id=11111111-aaaa-4bbb-8ccc-111111111111", "/workspace/vpat?id=33333333-aaaa-4bbb-8ccc-333333333333"]) {
+  for (const path of ["/", "/login", "/signup", "/org", "/org/ai", "/help", "/accessibility", "/release-notes", "/workspace", "/workspace/scan?id=11111111-aaaa-4bbb-8ccc-111111111111", "/workspace/vpat?id=33333333-aaaa-4bbb-8ccc-333333333333"]) {
     test(`${path} has no horizontal scroll`, async ({ page }) => {
       await mockApi(page, "COMPANY_ADMIN");
       await page.goto(path);
@@ -151,4 +152,41 @@ test("focus indicator is visible and not clipped on a link and a button (SC 2.4.
   });
   expect(outline.style).toBe("solid");
   expect(outline.width).toBeGreaterThanOrEqual(2);
+});
+
+test.describe("organisation settings: settings bar and tips panel", () => {
+  test("the bar marks the current area and the tips panel follows the page and the Tips switch", async ({ page }) => {
+    await mockApi(page, "COMPANY_ADMIN");
+    await page.goto("/org/data-policy");
+    const bar = page.getByRole("navigation", { name: "Organisation settings" });
+    await expect(bar.getByRole("link", { name: "Data policy" })).toHaveAttribute("aria-current", "page");
+    await expect(bar.getByRole("link", { name: "Overview" })).not.toHaveAttribute("aria-current", "page");
+    const tips = page.getByRole("region", { name: "Tips for this page" });
+    await expect(tips).toContainText("The strictest rule wins");
+    await bar.getByRole("link", { name: "Webhooks" }).click();
+    await expect(tips).toContainText("Use an https address");
+    await page.getByRole("button", { name: /^Tips: on/ }).click();
+    await expect(tips).toHaveCount(0);
+    await expect(bar).toBeVisible();
+  });
+
+  test("a member sees no settings bar on the no-access page", async ({ page }) => {
+    await mockApi(page, "STANDARD_USER");
+    await page.goto("/org");
+    await expect(page.getByRole("heading", { level: 1, name: "You do not have access" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Organisation settings" })).toHaveCount(0);
+  });
+
+  test.describe("reflow at 320px (SC 1.4.10)", () => {
+    test.use({ viewport: { width: 320, height: 640 } });
+    for (const path of ["/org/data-policy", "/org/security/storage", "/org/webhooks"]) {
+      test(`${path} has no horizontal scroll with the tips panel`, async ({ page }) => {
+        await mockApi(page, "COMPANY_ADMIN");
+        await page.goto(path);
+        await expect(page.getByRole("region", { name: "Tips for this page" })).toBeVisible();
+        const wide = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+        expect(wide).toBe(false);
+      });
+    }
+  });
 });

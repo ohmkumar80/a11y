@@ -292,7 +292,7 @@ for (const scheme of ["light", "dark"] as const) {
 test("the organisation page and the AI tools page link to the usage page", async ({ page }) => {
   await mockApi(page, "COMPANY_ADMIN");
   await page.goto("/org");
-  await expect(page.getByRole("link", { name: "Open AI usage" })).toHaveAttribute("href", "/org/ai-usage");
+  await expect(page.getByRole("navigation", { name: "Organisation settings" }).getByRole("link", { name: "AI usage" })).toHaveAttribute("href", "/org/ai-usage");
   await page.goto("/workspace/tools");
   await expect(page.getByRole("link", { name: "AI usage" })).toHaveAttribute("href", "/org/ai-usage");
 });

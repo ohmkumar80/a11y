@@ -38,7 +38,10 @@ CUSTOMER_FAULTS = {
     "blocked_redirect",
     "navigation_failed",
     "robots",
-}
+    # signed-in audits (ADR 0036): what went wrong is the test account or the sign-in page, not our platform
+    "login_unreachable", "login_form_not_found", "login_rejected", "login_needs_verification", "login_captcha",
+    "login_redirected_away", "login_timeout", "login_failing", "login_required", "logout_page", "off_site", "login_error",
+}  # fmt: skip
 
 
 def is_customer_fault(code: str | None) -> bool:

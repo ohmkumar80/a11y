@@ -122,6 +122,8 @@ export interface AuditPreview {
   balance: { unlimited: boolean; limit: number | null; used: number; left: number | null; left_after: number | null };
   skipped: Array<{ id: string; url: string | null; reason: string }>; skipped_count: number;
   problems: Array<{ code: string; detail: string }>;
+  /** What the audit does about signing in (ADR 0036). */
+  sign_in?: "none" | "off" | "ready" | "paused" | "not_available";
   page_list: Array<{ id?: string; url: string; title: string | null }>;
 }
 
@@ -170,3 +172,28 @@ export interface Schedule {
 export const FREQUENCY_LABEL = { daily: "Every day", weekly: "Every week", monthly: "Every month" } as const;
 
 export const TYPE_LABEL = { website: "A website", documents: "Documents" } as const;
+
+/** The test-account login of a project (ADR 0036). The server never sends the username or the password: only a masked hint. */
+export interface LoginInfo {
+  login_url: string;
+  username_hint: string;
+  username_selector: string | null;
+  password_selector: string | null;
+  submit_selector: string | null;
+  success_selector: string | null;
+  screenshots: boolean;
+  enabled: boolean;
+  status: "UNTESTED" | "WORKING" | "FAILING";
+  consecutive_failures: number;
+  testing: boolean;
+  usable: boolean;
+  paused: boolean;
+  last_test_at: string | null;
+  last_test_ok: boolean | null;
+  last_test_code: string | null;
+  last_test_detail: string | null;
+  last_landed_path: string | null;
+  last_used_at: string | null;
+  message: string | null;
+}
+export interface LoginResponse { login: LoginInfo | null; site: string | null; domain_verified: boolean; lock_after: number }

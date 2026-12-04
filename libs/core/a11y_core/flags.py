@@ -32,6 +32,9 @@ class FeatureFlags(BaseModel):
         True,
         description="Projects: one place per website for its pages, audits, people and reports",
     )
+    signed_in_audits: bool = Field(
+        True, description="Auditing pages behind a sign-in with a project's test account"
+    )
 
 
 FLAG_USES = {
@@ -43,6 +46,7 @@ FLAG_USES = {
     "documents": "routers/documents (every endpoint), a11y_core.documents.accept_upload",
     "ai_tools": "routers/tools (every endpoint), a11y_core.ai_tools.availability",
     "projects": "routers/projects (every endpoint), routers/scans.save_to_project",
+    "signed_in_audits": "routers/project_login (every endpoint), a11y_core.project_audits.start_pages_audit",
     "human_review": "routers/documents (review endpoints), a11y_core.document_reviews.request_review",
 }
 

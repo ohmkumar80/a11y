@@ -99,8 +99,9 @@ class _Guard:
             return False
 
 
-async def _prepare_page(browser: Browser, guard: _Guard):
+async def _prepare_page(browser: Browser, guard: _Guard, storage_state: dict | None = None):
     ctx = await browser.new_context(
+        storage_state=storage_state,
         viewport=VIEWPORT,
         user_agent=USER_AGENT,
         java_script_enabled=True,
@@ -191,7 +192,11 @@ async def _capture(page, res: PageResult, opts: ScanOptions) -> None:
 
 
 async def scan_page(
-    browser: Browser, url: str, opts: ScanOptions, guard: _Guard | None = None
+    browser: Browser,
+    url: str,
+    opts: ScanOptions,
+    guard: _Guard | None = None,
+    storage_state: dict | None = None,
 ) -> PageResult:
     """Scan one URL. Never raises for page-level problems: they are reported on the result."""
     guard = guard or _Guard(opts)
@@ -204,7 +209,7 @@ async def scan_page(
     except BlockedTarget as e:
         res.status, res.error_code, res.error_detail = "BLOCKED", e.code, e.message
         return res
-    ctx, page = await _prepare_page(browser, guard)
+    ctx, page = await _prepare_page(browser, guard, storage_state)
     try:
         try:
             resp = await page.goto(url, wait_until="load", timeout=opts.page_timeout_s * 1000)
@@ -311,6 +316,57 @@ async def scan_page(
     return res
 
 
+MAX_RELOGINS = 2
+
+
+def _with(session: dict | None) -> dict:
+    """The session as a keyword, only when there is one: a visitor audit calls ``scan_page`` exactly as it always did."""
+    return {"storage_state": session} if session else {}
+
+
+class SignInFailed(Exception):
+    """The audit could not sign in. ``code`` is one of ``project_logins.MESSAGES``."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+def _refuse_signed_in(url: str, login) -> tuple[str, str] | None:
+    """Pages a signed-in audit never opens: a sign-out address (it would end the session) or another site (the session is for this site only)."""
+    from a11y_core.project_logins import MESSAGES, is_logout_url  # noqa: PLC0415
+    from a11y_core.site_urls import site_key  # noqa: PLC0415
+
+    if site_key(url) != site_key(login.login_url):
+        return "off_site", MESSAGES["off_site"]
+    if is_logout_url(url):
+        return "logout_page", MESSAGES["logout_page"]
+    return None
+
+
+def _sent_to_login(r: PageResult, requested: str, login) -> bool:
+    from .login import on_login_page  # noqa: PLC0415
+
+    return (
+        r.status == "OK"
+        and on_login_page(r.final_url, login.login_url)
+        and not on_login_page(requested, login.login_url)
+    )
+
+
+def _login_required(r: PageResult) -> PageResult:
+    from a11y_core.project_logins import MESSAGES  # noqa: PLC0415
+
+    return PageResult(
+        url=r.url,
+        final_url=None,
+        status="FAILED",
+        error_code="login_required",
+        error_detail=MESSAGES["login_required"],
+        http_status=r.http_status,
+    )
+
+
 def _same_site_links(base: str, links: list[str], origin: str) -> list[str]:
     out, seen = [], set()
     for href in links:
@@ -372,13 +428,18 @@ async def scan_site(
     on_page=None,
     skip: set[str] | None = None,
     only_urls: list[str] | None = None,
+    login=None,
+    on_login=None,
 ) -> list[PageResult]:
     """Scan ``start_url``, and if ``max_pages`` > 1 crawl same-origin links breadth-first.
 
     ``on_page(result)`` is awaited after each page (persist + heartbeat there). ``skip``: URLs
     already scanned (resume). robots.txt is honoured (disallowed pages are recorded, not fetched).
 
-    ``only_urls``: audit exactly these pages (ADR 0032): no links are followed, and robots.txt applies to every one of them."""
+    ``only_urls``: audit exactly these pages (ADR 0032): no links are followed, and robots.txt applies to every one of them.
+
+    ``login``: a ``LoginSecret`` (ADR 0036). The audit signs in once, then opens each page with that session; a failed sign-in raises ``SignInFailed``.
+    ``on_login(result)`` is awaited after each sign-in attempt (it records how it went)."""
     opts = opts or ScanOptions()
     origin = f"{urlsplit(start_url).scheme}://{urlsplit(start_url).netloc}"
     robots = await _robots(origin, opts.ports) if (opts.respect_robots and max_pages > 1) else None
@@ -398,7 +459,18 @@ async def scan_site(
             proxy={"server": f"http://127.0.0.1:{proxy_port}"},
         )
         guard = _Guard(opts, proxy)
+        session: dict | None = None
+        relogins = 0
         try:
+            if login is not None:
+                from .login import sign_in  # noqa: PLC0415  (login imports this module)
+
+                first_login = await sign_in(browser, login, opts, guard)
+                if on_login:
+                    await on_login(first_login)
+                if not first_login.ok:
+                    raise SignInFailed(first_login.code or "login_error")
+                session = first_login.state
             while (
                 queue
                 and len([r for r in results if r.status != "BLOCKED" or r.error_code != "robots"])
@@ -418,12 +490,31 @@ async def scan_site(
                         error_code="robots",
                         error_detail="Skipped: the site's robots.txt asks scanners not to visit this page.",
                     )
+                elif login is not None and (refusal := _refuse_signed_in(url, login)):
+                    r = PageResult(
+                        url=url, status="BLOCKED", error_code=refusal[0], error_detail=refusal[1]
+                    )
                 else:
-                    r = await scan_page(browser, url, opts, guard)
+                    r = await scan_page(browser, url, opts, guard, **_with(session))
                     if (
                         r.status == "FAILED" and r.error_code == "scan_error"
                     ):  # one retry in a fresh context: browser hiccups happen
-                        r = await scan_page(browser, url, opts, guard)
+                        r = await scan_page(browser, url, opts, guard, **_with(session))
+                    if login is not None and _sent_to_login(r, url, login):
+                        # The session ended. Sign in again (at most twice in one audit) and try this page once more.
+                        r = _login_required(r)
+                        if relogins < MAX_RELOGINS:
+                            from .login import sign_in  # noqa: PLC0415
+
+                            relogins += 1
+                            again = await sign_in(browser, login, opts, guard)
+                            if on_login:
+                                await on_login(again)
+                            if again.ok:
+                                session = again.state
+                                r = await scan_page(browser, url, opts, guard, **_with(session))
+                                if _sent_to_login(r, url, login):
+                                    r = _login_required(r)
                 results.append(r)
                 if on_page:
                     await on_page(r)
