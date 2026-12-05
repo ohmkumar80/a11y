@@ -25,6 +25,18 @@ READ = ScanOptions(
 
 
 @pytest.fixture(autouse=True)
+async def _no_real_ai(monkeypatch):
+    """These tests are about saving and serving the reading. The AI step has its own tests with a stub; here it must never reach a real model,
+    whatever the machine running the tests has configured."""
+    from a11y_web_audit import tasks
+
+    async def nothing(*a, **k):
+        return None
+
+    monkeypatch.setattr(tasks, "_check_readings", nothing)
+
+
+@pytest.fixture(autouse=True)
 async def _clean_settings():
     async def wipe():
         await sql("DELETE FROM setting_versions WHERE comment LIKE 'test-%'")
@@ -61,7 +73,10 @@ async def test_a_reading_is_saved_with_the_page_and_served_with_its_anomalies(cl
     severities = [a["severity"] for a in r["anomalies"]]
     assert severities == sorted(severities, key=["critical", "serious", "moderate", "minor"].index)
     first = r["anomalies"][0]
-    assert first["type"] == "unnamed_control" and first["sc"] and first["ai"]["status"] == "pending"
+    assert first["type"] == "unnamed_control" and first["sc"]
+    assert (
+        first["ai"]["status"] == "pending" and first["outcome"] == "needs_review"
+    )  # nothing has asked the AI yet
     assert first["review"]["status"] == "none" and first["xpath"].startswith("/html[1]")
 
     tree = (await client.get(f"/scans/{sid}/pages/{pid}/reading?tree=true", headers=h)).json()[

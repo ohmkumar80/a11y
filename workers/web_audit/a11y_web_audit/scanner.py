@@ -313,7 +313,7 @@ async def scan_page(
             from .screen_reader import capture_reading  # noqa: PLC0415
 
             # Last: it moves a reading cursor over the page, so nothing else may follow.
-            res.reading = await capture_reading(page)
+            res.reading = await capture_reading(page, crops=opts.screenshot)
     except (PlaywrightError, TimeoutError) as e:
         res.status, res.error_code, res.error_detail = (
             "FAILED",

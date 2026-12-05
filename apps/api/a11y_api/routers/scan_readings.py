@@ -4,9 +4,13 @@ anomalies the checks found, with the AI verdict and a person's review when there
 Tier 1 evidence: every response says so (``label``), because a reading is a simulation and must never be shown as a real screen reader."""
 
 import uuid
+from typing import Literal
 
 from a11y_core.db import tenant_session
-from fastapi import APIRouter, Depends, Query
+from a11y_core.models import AuditLog
+from a11y_core.sr_verify import outcome
+from fastapi import APIRouter, Depends, Query, Response
+from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from ..deps import current_principal, ensure_flag
@@ -18,6 +22,8 @@ router = APIRouter(prefix="/scans", tags=["screen reader"])
 
 def anomaly_json(r) -> dict:
     return {
+        "outcome": outcome(r.ai_status, r.ai_verdict, r.ai_confidence, r.review_status),
+        "has_picture": bool(getattr(r, "has_crop", False)),
         "id": str(r.id),
         "key": r.key,
         "type": r.type,
@@ -108,7 +114,9 @@ async def reading(
         anomalies = (
             await db.execute(
                 text(
-                    "SELECT * FROM reading_anomalies WHERE reading_id=:r ORDER BY "
+                    "SELECT id, key, type, severity, sc, xpath, tag, rect, step_index, message, spoken, shown, ai_status, ai_verdict, ai_confidence, ai_reason, "
+                    "ai_suggestion, ai_model, ai_unavailable_reason, review_status, review_note, reviewed_at, (crop IS NOT NULL) AS has_crop "
+                    "FROM reading_anomalies WHERE reading_id=:r ORDER BY "
                     "CASE severity WHEN 'critical' THEN 0 WHEN 'serious' THEN 1 WHEN 'moderate' THEN 2 ELSE 3 END, step_index NULLS LAST"
                 ),
                 {"r": r.id},
@@ -132,3 +140,126 @@ async def reading(
     if tree:
         out["tree"] = r.tree
     return out
+
+
+@router.get("/{scan_id}/anomalies")
+async def anomalies(
+    scan_id: uuid.UUID,
+    outcome_filter: Literal["finding", "dismissed", "needs_review"] | None = Query(
+        None, alias="outcome"
+    ),
+    p: Principal = Depends(current_principal),
+):
+    """Every anomaly of the audit with what it counts as: a ``finding`` (the AI was confident it is a problem, or a person confirmed
+    it), ``dismissed``, or ``needs_review`` (the AI was unsure or not used): the list a person works through."""
+    await ensure_flag("screen_reader_audit", p)
+    await ensure_scan_visible(p, scan_id)
+    async with tenant_session(p.org_id) as db:
+        rows = (
+            await db.execute(
+                text(
+                    "SELECT a.id, a.key, a.type, a.severity, a.sc, a.xpath, a.tag, a.rect, a.step_index, a.message, a.spoken, a.shown, "
+                    "a.ai_status, a.ai_verdict, a.ai_confidence, a.ai_reason, a.ai_suggestion, a.ai_model, a.ai_unavailable_reason, "
+                    "a.review_status, a.review_note, a.reviewed_at, (a.crop IS NOT NULL) AS has_crop, a.page_id, pg.url "
+                    "FROM reading_anomalies a JOIN scan_pages pg ON pg.id = a.page_id WHERE a.scan_id=:s "
+                    "ORDER BY CASE a.severity WHEN 'critical' THEN 0 WHEN 'serious' THEN 1 WHEN 'moderate' THEN 2 ELSE 3 END, pg.scanned_at, a.step_index NULLS LAST"
+                ),
+                {"s": scan_id},
+            )
+        ).all()
+    items = [{**anomaly_json(r), "page_id": str(r.page_id), "url": r.url} for r in rows]
+    counts = {"finding": 0, "dismissed": 0, "needs_review": 0}
+    for i in items:
+        counts[i["outcome"]] += 1
+    if outcome_filter:
+        items = [i for i in items if i["outcome"] == outcome_filter]
+    return {"counts": counts, "anomalies": items}
+
+
+class ReviewIn(BaseModel):
+    decision: Literal["confirmed", "dismissed", "reset"]
+    note: str | None = Field(None, max_length=1000)
+
+
+@router.patch("/{scan_id}/anomalies/{anomaly_id}/review")
+async def review_anomaly(
+    scan_id: uuid.UUID,
+    anomaly_id: uuid.UUID,
+    body: ReviewIn,
+    p: Principal = Depends(current_principal),
+):
+    """A person settles an anomaly: ``confirmed`` (it is a finding), ``dismissed`` (it is not), or ``reset`` (back to the AI's answer).
+    The same decision applies to the same suspect on the other pages of this audit, so a header is judged once."""
+    await ensure_flag("screen_reader_audit", p)
+    await ensure_scan_visible(p, scan_id)
+    async with tenant_session(p.org_id) as db:
+        a = (
+            await db.execute(
+                text(
+                    "SELECT type, xpath, message FROM reading_anomalies WHERE id=:a AND scan_id=:s"
+                ),
+                {"a": anomaly_id, "s": scan_id},
+            )
+        ).first()
+        if a is None:
+            raise problem(404, "We could not find that anomaly.")
+        if body.decision == "reset":
+            res = await db.execute(
+                text(
+                    "UPDATE reading_anomalies SET review_status='none', review_note=NULL, reviewed_by=NULL, reviewed_at=NULL "
+                    "WHERE scan_id=:s AND type=:t AND xpath=:x AND message=:m"
+                ),
+                {"s": scan_id, "t": a.type, "x": a.xpath, "m": a.message},
+            )
+        else:
+            res = await db.execute(
+                text(
+                    "UPDATE reading_anomalies SET review_status=:st, review_note=:n, reviewed_by=:u, reviewed_at=now() "
+                    "WHERE scan_id=:s AND type=:t AND xpath=:x AND message=:m"
+                ),
+                {
+                    "st": body.decision,
+                    "n": body.note,
+                    "u": p.user_id,
+                    "s": scan_id,
+                    "t": a.type,
+                    "x": a.xpath,
+                    "m": a.message,
+                },
+            )
+        db.add(
+            AuditLog(
+                organization_id=p.org_id,
+                actor_user_id=p.user_id,
+                action="screen_reader.anomaly_reviewed",
+                detail={
+                    "scan_id": str(scan_id),
+                    "anomaly_id": str(anomaly_id),
+                    "decision": body.decision,
+                },
+            )
+        )
+    return {"decision": body.decision, "updated": res.rowcount}
+
+
+@router.get("/{scan_id}/anomalies/{anomaly_id}/picture")
+async def anomaly_picture(
+    scan_id: uuid.UUID, anomaly_id: uuid.UUID, p: Principal = Depends(current_principal)
+):
+    """The small picture of the element taken during the audit. Private to the organisation."""
+    await ensure_flag("screen_reader_audit", p)
+    await ensure_scan_visible(p, scan_id)
+    async with tenant_session(p.org_id) as db:
+        row = (
+            await db.execute(
+                text("SELECT crop FROM reading_anomalies WHERE id=:a AND scan_id=:s"),
+                {"a": anomaly_id, "s": scan_id},
+            )
+        ).first()
+    if row is None or row.crop is None:
+        raise problem(404, "No picture was saved for this anomaly.")
+    return Response(
+        bytes(row.crop),
+        media_type="image/jpeg",
+        headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"},
+    )

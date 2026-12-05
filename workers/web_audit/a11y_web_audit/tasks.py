@@ -16,7 +16,7 @@ import json
 import logging
 import uuid
 
-from a11y_core import billing, flags, notify, project_issues, project_logins
+from a11y_core import billing, flags, notify, project_issues, project_logins, sr_verify
 from a11y_core.celery_app import celery_app
 from a11y_core.config import definitions as _definitions  # noqa: F401
 from a11y_core.config import get_config
@@ -250,7 +250,10 @@ async def run_scan(
         return "FAILED" if not isinstance(e, asyncio.CancelledError) else "CANCELLED"
 
     if job.mode == "pages":
-        return await _finish_pages_audit(org_id, scan_id, totals["pages"], len(chosen))
+        done = await _finish_pages_audit(org_id, scan_id, totals["pages"], len(chosen))
+        if done == "SUCCEEDED":
+            await _check_readings(org_id, scan_id, opts)
+        return done
     start = first[0] if first else None
     if start is None or start.status != "OK":
         code = start.error_code if start else "no_result"
@@ -272,7 +275,15 @@ async def run_scan(
         )
         await billing.commit_usage(db, USAGE_FEATURE, str(scan_id))
     await notify.notify_scan_done(org_id, scan_id)
+    await _check_readings(org_id, scan_id, opts)
     return "SUCCEEDED"
+
+
+async def _check_readings(org_id: uuid.UUID, scan_id: uuid.UUID, opts: ScanOptions) -> None:
+    """After the audit is saved and the person told, the AI looks at the anomalies the screen reader checks raised (ADR 0037). It only
+    adds verdicts to rows that already exist and never raises, so it cannot change how the audit ended."""
+    if opts.screen_reader:
+        await sr_verify.check_scan(org_id, scan_id)
 
 
 async def _screen_reader_on(org_id: uuid.UUID, plan_id: str, s) -> bool:
@@ -339,6 +350,7 @@ def _add_reading(db, org_id: uuid.UUID, scan_id: uuid.UUID, page_id: uuid.UUID, 
             shown=a.get("shown"),
             detail=a.get("detail", {}),
             aria=a.get("aria"),
+            crop=a.get("crop"),
         )
         for a in rd["anomalies"]
     )

@@ -583,6 +583,7 @@ class ReadingAnomaly(Base):
     shown: Mapped[str | None] = mapped_column(Text)
     detail: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     aria: Mapped[str | None] = mapped_column(Text)
+    crop: Mapped[bytes | None] = mapped_column(deferred=True)
     ai_status: Mapped[str] = mapped_column(String(12), server_default="pending")
     ai_verdict: Mapped[str | None] = mapped_column(String(14))
     ai_confidence: Mapped[float | None] = mapped_column(Numeric(3, 2))

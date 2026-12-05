@@ -89,6 +89,9 @@ def upgrade() -> None:
         sa.Column("shown", sa.Text),
         sa.Column("detail", pg.JSONB, server_default=sa.text("'{}'::jsonb"), nullable=False),
         sa.Column("aria", sa.Text),
+        sa.Column(
+            "crop", sa.LargeBinary
+        ),  # a small JPEG of the element, for the AI check and the report; absent when no pictures are allowed
         # The AI check (US-387)
         sa.Column("ai_status", sa.String(12), server_default="pending", nullable=False),
         sa.Column("ai_verdict", sa.String(14)),

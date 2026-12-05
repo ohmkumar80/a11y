@@ -27,12 +27,15 @@ Every screen reader result carries the tier that produced it. The report never s
    image names that are file names, spoken names that do not contain the words shown on the control (2.5.3), and spoken order against visual order (an item spoken after one that is
    shown below it in the same column, or beside it on the same line, on the side where reading starts). Each anomaly names its WCAG
    success criteria (1.1.1, 1.3.1, 1.3.2, 2.4.3, 4.1.2) and carries a severity.
-3. **AI check on the flagged items only (US-387).** The gateway task `sr_verify` (needs vision) receives, for each anomaly, a picture of the element and its surroundings, the
+3. **AI check on the flagged items only (US-387).** The gateway task `sr_verify` (needs vision) receives, for each anomaly, a small picture of the element and its surroundings (taken during the scan, so no image library runs on the server), the
    spoken phrases around it and the anomaly type. It answers in a fixed JSON shape: verdict (`confirmed`, `not_a_problem`, `unsure`), confidence, a short reason and, when it can, a better
    name or description. Anything the model cannot decide stays `unsure`. If no model is allowed or available, the anomaly stays, marked "not checked by AI" with the reason; the audit never fails for that.
-4. **People decide the unsure ones (US-391).** `unsure` and low-confidence results go to the existing human review queue; the report shows them as "needs review", never as findings.
+4. **People decide the unsure ones (US-391).** An anomaly counts as a **finding** only when the AI was confident it is a problem (confidence of at least 0.6) or a person confirmed it; it is
+   **dismissed** when the AI was confident it is not, or a person dismissed it; everything else (unsure, low confidence, not checked) is **needs review**. A member of the organisation works through
+   the needs-review list in the product, and a decision applies to the same suspect on every page of the audit. The report counts only findings. (The platform reviewer flow used for documents, ADR 0023,
+   is a paid service for files; a reviewer for screen reader results is part of the premium phase.)
 5. **Privacy and cost (US-392, US-393).** The request carries the organisation's data policy (`data_class="customer_document"`): the platform's providers are filtered by the policy and the
-   organisation's own models are used first when it has them. Signed-in pages are sent only if the project allows screenshots of signed-in pages. Pages in one template group share one analysis, and every call is metered in AIUsage.
+   organisation's own models are used first when it has them. Signed-in pages are sent only if the project allows pictures of signed-in pages. The same suspect on many pages (a header, a footer) is asked about once and the answer is copied to the others, at most 60 questions an audit, and every call is metered in AIUsage under the task `sr_verify` (shown in the AI costs screens).
 6. **Report (US-390).** A "Screen reader audit" section in the consolidated report maps results to success criteria and is labelled **automated screen reader simulation**, with the evidence tier, the confidence, the spoken excerpt and a picture of the element.
 
 ### What this does not claim

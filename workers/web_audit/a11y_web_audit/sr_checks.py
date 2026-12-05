@@ -292,7 +292,7 @@ def check_order(steps: list[dict], rtl: bool = False) -> list[dict]:
                     b,
                     f'"{b["phrase"][:80]}" is spoken after "{a["phrase"][:80]}" but is shown {where} it.',
                     spoken=[a["phrase"], b["phrase"]],
-                    extra={"earlier_step": a["i"], "where": where},
+                    extra={"earlier_step": a["i"], "earlier_rect": a["rect"], "where": where},
                 )
             )
     return out

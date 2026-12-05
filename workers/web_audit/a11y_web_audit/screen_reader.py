@@ -25,14 +25,23 @@ MAX_ELEMENT_TREES = (
     30  # anomalies that also get the browser's own view of the element, for the AI check
 )
 ELEMENT_TREE_CHARS = 1500
+MAX_CROPS = 8  # pictures of anomalies per page, worst first (the AI check looks at them)
+CROP_PAD = 24
+CROP_MIN = (200, 90)
+CROP_MAX = (900, 520)
+CROP_QUALITY = 60
+SEVERITY_RANK = {"critical": 0, "serious": 1, "moderate": 2, "minor": 3}
 
 
 def empty_reading(error: str) -> dict:
     return {"ok": False, "error": error, "tier": TIER, "label": LABEL}
 
 
-async def capture_reading(page, *, max_steps: int = MAX_STEPS, max_ms: int = MAX_MS) -> dict:
-    """Never raises. Returns ``{"ok": True, ...}`` or ``{"ok": False, "error": <code>}``."""
+async def capture_reading(
+    page, *, max_steps: int = MAX_STEPS, max_ms: int = MAX_MS, crops: bool = False
+) -> dict:
+    """Never raises. Returns ``{"ok": True, ...}`` or ``{"ok": False, "error": <code>}``. ``crops``: also take a small picture of the
+    worst anomalies (only when the audit may take pictures of the page: a signed-in page may not)."""
     try:
         source, version = load_reader()
         await page.add_script_tag(content=source)
@@ -52,6 +61,8 @@ async def capture_reading(page, *, max_steps: int = MAX_STEPS, max_ms: int = MAX
     checks = run_checks(steps, visible, rtl=bool(raw.get("rtl")))
     tree = await _tree(page)
     await _element_trees(page, checks.anomalies)
+    if crops:
+        await _crops(page, checks.anomalies)
     return {
         "ok": True,
         "tier": TIER,
@@ -93,3 +104,45 @@ async def _element_trees(page, anomalies: list[dict]) -> None:
             n += 1
         except (PlaywrightError, TimeoutError):
             continue
+
+
+def crop_clip(a: dict) -> dict | None:
+    """The part of the page to photograph for one anomaly: its element (and, for an order problem, the item spoken before it too),
+    with some room around it, never smaller or larger than a readable picture."""
+    rects = [
+        r
+        for r in (a.get("rect"), (a.get("detail") or {}).get("earlier_rect"))
+        if r and r.get("w") and r.get("h")
+    ]
+    if not rects:
+        return None
+    x0 = min(r["x"] for r in rects) - CROP_PAD
+    y0 = min(r["y"] for r in rects) - CROP_PAD
+    x1 = max(r["x"] + r["w"] for r in rects) + CROP_PAD
+    y1 = max(r["y"] + r["h"] for r in rects) + CROP_PAD
+    x0, y0 = max(0, x0), max(0, y0)
+    w = min(CROP_MAX[0], max(CROP_MIN[0], x1 - x0))
+    h = min(CROP_MAX[1], max(CROP_MIN[1], y1 - y0))
+    return {"x": x0, "y": y0, "width": w, "height": h}
+
+
+async def _crops(page, anomalies: list[dict]) -> None:
+    order = sorted(
+        anomalies, key=lambda a: (SEVERITY_RANK.get(a["severity"], 9), a.get("step_index") or 0)
+    )
+    taken = 0
+    for a in order:
+        if taken >= MAX_CROPS:
+            break
+        clip = crop_clip(a)
+        if clip is None:
+            continue
+        try:
+            a["crop"] = await page.screenshot(
+                full_page=True, type="jpeg", quality=CROP_QUALITY, clip=clip
+            )
+            taken += 1
+        except (PlaywrightError, TimeoutError) as e:
+            log.warning(
+                "anomaly picture failed url=%s: %s", getattr(page, "url", "?"), str(e)[:120]
+            )

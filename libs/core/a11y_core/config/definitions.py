@@ -67,6 +67,8 @@ AI_TASKS: dict[str, tuple[str, ...]] = {
     "vpat_narrative": ("text",),
     "focus_anomaly": ("text",),
     "doc_layout": ("vision",),
+    # Checks one suspected screen reader problem against a picture of the element (ADR 0037). Customer page content.
+    "sr_verify": ("vision",),
     # Drafts for the guided document fix (ADR 0026): a title, a language, slide titles, and alternative text written from the
     # words around an image when no vision model is available. Alternative text from the picture itself uses `alt_text`.
     "doc_fix_suggest": ("text",),
