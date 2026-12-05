@@ -8,8 +8,13 @@
     "check": "node scripts/build.mjs --check"
   },
   "dependencies": {
+    "@guidepup/virtual-screen-reader": "0.33.0",
     "accessibility-checker-engine": "4.0.35",
     "axe-core": "4.14.1",
+    "dom-accessibility-api": "0.7.0",
     "html_codesniffer": "2.5.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }

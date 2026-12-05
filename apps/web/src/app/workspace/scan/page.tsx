@@ -8,6 +8,7 @@ import { FindingDetails } from "@/components/FindingDetails";
 import { ReportsPanel } from "@/components/ReportsPanel";
 import { PerPageProgress, RerunFailed } from "@/components/AuditPages";
 import { SaveToProject } from "@/components/SaveToProject";
+import { ScreenReaderPanel } from "@/components/ScreenReaderPanel";
 import { VpatStart } from "@/components/VpatStart";
 import { Page } from "@/components/Page";
 import { SeverityBadge, severityStat } from "@/components/SeverityBadge";
@@ -200,6 +201,8 @@ function Results({ id }: { id: string }) {
           </section>
         </>
       )}
+
+      {done && <ScreenReaderPanel scanId={scan.id} canDecide={!scan.project_id || !project || !!canRun} />}
 
       {scan.status !== "FAILED" && scan.status !== "CANCELLED" && <SaveToProject scanId={scan.id} projectId={scan.project_id} onSaved={() => void load()} />}
 

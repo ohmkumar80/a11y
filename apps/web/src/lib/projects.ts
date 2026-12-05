@@ -30,6 +30,12 @@ export interface Overview {
   trend: Array<{ audit_id: string; finished_at: string | null; pages: number; violations: number }>;
   top_issues: Array<{ cluster_key: string; rule: string; title: string; occurrences: number; pages: number; severity: Severity }>;
   next_step: { code: string; text: string };
+  /** The last audit's screen reader results (ADR 0037); null when it has none. Counts and generic titles only. */
+  screen_reader?: {
+    audit_id: string; label: string; pages_read: number; pages_failed: number; pages_cut_short: number;
+    counts: { problems: number; to_review: number; dismissed: number };
+    by_kind: Array<{ title: string; severity: Severity; criteria: string[]; places: number; pages: number }>;
+  } | null;
   disclaimer: string;
 }
 export interface DomainStatus {
@@ -41,7 +47,9 @@ export interface Member { user_id: string; email: string; role: ProjectRole }
 export interface Person { user_id: string; email: string; admin: boolean }
 export interface MembersResponse { visibility: Visibility; members: Member[]; people: Person[] }
 export interface ActivityEvent { id: string; action: string; actor: string | null; detail: Record<string, unknown>; at: string }
-export interface AuditRow extends ScanRow { failures: number; to_review: number; best_practice: number }
+/** The screen reader results of one audit (ADR 0037); null when the audit has none. */
+export interface AuditScreenReader { problems: number; to_review: number; pages_failed: number }
+export interface AuditRow extends ScanRow { failures: number; to_review: number; best_practice: number; screen_reader?: AuditScreenReader | null }
 export interface AuditsResponse { total: number; scans: AuditRow[] }
 
 export const ROLE_LABEL: Record<ProjectRole, string> = { manager: "Manager", contributor: "Contributor", viewer: "Viewer" };

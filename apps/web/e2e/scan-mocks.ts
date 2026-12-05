@@ -70,6 +70,8 @@ export async function mockScanApi(page: Page, state: { status?: string; many?: n
   await page.route(`**/api/scans/${SCAN_ID}/pages/p1/screenshot`, (r) => r.fulfill({ status: 200, contentType: "image/png", body: PNG }));
   await page.route(`**/api/scans/${SCAN_ID}`, (r) => r.fulfill({ json: detail(state.status ?? "SUCCEEDED") }));
   await page.route(`**/api/scans/${SCAN_ID}?*`, (r) => r.fulfill({ json: detail(state.status ?? "SUCCEEDED") }));
+  // No screen reader reading unless a test says otherwise (screen-reader.spec.ts): the results page then shows no such section.
+  await page.route(`**/api/scans/${SCAN_ID}/readings`, (r) => r.fulfill({ json: { pages: [] } }));
 }
 
 export const FIX_ID = "22222222-aaaa-4bbb-8ccc-222222222222";

@@ -12,7 +12,7 @@ import time
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from a11y_core import flags, project_issues
+from a11y_core import flags, project_issues, sr_summary
 from a11y_core.db import tenant_session
 from a11y_core.models import AuditLog
 from a11y_core.settings import get_settings
@@ -242,6 +242,34 @@ async def _open(token: str):
     return org_id, link
 
 
+def _shared_screen_reader(sr: dict | None) -> dict | None:
+    """What a shared link shows of the screen reader audit: confirmed problems only, by kind, with the criteria, the pages and the label.
+    Not the items still waiting for a person, and nothing taken from the pages (no spoken text, names, reasons, notes or pictures)."""
+    if sr is None:
+        return None
+    return {
+        "label": sr["label"],
+        "pages_read": sr["pages_read"],
+        "pages_failed": sr["pages_failed"],
+        "pages_cut_short": sr["pages_cut_short"],
+        "problems": sr["counts"]["problems"],
+        "by_kind": [
+            {
+                "title": k["title"],
+                "severity": k["severity"],
+                "criteria": [f"WCAG {c}" for c in k["sc"]],
+                "places": k["places"],
+                "pages": k["pages"],
+                "page_urls": k["page_urls"],
+                "pages_more": k["pages_more"],
+            }
+            for k in sr["problems_by_kind"]
+        ],
+        "note": "Made by a virtual screen reader that follows the page's accessibility information, with an AI check on the doubtful items. "
+        "It is not a test with NVDA, JAWS, VoiceOver or TalkBack. Only problems that were confirmed are listed.",
+    }
+
+
 @router.get("/share/{token}")
 async def view(token: str, response: Response):
     org_id, link = await _open(token)
@@ -309,6 +337,14 @@ async def view(token: str, response: Response):
                 {"p": link.project_id},
             )
         ).all()
+        # ADR 0037: confirmed screen reader problems of the latest audit, with no text from the pages (see sr_summary).
+        screen_reader = None
+        if last is not None:
+            plan = (
+                await db.execute(text("SELECT plan_id FROM subscriptions"))
+            ).scalar_one_or_none()
+            if await flags.enabled("screen_reader_audit", org_id=org_id, plan_id=plan):
+                screen_reader = await sr_summary.load(db, last.id, with_problems=True)
     return {
         "project": {
             "name": proj.name,
@@ -346,6 +382,7 @@ async def view(token: str, response: Response):
             }
             for r in reports
         ],
+        "screen_reader": _shared_screen_reader(screen_reader),
         "disclaimer": "Automated tests cover only part of WCAG. This is not a statement of conformance.",
     }
 

@@ -15,6 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import shots
+from .sr_section import ScreenReaderSection, load_section
 
 SEVERITIES = ("critical", "serious", "moderate", "minor")
 MAX_CLUSTERS = 150  # keep reports readable; the CSV has every finding
@@ -79,6 +80,7 @@ class CriteriaBuckets(BaseModel):
 
 
 class AuditReportData(BaseModel):
+    screen_reader: ScreenReaderSection | None = None
     organization: str
     site: str
     site_host: str
@@ -318,4 +320,13 @@ async def load_audit_data(
         narrative=[],
     )
     d.narrative = build_narrative(d)
+    page_ids = [
+        r[0]
+        for r in (
+            await db.execute(
+                text("SELECT id FROM scan_pages WHERE scan_id=:i AND status='OK'"), {"i": scan_id}
+            )
+        ).all()
+    ]
+    d.screen_reader = await load_section(db, page_ids, standard_id, pages_audited=len(page_ids))
     return d

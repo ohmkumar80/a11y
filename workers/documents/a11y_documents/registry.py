@@ -13,6 +13,7 @@ plug into (`render_html` takes the template key and a validated data object)."""
 from __future__ import annotations
 
 import hashlib
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -41,9 +42,11 @@ class TemplateDef:
 
     @property
     def version_id(self) -> str:
-        """`audit_report@v1+3fa9c2d1`: the version plus a hash of the template and its base file."""
+        """`audit_report@v1+3fa9c2d1`: the version plus a hash of the template, its base file and any partial it includes."""
         h = hashlib.sha256()
-        for name in (self.filename, "_base.html.j2"):
+        main = (TEMPLATE_DIR / self.filename).read_bytes()
+        parts = re.findall(rb'{%\s*include\s+"([^"]+)"', main)
+        for name in (self.filename, "_base.html.j2", *(p.decode() for p in parts)):
             h.update((TEMPLATE_DIR / name).read_bytes())
         return f"{self.key}@v{self.version}+{h.hexdigest()[:8]}"
 

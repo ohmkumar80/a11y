@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head><title>Screen reader reading fixture (floating widget)</title>
+<style>
+  .chat { position: fixed; top: 8px; right: 8px; }
+  .bar { position: fixed; top: 8px; left: 8px; }
+  .bar a { display: inline-block; }
+</style></head>
+<body>
+<main>
+  <h1>Orders</h1>
+  <p>Your order has shipped and will arrive within three working days.</p>
+  <p>You can change the delivery address until the parcel leaves the depot.</p>
+  <p>Questions about your order are answered on the help pages.</p>
+</main>
+<!-- Both boxes are last in the page but drawn at the top, because they are fixed to the window. That is how chat launchers and cookie bars work. -->
+<div class="chat"><button type="button">Chat with us</button></div>
+<div class="bar"><a href="/cookies">Cookie settings</a></div>
+</body>
+</html>

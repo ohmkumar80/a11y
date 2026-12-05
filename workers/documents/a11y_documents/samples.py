@@ -22,13 +22,25 @@ from .project_data import (
 from .project_data import (
     build_narrative as build_project_narrative,
 )
+from .sr_section import (
+    CriterionRef as SrCriterionRef,
+)
+from .sr_section import (
+    ScreenReaderSection,
+    SrCriterion,
+    SrFinding,
+    SrReview,
+)
+from .sr_section import (
+    build_narrative as build_sr_narrative,
+)
 
 
 def _c(i: str, n: str, lvl: str) -> CriterionRef:
     return CriterionRef(id=i, name=n, level=lvl, clause=f"WCAG {i}")
 
 
-def sample_audit_data(*, hostile: bool = False) -> AuditReportData:
+def sample_audit_data(*, hostile: bool = False, screen_reader: bool = False) -> AuditReportData:
     evil = (
         '<img src=x onerror="alert(1)"><script>alert(2)</script>'
         if hostile
@@ -144,11 +156,94 @@ def sample_audit_data(*, hostile: bool = False) -> AuditReportData:
         narrative=[],
     )
     d.narrative = build_narrative(d)
+    if screen_reader:
+        d.screen_reader = sample_screen_reader_section(hostile=hostile)
     return d
 
 
+def sample_screen_reader_section(*, hostile: bool = False) -> ScreenReaderSection:
+    """A fixed screen reader section: two problems (one with a picture), two items to review, one thing dismissed."""
+    evil = "<script>alert(3)</script> Évil & <b>co</b>" if hostile else "Search"
+    pic = (
+        "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/"
+        "wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q=="
+    )
+    s = ScreenReaderSection(
+        reader="virtual-screen-reader 0.33.0",
+        pages_audited=3,
+        pages_read=2,
+        pages_cut_short=1,
+        pages_failed=0,
+        findings_total=2,
+        review_total=2,
+        dismissed_total=1,
+        ai_checked=4,
+        findings=[
+            SrFinding(
+                title="A control or image is spoken with no name",
+                detail="A button is spoken with no name.",
+                severity="serious",
+                criteria=[
+                    SrCriterionRef(
+                        id="4.1.2", name="Name, Role, Value", level="A", clause="WCAG 4.1.2"
+                    )
+                ],
+                pages=2,
+                page_urls=["https://www.example.com/", "https://www.example.com/about"],
+                pages_more=0,
+                spoken=["heading, Shop, level 1", "button"],
+                suggestion=evil,
+                basis="Confirmed by the AI check (confidence 92%)",
+                shot_b64=pic,
+                shot_alt="The element on the page. A button is spoken with no name.",
+            ),
+            SrFinding(
+                title="The spoken order differs from the visual order",
+                detail='"Second" is spoken after "First" but is shown above it.',
+                severity="moderate",
+                criteria=[
+                    SrCriterionRef(
+                        id="1.3.2", name="Meaningful Sequence", level="A", clause="WCAG 1.3.2"
+                    ),
+                    SrCriterionRef(id="2.4.3", name="Focus Order", level="A", clause="WCAG 2.4.3"),
+                ],
+                pages=1,
+                page_urls=["https://www.example.com/about"],
+                pages_more=0,
+                spoken=["First", "Second"],
+                suggestion="",
+                basis="Confirmed by a person who reviewed it",
+            ),
+        ],
+        findings_more=0,
+        review=[
+            SrReview(
+                title="A link or button has a name that says little on its own",
+                detail='The link is named "click here", which says little on its own.',
+                pages=1,
+                why="The AI check could not tell whether this is a problem",
+            ),
+            SrReview(
+                title="Text that is shown on the page is not spoken",
+                detail="The text is shown on the page but it is hidden from screen readers.",
+                pages=2,
+                why="Not checked by the AI: the organisation's data policy does not allow AI on page content",
+            ),
+        ],
+        review_more=0,
+        criteria=[
+            SrCriterion(clause="WCAG 1.3.2", name="Meaningful Sequence", problems=1),
+            SrCriterion(clause="WCAG 2.4.3", name="Focus Order", problems=1),
+            SrCriterion(clause="WCAG 4.1.2", name="Name, Role, Value", problems=1),
+        ],
+        narrative=[],
+    )
+    s.narrative = build_sr_narrative(s, s.pages_audited)
+    return s
+
+
 def sample_project_report_data(
-    *, hostile: bool = False, logo: bool = False, audit: bool = True
+    *, hostile: bool = False, logo: bool = False, audit: bool = True, screen_reader: bool = False
 ) -> ProjectReportData:
     """A fixed project report: two audited pages out of three listed, one stale. Used by golden tests, the canary and the template preview."""
     evil = (
@@ -296,4 +391,6 @@ def sample_project_report_data(
         narrative=[],
     )
     d.narrative = build_project_narrative(d)
+    if screen_reader:
+        d.screen_reader = sample_screen_reader_section(hostile=hostile)
     return d

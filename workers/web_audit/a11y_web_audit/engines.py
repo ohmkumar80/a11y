@@ -46,3 +46,18 @@ def load_bundles() -> tuple[dict[str, str], dict[str, str]]:
 
 def runner_source() -> str:
     return (Path(__file__).parent / "runner.js").read_text()
+
+
+@lru_cache
+def load_reader() -> tuple[str, str]:
+    """The virtual screen reader bundle (ADR 0037): returns (javascript source, version). Verifies its SHA-256 like the engines."""
+    root = bundles_dir()
+    meta = json.loads((root / "versions.json").read_text())["vsr"]
+    data = (root / meta["file"]).read_bytes()
+    if hashlib.sha256(data).hexdigest() != meta["sha256"]:
+        raise EngineBundleError("the virtual screen reader bundle does not match its recorded hash")
+    return data.decode("utf-8"), meta["version"]
+
+
+def reader_runner_source() -> str:
+    return (Path(__file__).parent / "sr_runner.js").read_text()

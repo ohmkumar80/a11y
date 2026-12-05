@@ -30,12 +30,12 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 
 | Status | Stories |
 |---|---|
-| Done | 140 |
+| Done | 156 |
 | Partly | 14 |
-| Not started | 30 |
+| Not started | 31 |
 | Deferred | 27 |
-| Later | 70 |
-| **Total** | **281** |
+| Later | 81 |
+| **Total** | **309** |
 
 | Epic | Done | Partly | Not started | Deferred | Later |
 |---|---|---|---|---|---|
@@ -65,6 +65,7 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 | E24. AI tools hub (plan 3.23) | 12 | 0 | 1 | 0 | 2 |
 | E25. AI cost and usage visibility (plan 3.24) | 1 | 2 | 8 | 0 | 9 |
 | E26. Projects, page discovery and one consolidated report (plan 3.25) | 32 | 0 | 0 | 0 | 1 |
+| E27. Screen reader audit (plan 3.3) | 16 | 0 | 1 | 0 | 11 |
 
 **What the numbers say.** The large Phase 1 features that need no outside input are built. The stories still open for Phase 1 are Razorpay billing and `price_quote`, the items that need a person (a specialist, an accountant, counsel, a human audit, the owner's decisions), and a list of small gaps (organisation logo, removing a team member, mark-as-fixed in the Workbench, a dead-letter queue, tracing and metrics, and similar). Phases 2 to 5 have not started, by design.
 
@@ -490,3 +491,42 @@ Built as the second priority track, before logged-in journeys, the browser exten
 | US-380 | Org admin | to schedule a re-audit of chosen pages and see what changed since last time | I can watch progress | 2 | Done | Slice E. Daily, weekly or monthly; each run is an ordinary audit of the chosen pages, started as the person who set it up; skipped runs are recorded and the person told. Wider monitoring (many sites, alerts) stays in Phase 2 |
 | US-381 | Developer | `/v1/projects`, pages, audits and reports endpoints | I can automate project work | 2 | Done | Slice E.  |
 | US-382 | Org admin | projects to hold documents and mobile apps as well as websites | one project covers one product | 2 | Done | Slice E. A project is for a website or for documents (ADR 0034). Mobile apps have no audit yet, so there is no mobile type until their phase |
+
+---
+
+## E27. Screen reader audit (plan 3.3)
+
+Added 2026-12-05. Real NVDA and JAWS need a Windows host and cannot run in the Linux scan workers, so this epic goes in two phases. The **free phase** (US-383 to US-397) uses a virtual screen reader on the Linux web worker, runs code checks first, then an AI vision check on the flagged items, and reports the result as an automated simulation. The **premium phase** (US-398 to US-403) adds real screen readers and is built when the client asks for it. The tracker epic is the same (A11Y-283 to A11Y-303).
+
+Related stories that stay in their own epics: US-232 (virtual screen reader transcript in the workbench, E18), US-011 (our own scanner and a virtual screen reader against staging, E1), US-009 (manual release pass with NVDA, JAWS, VoiceOver and TalkBack, E1), US-261 (iOS and real screen reader capture, E21) and US-335 (every chart with a data table and CSV, E25).
+
+| ID | As a | I want | So that | Stage | Status | Notes |
+|---|---|---|---|---|---|---|
+| US-383 | Product owner | a decision record and an update to plan section 3.3 that define the evidence tiers (virtual, real NVDA or VoiceOver, human) | the report never claims more than was tested | 2 | Done | Free tier. Tiers: 0 axe and accessibility tree, 1 virtual screen reader with AI check, 2 real NVDA or VoiceOver on dedicated hosts, 3 human expert pass. Free tier covers 0 and 1. |
+| US-384 | Member | each audited page to produce a virtual screen reader transcript (what would be spoken, element by element, in reading order) | I can see what a screen reader user would hear | 2 | Done | Free tier. Uses @guidepup/virtual-screen-reader inside Playwright on the Linux web worker. First half of A11Y-160 (the workbench view is A11Y-160 itself). |
+| US-385 | Member | the Chromium accessibility tree saved with each transcript | each spoken phrase can be traced to the element and role it came from | 2 | Done | Free tier. Tier 0 evidence. Stored with the scan; no prompt or customer content goes to a model at this step. |
+| US-386 | Member | the transcript checked by code against the page before any AI runs: visible text never spoken, spoken text not visible, unnamed controls, and spoken order against visual order | only real anomalies reach the AI, which keeps cost and false alarms down | 2 | Done | Free tier. Deterministic first, as in the keyboard agent. Visual order from bounding boxes. Maps to WCAG 1.1.1, 1.3.2, 2.4.3 and 4.1.2. |
+| US-387 | Member | an AI vision check of each flagged item (screenshot crop plus spoken text) that judges icon button names, alt text and reading order, with a confidence value and a suggested fix | I get a fix I can trust or a clear "not sure" | 2 | Done | Free tier. Only flagged items are sent. Low-confidence results go to US-391. The suggested name or description is shown with the finding; sending it to the code fix copilot is a follow-up. |
+| US-388 | Member | scripted actions (submit a form, open a dialog, change route) checked for whether each visible change was announced | errors, toasts and status messages are not silent to screen reader users | 2 | Later | Free tier. WCAG 4.1.3 Status Messages and 3.3.1 Error Identification. |
+| US-389 | Accessibility lead | a blind walkthrough score where the AI reads only the transcript of a key flow and says whether the task can be completed | I know whether a key flow works without sight, not only whether each element is labelled | 2 | Later | Free tier. Flows such as signup, first scan, read results, export. |
+| US-390 | Member | a Screen reader audit section in the accessibility compliance report, mapped to WCAG success criteria, with the evidence type, confidence, transcript excerpt and screenshot crop | the client gets screen reader evidence in the report | 2 | Done | Free tier. Every result is labelled "automated screen reader simulation". Never presented as a test with a real screen reader. |
+| US-391 | Accessibility lead | low-confidence AI findings sent to a human review queue instead of the report as fact | uncertain AI results are checked by a person before a client sees them | 2 | Done | Free tier. A member of the organisation confirms or dismisses them in the product; a platform reviewer is premium (ADR 0037). The review is built in the API; the screen for it comes with US-232 (A11Y-160). |
+| US-392 | Org admin | the screen reader AI check to follow our data policy and use our own model if one is configured, with signed-in page content handled as we set | customer screenshots and transcripts are not sent anywhere we did not agree to | 2 | Done | Free tier. Follows the data policy and own-model settings (plan 3.22). |
+| US-393 | Platform admin | pages grouped by template so similar pages share one screen reader analysis, and its AI cost shown in AI costs | cost stays predictable on large sites | 2 | Done | Free tier. Template fingerprinting from plan 3.2; usage recorded in AIUsage (plan 3.24). |
+| US-394 | Accessibility lead | the AI check benchmarked in CI on the W3C "BAD" pages and the GOV.UK test pages against human-labelled results, reporting precision and recall | we can say how good the AI check is and notice when it gets worse | 2 | Later | Free tier. Keeps the benchmark suite in CI, as plan 3.2 asks for the scanner. |
+| US-395 | Accessibility lead | a calibration spike that compares the virtual screen reader with real NVDA, run locally, on about ten fixture pages | we publish honest coverage numbers and know whether a real NVDA tier is worth building | 2 | Later | Free tier. Local run with Guidepup; no hosting needed. Decides the premium phase. |
+| US-396 | Member | transcript snapshots kept per release and diffed, with an AI summary of the changes that matter | I see what changed for screen reader users between audits | 2 | Done | Free tier. Plan 2 already snapshots spoken output for our own flows. |
+| US-397 | Nightly build | our own critical flows (signup, first scan, read results, export) run through the virtual screen reader with snapshot diffs | we dogfood the product before staging exists | 2 | Later | Free tier. Development-only version of A11Y-6, which needs staging. Evidence for our own ACR. |
+| US-398 | Accessibility lead | real NVDA run on a dedicated Windows host through Guidepup, with the captured speech in the report as "real NVDA" | the client gets evidence from a real screen reader | 5 | Later | Premium, built when the client asks. Needs a Windows VM with a desktop session (not a Windows container). Build only after US-395 shows the gap is worth it. |
+| US-399 | Accessibility lead | VoiceOver on macOS run on a dedicated Mac on demand | the client gets evidence from a real Apple screen reader | 5 | Later | Premium, built when the client asks. A dedicated Mac host has a 24-hour minimum on AWS, so run it on demand only. |
+| US-400 | Product owner | a decision on JAWS: licence terms for use inside a paid service, a cloud vendor, or a human pass only | we are clear about what we claim for JAWS | 5 | Later | Premium, built when the client asks. JAWS needs a Windows host and a Freedom Scientific licence; the demo mode is not usable for automation. Until decided, the report says JAWS is not covered. |
+| US-401 | Product owner | cloud real-screen-reader vendors (for example Assistiv Labs, BrowserStack) compared with our own Windows and Mac hosts on cost, API, coverage and data handling | we choose the cheaper and safer way to offer real screen reader runs | 5 | Later | Premium, built when the client asks. Research item. Vendor details have not been verified yet. |
+| US-402 | Platform admin | premium screen reader audits to be a plan feature with a cost per run recorded | premium runs are priced and limited, not free | 5 | Later | Premium, built when the client asks. This is the point where the free tier turns into a project phase. |
+| US-403 | Accessibility lead | TalkBack run on an Android emulator through Appium, with the speech output captured | Android screen reader evidence is available next to iOS (US-261) | 5 | Later | Premium, built when the client asks. Capturing TalkBack speech is fiddly; expect a spike first. |
+| US-404 | Member who tests | the screen reader results of an audit on the scan results page in my organisation's workspace: how many problems, how many items to review, each problem with what was spoken, the AI's verdict, its confidence and a picture of the element | I can see the screen reader results without calling the API | 2 | Done | Free tier. Added 2026-12-05 at the product owner's request. "Screen reader audit" section on the scan results page, labelled as an automated simulation, shown only when the audit has readings. The workbench view stays with US-232. |
+| US-405 | Member who tests | to confirm or dismiss the problems the AI was unsure about from that screen, with a note, and see what the decision changed | the items that need a person are settled where I work, and the report counts them correctly | 2 | Done | Free tier. Added 2026-12-05. A viewer of a project can read but not decide; one decision applies to the same problem on every page. |
+| US-406 | Member who tests | to download the screen reader log of an audit (or of one page) as a text file or a JSON file, with what was spoken step by step and how each problem was settled | testers get the screen reader logs with the audit and can keep or share them | 2 | Done | Free tier. Added 2026-12-05. `GET /scans/{id}/readings/export`; the file says it is an automated simulation; each download is written to the audit log. |
+| US-407 | Client with a share link | to see the screen reader results of the latest audit on the shared page: only confirmed problems, each with its WCAG criterion, severity and the pages it affects, labelled as an automated screen reader simulation | I understand what a screen reader user would meet on the site, without an account | 2 | Done | Free tier. Added 2026-12-05. Part of `GET /share/{token}`; carries no text from the pages, no items waiting for review, no reasons, notes or pictures. Absent when the audit has no readings or the feature is off. |
+| US-408 | Member who manages a project | the project's overview to show the screen reader results of its latest audit: confirmed problems, items waiting for a person, pages that could not be read, and a link to the audit's results | I see at a glance whether the screen reader checks need my attention | 2 | Done | Free tier. Added 2026-12-05. Part of `GET /projects/{id}/overview`; counts and generic titles only, with a link to the audit's results where items are decided. |
+| US-409 | Member who manages a project | each audit in the project's list of audits to show how many screen reader problems it found and how many wait for a person | I can compare audits and open the one that needs a decision | 2 | Done | Free tier. Added 2026-12-05. Part of `GET /projects/{id}/audits`; the column appears only when an audit has a reading. |
+| US-410 | Member who manages a project | confirmed screen reader problems to appear in the project's issue list with a status like the other issues | screen reader problems are tracked over time with the rest of the project's issues | 2 | Not started | Free tier. Added 2026-12-05. Needs a design decision first: an issue needs a stable identity across audits (the same-suspect key is a candidate). |

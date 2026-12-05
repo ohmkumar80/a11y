@@ -11,7 +11,7 @@ import asyncio
 import logging
 import time
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from urllib import robotparser
 from urllib.parse import urldefrag, urljoin, urlsplit
 
@@ -51,6 +51,11 @@ class ScanOptions:
     # Scroll through the page before auditing so content that only appears on scroll (lazy images, reveal animations) is
     # there to be audited and photographed. 0 switches it off.
     reveal_max_ms: int = 8000
+    # Also record what a virtual screen reader says on the page and check it (ADR 0037). Off unless the plan includes it.
+    screen_reader: bool = False
+    screen_reader_max_pages: int = (
+        25  # pages of one scan that get a reading; the rest are audited as before
+    )
     ports: tuple[int, ...] = (80, 443, 8080, 8443)
 
 
@@ -70,6 +75,8 @@ class PageResult:
     screenshot: bytes | None = None  # JPEG of the top of the page, page coordinates = pixels
     screenshot_meta: dict | None = None  # width, height, page_height, truncated
     blocked_requests: list[str] = field(default_factory=list)  # sub-requests the SSRF guard refused
+    # The screen reader reading and its anomalies (screen_reader.capture_reading), when asked for.
+    reading: dict | None = None
     duration_ms: int = 0
 
 
@@ -302,6 +309,11 @@ async def scan_page(
         )
         if opts.screenshot:
             await _capture(page, res, opts)
+        if opts.screen_reader:
+            from .screen_reader import capture_reading  # noqa: PLC0415
+
+            # Last: it moves a reading cursor over the page, so nothing else may follow.
+            res.reading = await capture_reading(page, crops=opts.screenshot)
     except (PlaywrightError, TimeoutError) as e:
         res.status, res.error_code, res.error_detail = (
             "FAILED",
@@ -461,6 +473,7 @@ async def scan_site(
         guard = _Guard(opts, proxy)
         session: dict | None = None
         relogins = 0
+        read_pages = 0
         try:
             if login is not None:
                 from .login import sign_in  # noqa: PLC0415  (login imports this module)
@@ -495,11 +508,14 @@ async def scan_site(
                         url=url, status="BLOCKED", error_code=refusal[0], error_detail=refusal[1]
                     )
                 else:
-                    r = await scan_page(browser, url, opts, guard, **_with(session))
+                    page_opts = opts
+                    if opts.screen_reader and read_pages >= opts.screen_reader_max_pages:
+                        page_opts = replace(opts, screen_reader=False)
+                    r = await scan_page(browser, url, page_opts, guard, **_with(session))
                     if (
                         r.status == "FAILED" and r.error_code == "scan_error"
                     ):  # one retry in a fresh context: browser hiccups happen
-                        r = await scan_page(browser, url, opts, guard, **_with(session))
+                        r = await scan_page(browser, url, page_opts, guard, **_with(session))
                     if login is not None and _sent_to_login(r, url, login):
                         # The session ended. Sign in again (at most twice in one audit) and try this page once more.
                         r = _login_required(r)
@@ -512,10 +528,14 @@ async def scan_site(
                                 await on_login(again)
                             if again.ok:
                                 session = again.state
-                                r = await scan_page(browser, url, opts, guard, **_with(session))
+                                r = await scan_page(
+                                    browser, url, page_opts, guard, **_with(session)
+                                )
                                 if _sent_to_login(r, url, login):
                                     r = _login_required(r)
                 results.append(r)
+                if r.reading is not None:
+                    read_pages += 1
                 if on_page:
                     await on_page(r)
                 if r.status == "OK" and not only_urls and len(seen) < max_pages * 20:

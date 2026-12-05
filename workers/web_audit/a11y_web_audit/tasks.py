@@ -16,12 +16,12 @@ import json
 import logging
 import uuid
 
-from a11y_core import billing, notify, project_issues, project_logins
+from a11y_core import billing, flags, notify, project_issues, project_logins, sr_verify
 from a11y_core.celery_app import celery_app
 from a11y_core.config import definitions as _definitions  # noqa: F401
 from a11y_core.config import get_config
 from a11y_core.db import dispose_engines, tenant_session
-from a11y_core.models import PageScreenshot, ScanFinding, ScanPage
+from a11y_core.models import PageReading, PageScreenshot, ReadingAnomaly, ScanFinding, ScanPage
 from a11y_core.rules import get_registry
 from a11y_core.scan_jobs import USAGE_FEATURE, fail_scan, is_customer_fault, settle_pages_credits
 from sqlalchemy import func, text
@@ -77,6 +77,8 @@ async def run_scan(
         screenshot=s.screenshots and s.screenshot_pages > 0,
         screenshot_quality=s.screenshot_quality,
         screenshot_max_height=s.screenshot_max_height,
+        screen_reader=await _screen_reader_on(org_id, plan_id, s),
+        screen_reader_max_pages=s.screen_reader_pages,
     )
     async with tenant_session(org_id) as db:
         await db.execute(
@@ -183,6 +185,8 @@ async def run_scan(
                 )
                 for f in r.findings
             )
+            if r.reading is not None:
+                _add_reading(db, org_id, scan_id, page.id, r.reading)
             if (
                 r.screenshot
                 and r.screenshot_meta
@@ -246,7 +250,10 @@ async def run_scan(
         return "FAILED" if not isinstance(e, asyncio.CancelledError) else "CANCELLED"
 
     if job.mode == "pages":
-        return await _finish_pages_audit(org_id, scan_id, totals["pages"], len(chosen))
+        done = await _finish_pages_audit(org_id, scan_id, totals["pages"], len(chosen))
+        if done == "SUCCEEDED":
+            await _check_readings(org_id, scan_id, opts)
+        return done
     start = first[0] if first else None
     if start is None or start.status != "OK":
         code = start.error_code if start else "no_result"
@@ -268,7 +275,85 @@ async def run_scan(
         )
         await billing.commit_usage(db, USAGE_FEATURE, str(scan_id))
     await notify.notify_scan_done(org_id, scan_id)
+    await _check_readings(org_id, scan_id, opts)
     return "SUCCEEDED"
+
+
+async def _check_readings(org_id: uuid.UUID, scan_id: uuid.UUID, opts: ScanOptions) -> None:
+    """After the audit is saved and the person told, the AI looks at the anomalies the screen reader checks raised (ADR 0037). It only
+    adds verdicts to rows that already exist and never raises, so it cannot change how the audit ended."""
+    if opts.screen_reader:
+        await sr_verify.check_scan(org_id, scan_id)
+
+
+async def _screen_reader_on(org_id: uuid.UUID, plan_id: str, s) -> bool:
+    """The screen reader reading runs when the setting, the feature flag and the plan all allow it (ADR 0037)."""
+    if not s.screen_reader or s.screen_reader_pages <= 0:
+        return False
+    if not await flags.enabled("screen_reader_audit", org_id=org_id, plan_id=plan_id):
+        return False
+    async with tenant_session(org_id) as db:
+        return (await billing.entitlement(db, plan_id, "screen_reader_audit")).enabled
+
+
+def _add_reading(db, org_id: uuid.UUID, scan_id: uuid.UUID, page_id: uuid.UUID, rd: dict) -> None:
+    """Saves one page's reading and its anomalies. A reading that could not be taken is saved as FAILED so the page says so."""
+    if not rd.get("ok"):
+        db.add(
+            PageReading(
+                organization_id=org_id,
+                scan_id=scan_id,
+                page_id=page_id,
+                status="FAILED",
+                error_code=str(rd.get("error") or "capture_failed")[:40],
+                tier=rd.get("tier", 1),
+                label=rd.get("label", "automated screen reader simulation"),
+            )
+        )
+        return
+    reading = PageReading(
+        id=uuid.uuid4(),  # now, not at flush: the anomalies below point at it
+        organization_id=org_id,
+        scan_id=scan_id,
+        page_id=page_id,
+        status="OK",
+        tier=rd["tier"],
+        label=rd["label"],
+        reader_name=rd["reader"]["name"],
+        reader_version=rd["reader"]["version"],
+        steps=rd["steps"],
+        step_count=len(rd["steps"]),
+        tree=rd.get("tree"),
+        truncated=rd["truncated"],
+        reason=rd.get("reason"),
+        duration_ms=rd["ms"],
+        counts=rd["counts"],
+        capped=rd["capped"],
+    )
+    db.add(reading)
+    db.add_all(
+        ReadingAnomaly(
+            organization_id=org_id,
+            scan_id=scan_id,
+            page_id=page_id,
+            reading_id=reading.id,
+            key=a["id"],
+            type=a["type"],
+            severity=a["severity"],
+            sc=a["sc"],
+            xpath=a["xpath"],
+            tag=a.get("tag"),
+            rect=a.get("rect"),
+            step_index=a.get("step_index"),
+            message=a["message"],
+            spoken=a.get("spoken", []),
+            shown=a.get("shown"),
+            detail=a.get("detail", {}),
+            aria=a.get("aria"),
+            crop=a.get("crop"),
+        )
+        for a in rd["anomalies"]
+    )
 
 
 async def _load_login(org_id: uuid.UUID, project_id: uuid.UUID):

@@ -50,6 +50,7 @@ from .routers import (
     reports,
     review,
     rule_guidance,
+    scan_readings,
     scans,
     standards,
     tools,
@@ -127,6 +128,7 @@ app.include_router(org_ai.router)
 app.include_router(org_ai_usage.router)
 app.include_router(standards.router)
 app.include_router(rule_guidance.router)
+app.include_router(scan_readings.router)
 app.include_router(legal.router)
 app.include_router(fixes.router)
 app.include_router(me_notifications.router)

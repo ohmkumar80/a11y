@@ -171,9 +171,9 @@ We run as a hosted service, so GPL components are fine when used server-side and
 
 ### 3.3 Screen reader and keyboard analysis
 
-- **Phase 2 (server-side):** `@guidepup/virtual-screen-reader` produces a spoken-output transcript from the live DOM in Playwright, along with the Chromium accessibility tree snapshot.
+- **Phase 2 (server-side), free phase:** `@guidepup/virtual-screen-reader` produces a spoken-output transcript from the live DOM in Playwright, along with the Chromium accessibility tree snapshot. Code compares the transcript with the page first, then an AI checks only the flagged items against a picture, and people review the unsure ones. Results are labelled **automated screen reader simulation**. See [ADR 0037](adr/0037-screen-reader-audit.md) for the evidence tiers (virtual, real NVDA or VoiceOver, human) and what the report may claim.
 - **Keyboard and focus agent:** *deterministic first*. Playwright presses Tab/Shift+Tab/arrow keys and records focus order, visibility, traps and focus jumps compared with visual position. The LLM only interprets anomalies; it does not drive the traversal. This makes runs cheaper, reproducible and testable.
-- **Later (premium):** real NVDA and VoiceOver capture via Guidepup on dedicated Windows and macOS runner hosts.
+- **Later (premium, built when the client asks):** real NVDA and VoiceOver capture via Guidepup on dedicated Windows and macOS hosts. NVDA and JAWS need a Windows desktop session (a Windows container is not enough), JAWS also needs a licence, and a Mac host on AWS has a 24-hour minimum. Cloud vendors are compared with our own hosts first (ADR 0037).
 
 ### 3.4 Multi-tenancy and Row-Level Security
 
