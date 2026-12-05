@@ -563,6 +563,13 @@ class ScanEngines(BaseModel):
         5000, ge=800, le=12000, description="Tallest part of a page to save, in pixels"
     )
     screenshot_quality: int = Field(60, ge=30, le=90, description="JPEG quality (higher = bigger)")
+    screen_reader: bool = Field(
+        True,
+        description="Record what a virtual screen reader says on each page and check it (ADR 0037)",
+    )
+    screen_reader_pages: int = Field(
+        25, ge=0, le=500, description="Most pages per scan that get a screen reader reading"
+    )
 
     @model_validator(mode="after")
     def _one_engine(self):

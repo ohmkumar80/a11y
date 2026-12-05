@@ -35,6 +35,10 @@ class FeatureFlags(BaseModel):
     signed_in_audits: bool = Field(
         True, description="Auditing pages behind a sign-in with a project's test account"
     )
+    screen_reader_audit: bool = Field(
+        True,
+        description="The screen reader reading of each audited page and its checks (virtual screen reader, ADR 0037)",
+    )
 
 
 FLAG_USES = {
@@ -47,6 +51,7 @@ FLAG_USES = {
     "ai_tools": "routers/tools (every endpoint), a11y_core.ai_tools.availability",
     "projects": "routers/projects (every endpoint), routers/scans.save_to_project",
     "signed_in_audits": "routers/project_login (every endpoint), a11y_core.project_audits.start_pages_audit",
+    "screen_reader_audit": "a11y_web_audit.tasks.run_scan, routers/scans (reading endpoints)",
     "human_review": "routers/documents (review endpoints), a11y_core.document_reviews.request_review",
 }
 
