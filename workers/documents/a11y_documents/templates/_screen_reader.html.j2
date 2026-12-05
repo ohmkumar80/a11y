@@ -1,0 +1,68 @@
+{# The screen reader audit section (ADR 0037). Shared by the audit report and the project report. #}
+{% if d.screen_reader %}
+{% set s = d.screen_reader %}
+<section aria-labelledby="screen-reader">
+  <h2 id="screen-reader">Screen reader audit</h2>
+  <div class="notice">
+    <p><strong>{{ s.label }}.</strong> A virtual screen reader ({{ s.reader }}) read each page from top to bottom, and its output was checked by program and then by an AI that looks at a picture of the element.
+    It follows the accessibility tree and the specifications. It is not a test with NVDA, JAWS, VoiceOver or TalkBack, which behave differently, and a person must still check with a real screen reader.</p>
+  </div>
+  {% for line in s.narrative %}<p>{{ line }}</p>{% endfor %}
+  <table class="keep">
+    <caption>Screen reader results at a glance</caption>
+    <thead><tr><th scope="col">Measure</th><th scope="col">Count</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Pages audited</th><td>{{ s.pages_audited }}</td></tr>
+      <tr><th scope="row">Pages read with the screen reader</th><td>{{ s.pages_read }}</td></tr>
+      <tr><th scope="row">Pages read only in part (size limit)</th><td>{{ s.pages_cut_short }}</td></tr>
+      <tr><th scope="row">Pages that could not be read</th><td>{{ s.pages_failed }}</td></tr>
+      <tr><th scope="row">Problems found (confirmed)</th><td>{{ s.findings_total }}</td></tr>
+      <tr><th scope="row">Items for a person to decide (not counted as problems)</th><td>{{ s.review_total }}</td></tr>
+      <tr><th scope="row">Items the checks raised that were found not to be a problem</th><td>{{ s.dismissed_total }}</td></tr>
+    </tbody>
+  </table>
+
+  {% if s.criteria %}
+  <h3 id="sr-criteria">Criteria with a screen reader problem</h3>
+  <table>
+    <caption>Each criterion and how many distinct screen reader problems bear on it</caption>
+    <thead><tr><th scope="col">Criterion</th><th scope="col">Problems</th></tr></thead>
+    <tbody>{% for c in s.criteria %}<tr><th scope="row">{{ c.clause }} {{ c.name }}</th><td>{{ c.problems }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% endif %}
+
+  <h3 id="sr-problems">Screen reader problems</h3>
+  {% if not s.findings %}<p>No screen reader problem was confirmed.</p>{% endif %}
+  {% for f in s.findings %}
+  <section aria-labelledby="sr{{ loop.index }}">
+    <h4 id="sr{{ loop.index }}">{{ loop.index }}. {{ f.title }}</h4>
+    <table>
+      <caption>Details of screen reader problem {{ loop.index }}</caption>
+      <tbody>
+        <tr><th scope="row">What was found</th><td>{{ f.detail }}</td></tr>
+        <tr><th scope="row">Severity</th><td class="sev sev-{{ f.severity }}">{{ f.severity|capitalize }}</td></tr>
+        <tr><th scope="row">Criteria</th><td>{% for k in f.criteria %}{{ k.clause }} {{ k.name }} (level {{ k.level }}){% if not loop.last %}; {% endif %}{% else %}Not mapped to a criterion in this standard{% endfor %}</td></tr>
+        <tr><th scope="row">How it was confirmed</th><td>{{ f.basis }}</td></tr>
+        <tr><th scope="row">Pages affected</th><td>{{ f.pages }}</td></tr>
+        {% if f.spoken %}<tr><th scope="row">What the screen reader said</th><td>{% for p in f.spoken %}{{ p }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>{% endif %}
+        {% if f.suggestion %}<tr><th scope="row">Suggested fix</th><td>{{ f.suggestion }} (a suggestion from the AI check: confirm it before using it)</td></tr>{% endif %}
+      </tbody>
+    </table>
+    <ul>{% for u in f.page_urls %}<li>{{ u }}</li>{% endfor %}{% if f.pages_more %}<li>and {{ f.pages_more }} more (all of them are in the CSV export)</li>{% endif %}</ul>
+    {% if f.shot_b64 %}<figure class="shot"><img src="data:image/jpeg;base64,{{ f.shot_b64 }}" alt="{{ f.shot_alt }}"><figcaption>The element, as it looked on the page.</figcaption></figure>{% endif %}
+  </section>
+  {% endfor %}
+  {% if s.findings_more %}<p>{{ s.findings_more }} more screen reader problems are in the CSV export.</p>{% endif %}
+
+  {% if s.review %}
+  <h3 id="sr-review">Items for a person to decide</h3>
+  <p>These were raised by the checks but are not counted as problems, because the AI could not settle them or was not used.</p>
+  <table>
+    <caption>Screen reader items that need a person to decide</caption>
+    <thead><tr><th scope="col">Item</th><th scope="col">What was found</th><th scope="col">Pages</th><th scope="col">Why a person must decide</th></tr></thead>
+    <tbody>{% for r in s.review %}<tr><th scope="row">{{ r.title }}</th><td>{{ r.detail }}</td><td>{{ r.pages }}</td><td>{{ r.why }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% if s.review_more %}<p>{{ s.review_more }} more items are in the CSV export.</p>{% endif %}
+  {% endif %}
+</section>
+{% endif %}

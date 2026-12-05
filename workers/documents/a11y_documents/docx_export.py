@@ -82,6 +82,95 @@ def add_shot(doc: Document, e) -> None:
     doc.add_paragraph("The outlined area is the element with the problem.")
 
 
+def add_screen_reader(doc: Document, s) -> None:
+    """The "Screen reader audit" section (ADR 0037), the same content as the PDF: what it is, the numbers, the problems, and the items for a person."""
+    doc.add_heading("Screen reader audit", level=2)
+    p = doc.add_paragraph()
+    p.add_run(f"{s.label}. ").bold = True
+    p.add_run(
+        f"A virtual screen reader ({s.reader}) read each page from top to bottom, and its output was checked by program and then by an AI that looks at a picture of the element. "
+        "It follows the accessibility tree and the specifications. It is not a test with NVDA, JAWS, VoiceOver or TalkBack, which behave differently, "
+        "and a person must still check with a real screen reader."
+    )
+    for line in s.narrative:
+        doc.add_paragraph(line)
+    add_table(
+        doc,
+        ["Measure", "Count"],
+        [
+            ["Pages audited", str(s.pages_audited)],
+            ["Pages read with the screen reader", str(s.pages_read)],
+            ["Pages read only in part (size limit)", str(s.pages_cut_short)],
+            ["Pages that could not be read", str(s.pages_failed)],
+            ["Problems found (confirmed)", str(s.findings_total)],
+            ["Items for a person to decide (not counted as problems)", str(s.review_total)],
+            ["Items the checks raised that were found not to be a problem", str(s.dismissed_total)],
+        ],
+        caption="Screen reader results at a glance",
+    )
+    if s.criteria:
+        doc.add_heading("Criteria with a screen reader problem", level=3)
+        add_table(
+            doc,
+            ["Criterion", "Problems"],
+            [[f"{c.clause} {c.name}", str(c.problems)] for c in s.criteria],
+            caption="Each criterion and how many distinct screen reader problems bear on it",
+        )
+    doc.add_heading("Screen reader problems", level=3)
+    if not s.findings:
+        doc.add_paragraph("No screen reader problem was confirmed.")
+    for n, f in enumerate(s.findings, 1):
+        doc.add_heading(f"{n}. {f.title}", level=4)
+        rows = [
+            ["What was found", f.detail],
+            ["Severity", f.severity.capitalize()],
+            [
+                "Criteria",
+                "; ".join(f"{k.clause} {k.name} (level {k.level})" for k in f.criteria)
+                or "Not mapped to a criterion in this standard",
+            ],
+            ["How it was confirmed", f.basis],
+            ["Pages affected", str(f.pages)],
+        ]
+        if f.spoken:
+            rows.append(["What the screen reader said", "\n".join(f.spoken)])
+        if f.suggestion:
+            rows.append(
+                [
+                    "Suggested fix",
+                    f"{f.suggestion} (a suggestion from the AI check: confirm it before using it)",
+                ]
+            )
+        add_table(doc, ["Item", "Detail"], rows, caption=f"Details of screen reader problem {n}")
+        for u in f.page_urls:
+            doc.add_paragraph(u, style="List Bullet")
+        if f.pages_more:
+            doc.add_paragraph(
+                f"and {f.pages_more} more (all of them are in the CSV export)", style="List Bullet"
+            )
+        if f.shot_b64:
+            doc.add_picture(io.BytesIO(base64.b64decode(f.shot_b64)), width=SHOT_WIDTH)
+            doc.inline_shapes[-1]._inline.docPr.set(
+                "descr", f.shot_alt or "The element on the page"
+            )
+            doc.add_paragraph("The element, as it looked on the page.")
+    if s.findings_more:
+        doc.add_paragraph(f"{s.findings_more} more screen reader problems are in the CSV export.")
+    if s.review:
+        doc.add_heading("Items for a person to decide", level=3)
+        doc.add_paragraph(
+            "These were raised by the checks but are not counted as problems, because the AI could not settle them or was not used."
+        )
+        add_table(
+            doc,
+            ["Item", "What was found", "Pages", "Why a person must decide"],
+            [[r.title, r.detail, str(r.pages), r.why] for r in s.review],
+            caption="Screen reader items that need a person to decide",
+        )
+        if s.review_more:
+            doc.add_paragraph(f"{s.review_more} more items are in the CSV export.")
+
+
 def audit_docx(d: AuditReportData) -> Document:
     doc = new_document(f"Accessibility audit report: {d.site_host}")
     doc.add_heading("Accessibility audit report", level=1)
@@ -197,6 +286,9 @@ def audit_docx(d: AuditReportData) -> Document:
             r = doc.add_paragraph().add_run(e.html)
             r.font.name = "Courier New"
             r.font.size = Pt(8.5)
+
+    if d.screen_reader:
+        add_screen_reader(doc, d.screen_reader)
 
     doc.add_heading("Pages scanned", level=2)
     add_table(
@@ -454,6 +546,9 @@ def project_docx(d: ProjectReportData) -> Document:
             r = doc.add_paragraph().add_run(c.example.html)
             r.font.name = "Courier New"
             r.font.size = Pt(8.5)
+
+    if d.screen_reader:
+        add_screen_reader(doc, d.screen_reader)
 
     doc.add_heading("Appendix: one row for each page", level=2)
     add_table(

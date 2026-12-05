@@ -81,7 +81,34 @@ async def build_csv(db: AsyncSession, scan_id: uuid.UUID, standard_id: str) -> b
                 )
             ]
         )
+    for row, _r in await _screen_reader_rows(
+        db, "SELECT id FROM scan_pages WHERE scan_id=:i", {"i": scan_id}, reg, standard_id
+    ):
+        w.writerow([safe_cell(x) for x in row])
     return "﻿".encode() + buf.getvalue().encode("utf-8")
+
+
+async def _screen_reader_rows(
+    db, pages_sql: str, params: dict, reg, standard_id: str
+) -> list[tuple[list, object]]:
+    """Screen reader findings and items to review (ADR 0037), as rows with the same columns as every other finding."""
+    from .sr_section import csv_rows  # noqa: PLC0415
+
+    ids = [r[0] for r in (await db.execute(text(pages_sql), params)).all()]
+    if not ids:
+        return []
+    rows = (
+        await db.execute(
+            text(
+                "SELECT a.type, a.severity, a.sc, a.xpath, a.message, a.spoken, a.ai_status, a.ai_verdict, a.ai_confidence, "
+                "a.ai_unavailable_reason, a.review_status, pg.url, pg.scanned_at AS audited_at FROM reading_anomalies a JOIN scan_pages pg ON pg.id = a.page_id "
+                "WHERE a.page_id = ANY(CAST(:r AS uuid[])) ORDER BY CASE a.severity WHEN 'critical' THEN 0 WHEN 'serious' THEN 1 "
+                "WHEN 'moderate' THEN 2 ELSE 3 END, pg.url, a.step_index"
+            ),
+            {"r": ids},
+        )
+    ).all()
+    return list(csv_rows(rows, reg, standard_id))
 
 
 async def build_project_csv(db: AsyncSession, rep) -> bytes:
@@ -135,6 +162,15 @@ async def build_project_csv(db: AsyncSession, rep) -> bytes:
                 )
             ]
         )
+    for row, r in await _screen_reader_rows(
+        db,
+        "SELECT id FROM scan_pages WHERE id = ANY(CAST(:r AS uuid[]))",
+        {"r": list(rep.result_ids)},
+        reg,
+        standard_id,
+    ):
+        stale = "yes" if cutoff and r.audited_at < cutoff else "no"
+        w.writerow([safe_cell(x) for x in [*row, r.audited_at.strftime("%Y-%m-%d"), stale]])
     return "\ufeff".encode() + buf.getvalue().encode("utf-8")
 
 
