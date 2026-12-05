@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import io
+import re
 from dataclasses import dataclass
 
 from PIL import Image, ImageDraw
@@ -28,10 +29,34 @@ class Shot:
     h: int
 
 
-def alt(page_url: str) -> str:
-    return (
-        f"Screenshot of {page_url}, zoomed in on the element with the problem, which is outlined."
-    )
+MAX_ALT = 240  # characters: a short sentence, since the full details are printed beside the picture
+
+
+def _short(text: str, limit: int) -> str:
+    t = " ".join((text or "").split())
+    end = re.search(r"[.!?](\s|$)", t)
+    t = (t[: end.start()] if end else t).strip()
+    if len(t) > limit:
+        t = t[:limit].rsplit(" ", 1)[0].rstrip(",;:") + "..."
+    return t
+
+
+def alt(page_url: str, title: str = "", detail: str = "") -> str:
+    """The picture's text description, written from the finding it shows: the page, what is outlined, what is wrong with it.
+
+    It is built from facts we already hold, not guessed from the pixels, so it is exact, costs nothing, sends no customer page to a
+    model, and reads the same on every run."""
+    out = f"Screenshot of {page_url}, cropped around the outlined element."
+    problem = " ".join((title or "").split()).rstrip(".")
+    if problem:
+        out += f" Problem: {problem}."
+    more = _short(detail, 120)
+    if more and more.lower().rstrip(".") != problem.lower():
+        room = MAX_ALT - len(out) - 1
+        if room > 30:
+            more = _short(more, room - 1)
+            out += f" {more}{'' if more.endswith('.') else '.'}"
+    return out
 
 
 def _clamp(v: float, lo: float, hi: float) -> float:

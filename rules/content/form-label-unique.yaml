@@ -1,0 +1,21 @@
+id: form-label-unique
+status: draft
+summary: When several form fields have the same label, a person cannot tell which field they are on.
+why: A screen reader reads only the label. Two fields both called "Name" or "Search" sound the same, so people may fill in
+  the wrong one or not know a second field exists.
+who:
+- Screen reader users
+- Voice control users
+steps:
+- Give each field a label that says what is different about it, for example "Billing name" and "Shipping name".
+- If the same words must repeat, add a group name with <fieldset> and <legend> so the group makes the fields distinct.
+examples:
+- stack: html
+  before: <input aria-label="Name"><input aria-label="Name">
+  after: <input aria-label="Billing name"><input aria-label="Shipping name">
+links:
+- title: 1.3.1 Info and Relationships
+  url: https://www.w3.org/WAI/WCAG22/Understanding/info-and-relationships.html
+test: 'Move through the fields with a screen reader: each one should be announced with a different name.'
+machine_check: false
+manual_reason: The engine only reports this in some page structures, so a person must confirm that each field is now announced with a different name.
