@@ -19,6 +19,7 @@ from sqlalchemy import (
     Index,
     Integer,
     Numeric,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -516,7 +517,7 @@ class PageReading(Base):
     page_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("scan_pages.id", ondelete="CASCADE"))
     status: Mapped[str] = mapped_column(String(8))  # OK | FAILED
     error_code: Mapped[str | None] = mapped_column(String(40))
-    tier: Mapped[int] = mapped_column(Integer, server_default="1")
+    tier: Mapped[int] = mapped_column(SmallInteger, server_default="1")
     label: Mapped[str] = mapped_column(String(80))
     reader_name: Mapped[str | None] = mapped_column(String(60))
     reader_version: Mapped[str | None] = mapped_column(String(20))
