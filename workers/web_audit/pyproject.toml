@@ -16,7 +16,7 @@ dev = ["pytest>=8", "pytest-asyncio>=0.25", "ruff>=0.9"]
 include = ["a11y_web_audit*"]
 
 [tool.setuptools.package-data]
-a11y_web_audit = ["runner.js"]
+a11y_web_audit = ["runner.js", "sr_runner.js"]
 
 [tool.ruff]
 line-length = 100
