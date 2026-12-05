@@ -110,6 +110,20 @@ def test_a_reading_cut_short_does_not_flag_the_text_it_never_reached_but_keeps_t
     assert "unnamed_control" in types(cut)  # what was spoken is still checked
 
 
+def test_visible_text_is_matched_against_whole_spoken_words_only():
+    steps = [step(0, "paragraph", role="paragraph"), step(1, "Google 2025 results", kind="text")]
+    visible = [
+        {"text": "Go", "xpath": "/p[1]", "tag": "p", "rect": R(0, 0, 20, 20)},
+        {"text": "5", "xpath": "/p[2]", "tag": "p", "rect": R(0, 30, 10, 20)},
+        {"text": "Google 2025", "xpath": "/p[3]", "tag": "p", "rect": R(0, 60, 80, 20)},
+    ]
+    res = run_checks(steps, visible)
+    assert sorted(a["xpath"] for a in res.anomalies) == [
+        "/p[1]",
+        "/p[2]",
+    ]  # not hidden inside longer words
+
+
 def test_text_that_is_part_of_a_control_name_counts_as_spoken():
     steps = [
         step(

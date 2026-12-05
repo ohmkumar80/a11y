@@ -284,11 +284,22 @@ async def load_section(
 
 def csv_rows(section_rows, reg, standard_id: str):
     """Rows for the CSV exports (same columns as the other findings): every finding and every item to review, one row per anomaly."""
+    in_scope = {
+        c.id for c in reg.criteria_for(standard_id)
+    }  # the same criteria the report section lists
     for r in section_rows:
         o = outcome(r.ai_status, r.ai_verdict, r.ai_confidence, r.review_status)
         if o == "dismissed":
             continue
-        scs = [c for c in r.sc if c in reg.criteria]
+        scs = [c for c in r.sc if c in reg.criteria and c in in_scope]
+        # The confidence column is a number, like the other rows: the AI's confidence when it was asked, otherwise empty.
+        # How the row came to count as it does is said in words in the message.
+        conf = (
+            round(float(r.ai_confidence), 2)
+            if r.ai_status == "checked" and r.ai_confidence is not None
+            else ""
+        )
+        basis = _basis(r) if o == "finding" else _why(r)
         yield (
             [
                 r.severity,
@@ -297,13 +308,13 @@ def csv_rows(section_rows, reg, standard_id: str):
                 f"screen-reader:{r.type}",
                 "; ".join(scs),
                 "; ".join(reg.clause(standard_id, c) for c in scs),
-                _basis(r) if o == "finding" else _why(r),
+                conf,
                 0,
                 0,
                 r.url,
                 "",
                 r.xpath,
-                f"{r.message} Spoken: {' | '.join(r.spoken or [])}",
+                f"{r.message} {basis}. Spoken: {' | '.join(r.spoken or [])}",
                 "",
                 standard_id,
             ],

@@ -125,7 +125,13 @@ def test_csv_rows_have_the_project_columns_and_skip_what_is_dismissed():
         "screen reader item to review",
     ]
     assert all(len(r15) == 15 for r15, _ in out)
-    assert "data policy" in out[3][0][6]
+    assert "data policy" in out[3][0][12]  # the reason is said in the message
+    # The confidence column holds a number (the AI's confidence) or nothing, like the other rows.
+    assert [r15[6] for r15, _ in out] == [0.9, 0.4, 0.95, ""]
+    assert "Confirmed by a person" in out[2][0][12]
+    # Only the criteria of the chosen standard are listed.
+    wcag_a = list(csv_rows([_row(sc=["4.1.2", "1.4.3"])], reg, "WCAG_2_2_A"))[0][0]
+    assert wcag_a[4] == "4.1.2"
     # An exported file made of these rows keeps the schema.
     import csv
 

@@ -10,7 +10,7 @@ from typing import Literal
 from a11y_core import sr_diff
 from a11y_core.db import tenant_session
 from a11y_core.models import AuditLog
-from a11y_core.sr_verify import outcome
+from a11y_core.sr_verify import CONFIDENCE_MIN, outcome
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import text
@@ -278,11 +278,14 @@ async def review_anomaly(
         if body.decision == "reset":
             res = await db.execute(
                 text(
-                    "UPDATE reading_anomalies SET review_status='none', review_note=NULL, reviewed_by=NULL, reviewed_at=NULL "
+                    # Back to what the AI left: 'needed' when it looked and could not settle it (see sr_verify._save), else 'none'.
+                    "UPDATE reading_anomalies SET review_note=NULL, reviewed_by=NULL, reviewed_at=NULL, review_status = "
+                    "CASE WHEN ai_status = 'checked' AND NOT (ai_verdict IN ('confirmed', 'not_a_problem') "
+                    "AND ai_confidence >= CAST(:cmin AS float8)) THEN 'needed' ELSE 'none' END "
                     "WHERE scan_id=:s AND type=:t AND xpath=:x AND message=:m "
                     "AND spoken = CAST(:sp AS jsonb) AND shown IS NOT DISTINCT FROM :sh"
                 ),
-                same,
+                {**same, "cmin": CONFIDENCE_MIN},
             )
         else:
             res = await db.execute(

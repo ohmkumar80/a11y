@@ -226,7 +226,9 @@ def check_visible_not_spoken(steps: list[dict], visible: list[dict]) -> list[dic
         probe = " ".join(
             text.split()[:8]
         )  # the start of a long text is enough; a phrase is spoken whole
-        if f" {probe} " in haystack or probe in haystack:
+        if (
+            f" {probe} " in haystack
+        ):  # whole words only: "5" is not found inside "2025", nor "Go" inside "Google"
             continue
         g = grouped.setdefault(
             v["xpath"], {"texts": [], "rect": v.get("rect"), "tag": v.get("tag"), "hidden": False}

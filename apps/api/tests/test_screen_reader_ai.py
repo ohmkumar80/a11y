@@ -300,7 +300,8 @@ async def test_a_person_settles_a_suspect_and_it_applies_to_the_same_suspect_eve
     again = {a["id"]: a for a in (await listing(client, h, sid))["anomalies"]}
     assert (
         again[target["id"]]["outcome"] == "needs_review"
-        and again[target["id"]]["review"]["status"] == "none"
+        and again[target["id"]]["review"]["status"]
+        == "needed"  # the AI was unsure: still waits for a person
     )
     assert (
         await client.patch(
@@ -485,3 +486,16 @@ async def test_a_decision_does_not_reach_a_different_element_that_only_shares_th
 
     assert sr_verify.group_key(Row(one)) != sr_verify.group_key(Row(other))
     assert sr_verify.group_key(Row(one)) == sr_verify.group_key(Row(one))
+
+
+async def test_a_reset_goes_back_to_what_the_ai_left(client, site, dev):
+    org, user, sid, h = await audited(client, site)
+    await sr_verify.check_scan(org, sid, gateway=Stub(default=answer("confirmed", 0.9)))
+    target = (await listing(client, h, sid))["anomalies"][0]
+    assert target["outcome"] == "finding" and target["review"]["status"] == "none"
+    url = f"/scans/{sid}/anomalies/{target['id']}/review"
+    assert (await client.patch(url, headers=h, json={"decision": "dismissed"})).status_code == 200
+    assert (await client.patch(url, headers=h, json={"decision": "reset"})).status_code == 200
+    again = next(a for a in (await listing(client, h, sid))["anomalies"] if a["id"] == target["id"])
+    # The AI was confident, so nothing waits for a person; a low-confidence answer is covered above ("needed").
+    assert again["outcome"] == "finding" and again["review"]["status"] == "none"

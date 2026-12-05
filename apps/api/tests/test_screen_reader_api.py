@@ -85,6 +85,25 @@ async def test_a_reading_is_saved_with_the_page_and_served_with_its_anomalies(cl
     assert 'heading "Shop"' in tree
 
 
+async def test_page_text_that_starts_with_end_of_is_text_and_real_end_markers_are_not(
+    client, site, dev
+):
+    org, user, sid, pid, h = await audited(client, site, "sr-endof.html")
+    r = (await client.get(f"/scans/{sid}/pages/{pid}/reading", headers=h)).json()
+    steps = r["steps"]
+    text = [s for s in steps if "end of season sale" in s["phrase"]]
+    assert text and all(s["kind"] == "text" for s in text)  # page content, so it is spoken text
+    ends = [s for s in steps if s["kind"] == "end"]
+    assert ends and ends[-1]["phrase"] == "end of document"
+    assert all(s["phrase"].startswith("end of ") for s in ends)
+    assert any(s["phrase"] == "end of list" for s in ends)
+    # The sentence is spoken, so it is not reported as shown but not spoken.
+    assert not any(
+        a["type"] == "visible_not_spoken" and "end of season" in (a["shown"] or "")
+        for a in r["anomalies"]
+    )
+
+
 async def test_the_reading_is_private_to_the_organisation(client, site, dev):
     org, user, sid, pid, h = await audited(client, site, "sr-good.html")
     org2, user2, _ = await make_org(plan="GROWTH")

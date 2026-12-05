@@ -78,7 +78,9 @@
         if (!phrase) { if (last === "") break; last = ""; continue; }
         const node = v.activeNode;
         const step = { i, phrase };
-        if (phrase.startsWith("end of ")) {
+        // "end of list", "end of document": the reader leaving a container. Text on the page can start with the same words
+        // ("End of season sale"), but that is a text node, and a container is never one.
+        if (phrase.startsWith("end of ") && !(node && node.nodeType === 3)) {
           step.kind = "end";
         } else {
           const el = elementOf(node);
@@ -100,7 +102,7 @@
           }
         }
         result.steps.push(step);
-        if (phrase === "end of document") break;
+        if (step.kind === "end" && phrase === "end of document") break;
         last = phrase;
       }
     } finally {
