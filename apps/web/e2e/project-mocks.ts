@@ -300,6 +300,14 @@ export async function mockShare(page: Page) {
         { title: "Buttons need a name", rule: "button-name", criteria: ["WCAG 4.1.2"], severity: "serious", status: "accepted_risk", pages_now: 3, first_seen_at: "2026-11-10T00:00:00Z", last_seen_at: "2026-11-26T00:00:00Z" },
       ],
       reports: [{ id: "pr1", kind: "project_pdf", standard: "WCAG_2_2_AA", created_at: "2026-11-27T01:00:00Z", size_bytes: 120000, pages: 12 }],
+      screen_reader: {
+        label: "automated screen reader simulation", pages_read: 11, pages_failed: 1, pages_cut_short: 0, problems: 3,
+        note: "Made by a virtual screen reader that follows the page's accessibility information, with an AI check on the doubtful items. It is not a test with NVDA, JAWS, VoiceOver or TalkBack. Only problems that were confirmed are listed.",
+        by_kind: [
+          { title: "A control or image is spoken with no name", severity: "serious", criteria: ["WCAG 4.1.2"], places: 2, pages: 7, page_urls: ["https://example.com/", "https://example.com/shop"], pages_more: 5 },
+          { title: "The spoken order differs from the visual order", severity: "moderate", criteria: ["WCAG 1.3.2", "WCAG 2.4.3"], places: 1, pages: 1, page_urls: ["https://example.com/checkout"], pages_more: 0 },
+        ],
+      },
       disclaimer: "Automated tests cover only part of WCAG. This is not a statement of conformance.",
     } });
   });

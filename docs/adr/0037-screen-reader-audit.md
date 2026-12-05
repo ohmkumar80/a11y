@@ -44,6 +44,8 @@ Every screen reader result carries the tier that produced it. The report never s
 
 8. **Where testers see it (US-404 to US-406).** The scan results page in the organisation's workspace has a "Screen reader audit" section: the counts (problems, to review, dismissed), the list with each problem's spoken excerpt, the AI's verdict and reason, the picture, and the decision a person can make (contributor role in a project); the log of what was spoken, page by page; and downloads of the log as text or JSON (`GET /scans/{id}/readings/export`, also written to the audit log). Every place says it is an automated simulation. The section is absent when the audit has no readings, so a plan or an audit without it shows nothing.
 
+9. **Shared links (US-407).** The read-only page behind a project's share link (ADR 0034) lists the confirmed screen reader problems of the latest audit, by kind, with the criteria, severity and pages, labelled as an automated simulation. It is read by people outside the organisation, so it carries only counts and generic titles: no items waiting for a person, no spoken text, element names, AI reasons, notes or pictures (a page behind a sign-in can hold private text). The numbers come from one shared function (`a11y_core.sr_summary`) that counts like the report does.
+
 ### What this does not claim
 - It is not a test with NVDA, JAWS, VoiceOver or TalkBack. A virtual screen reader follows the accessibility tree and the specifications; it does not reproduce the quirks of a real program,
   browse mode against focus mode, verbosity settings or the browser's own bugs.

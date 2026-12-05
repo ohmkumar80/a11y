@@ -598,6 +598,15 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(page.getByText("Open issues by severity: 1 critical, 1 serious, 0 moderate, 0 minor.")).toBeVisible();
     await expect(page.getByRole("row", { name: /Buttons need a name.*Serious.*Accepted risk/ })).toBeVisible();
     await expect(page.getByText(/not a statement of conformance/)).toBeVisible();
+    // The screen reader audit: confirmed problems only, said to be a simulation.
+    await expect(page.getByRole("heading", { level: 2, name: "Screen reader audit" })).toBeVisible();
+    await expect(page.getByText(/This is an automated screen reader simulation, from the latest audit\./)).toBeVisible();
+    await expect(page.getByText(/not a test with NVDA, JAWS, VoiceOver or TalkBack/)).toBeVisible();
+    await expect(page.getByText(/3 screen reader problems were confirmed\. The simulation read 11 of 12 pages; 1 page could not be read\./)).toBeVisible();
+    const sr = page.getByRole("table", { name: "Confirmed screen reader problems" });
+    await expect(sr.getByRole("row", { name: /spoken with no name.*Serious.*WCAG 4\.1\.2.*2.*7/ })).toBeVisible();
+    await expect(sr.getByText("and 5 more")).toBeVisible();
+    await expect(sr.getByRole("row", { name: /spoken order differs.*Moderate.*WCAG 1\.3\.2, WCAG 2\.4\.3/ })).toBeVisible();
     // Nothing that could change anything, and nothing about people.
     await expect(page.getByRole("button", { name: /Save|Assign|Comment|Withdraw|Create/ })).toHaveCount(0);
     await expect(page.getByText(/@example\.com/)).toHaveCount(0);
@@ -624,7 +633,23 @@ test("share links: only managers see the section, and the share page reflows at 
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto(`/share#${SHARE_TOKEN}`);
   await expect(page.getByRole("row", { name: /Images need a text alternative/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /spoken with no name/ })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test("share page: no screen reader section when the latest audit has no screen reader reading", async ({ page }) => {
+  await mockApi(page, "ANON");
+  await mockProjects(page, "ANON");
+  await page.route("**/api/share/*", (r) => r.fulfill({ json: {
+    project: { name: "Main site", url: "https://example.com", archived: false, organisation: null },
+    link: { label: "Acme auditors", expires_at: "2026-12-20T00:00:00Z" },
+    last_audit: { finished_at: "2026-11-27T01:00:00Z", pages: 12 },
+    issue_counts: { open: 0, fixed: 0, ignored: 0, accepted_risk: 0, open_by_severity: { critical: 0, serious: 0, moderate: 0, minor: 0 } },
+    issues: [], reports: [], screen_reader: null, disclaimer: "Automated tests cover only part of WCAG. This is not a statement of conformance.",
+  } }));
+  await page.goto(`/share#${SHARE_TOKEN}`);
+  await expect(page.getByRole("heading", { level: 2, name: "Issues" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Screen reader audit" })).toHaveCount(0);
 });
 
 

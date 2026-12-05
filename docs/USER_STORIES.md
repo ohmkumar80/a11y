@@ -30,12 +30,12 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 
 | Status | Stories |
 |---|---|
-| Done | 153 |
+| Done | 154 |
 | Partly | 14 |
-| Not started | 30 |
+| Not started | 33 |
 | Deferred | 27 |
 | Later | 81 |
-| **Total** | **305** |
+| **Total** | **309** |
 
 | Epic | Done | Partly | Not started | Deferred | Later |
 |---|---|---|---|---|---|
@@ -65,7 +65,7 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 | E24. AI tools hub (plan 3.23) | 12 | 0 | 1 | 0 | 2 |
 | E25. AI cost and usage visibility (plan 3.24) | 1 | 2 | 8 | 0 | 9 |
 | E26. Projects, page discovery and one consolidated report (plan 3.25) | 32 | 0 | 0 | 0 | 1 |
-| E27. Screen reader audit (plan 3.3) | 13 | 0 | 0 | 0 | 11 |
+| E27. Screen reader audit (plan 3.3) | 14 | 0 | 3 | 0 | 11 |
 
 **What the numbers say.** The large Phase 1 features that need no outside input are built. The stories still open for Phase 1 are Razorpay billing and `price_quote`, the items that need a person (a specialist, an accountant, counsel, a human audit, the owner's decisions), and a list of small gaps (organisation logo, removing a team member, mark-as-fixed in the Workbench, a dead-letter queue, tracing and metrics, and similar). Phases 2 to 5 have not started, by design.
 
@@ -526,3 +526,7 @@ Related stories that stay in their own epics: US-232 (virtual screen reader tran
 | US-404 | Member who tests | the screen reader results of an audit on the scan results page in my organisation's workspace: how many problems, how many items to review, each problem with what was spoken, the AI's verdict, its confidence and a picture of the element | I can see the screen reader results without calling the API | 2 | Done | Free tier. Added 2026-12-05 at the product owner's request. "Screen reader audit" section on the scan results page, labelled as an automated simulation, shown only when the audit has readings. The workbench view stays with US-232. |
 | US-405 | Member who tests | to confirm or dismiss the problems the AI was unsure about from that screen, with a note, and see what the decision changed | the items that need a person are settled where I work, and the report counts them correctly | 2 | Done | Free tier. Added 2026-12-05. A viewer of a project can read but not decide; one decision applies to the same problem on every page. |
 | US-406 | Member who tests | to download the screen reader log of an audit (or of one page) as a text file or a JSON file, with what was spoken step by step and how each problem was settled | testers get the screen reader logs with the audit and can keep or share them | 2 | Done | Free tier. Added 2026-12-05. `GET /scans/{id}/readings/export`; the file says it is an automated simulation; each download is written to the audit log. |
+| US-407 | Client with a share link | to see the screen reader results of the latest audit on the shared page: only confirmed problems, each with its WCAG criterion, severity and the pages it affects, labelled as an automated screen reader simulation | I understand what a screen reader user would meet on the site, without an account | 2 | Done | Free tier. Added 2026-12-05. Part of `GET /share/{token}`; carries no text from the pages, no items waiting for review, no reasons, notes or pictures. Absent when the audit has no readings or the feature is off. |
+| US-408 | Member who manages a project | the project's overview to show the screen reader results of its latest audit: confirmed problems, items waiting for a person, pages that could not be read, and a link to the audit's results | I see at a glance whether the screen reader checks need my attention | 2 | Not started | Free tier. Added 2026-12-05. |
+| US-409 | Member who manages a project | each audit in the project's list of audits to show how many screen reader problems it found and how many wait for a person | I can compare audits and open the one that needs a decision | 2 | Not started | Free tier. Added 2026-12-05. |
+| US-410 | Member who manages a project | confirmed screen reader problems to appear in the project's issue list with a status like the other issues | screen reader problems are tracked over time with the rest of the project's issues | 2 | Not started | Free tier. Added 2026-12-05. Needs a design decision first: an issue needs a stable identity across audits (the same-suspect key is a candidate). |
