@@ -51,6 +51,8 @@ class ScanOptions:
     # Scroll through the page before auditing so content that only appears on scroll (lazy images, reveal animations) is
     # there to be audited and photographed. 0 switches it off.
     reveal_max_ms: int = 8000
+    # Also record what a virtual screen reader says on the page and check it (ADR 0037). Off unless the plan includes it.
+    screen_reader: bool = False
     ports: tuple[int, ...] = (80, 443, 8080, 8443)
 
 
@@ -70,6 +72,8 @@ class PageResult:
     screenshot: bytes | None = None  # JPEG of the top of the page, page coordinates = pixels
     screenshot_meta: dict | None = None  # width, height, page_height, truncated
     blocked_requests: list[str] = field(default_factory=list)  # sub-requests the SSRF guard refused
+    # The screen reader reading and its anomalies (screen_reader.capture_reading), when asked for.
+    reading: dict | None = None
     duration_ms: int = 0
 
 
@@ -302,6 +306,11 @@ async def scan_page(
         )
         if opts.screenshot:
             await _capture(page, res, opts)
+        if opts.screen_reader:
+            from .screen_reader import capture_reading  # noqa: PLC0415
+
+            # Last: it moves a reading cursor over the page, so nothing else may follow.
+            res.reading = await capture_reading(page)
     except (PlaywrightError, TimeoutError) as e:
         res.status, res.error_code, res.error_detail = (
             "FAILED",

@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createRequire } from "node:module";
+import { build } from "esbuild";
 
 const require = createRequire(import.meta.url);
 const root = join(dirname(new URL(import.meta.url).pathname), "..");
@@ -31,6 +32,32 @@ for (const e of engines) {
     file: e.out,
     sha256: createHash("sha256").update(buf).digest("hex"),
     license: e.license,
+  };
+}
+
+// The virtual screen reader (MIT) ships as modules, so it is bundled into one script. Same rule as the engines: pinned version,
+// recorded SHA-256, and the worker refuses to use it if the file does not match.
+{
+  const dir = pkgDir("@guidepup/virtual-screen-reader");
+  const built = await build({
+    entryPoints: [join(root, "src/vsr-entry.js")],
+    bundle: true,
+    write: false,
+    format: "iife",
+    platform: "browser",
+    target: "chrome120",
+    minify: true,
+    legalComments: "none",
+    logLevel: "silent",
+  });
+  const buf = Buffer.from(built.outputFiles[0].contents);
+  writeFileSync(join(dist, "vsr.js"), buf);
+  manifest.vsr = {
+    package: "@guidepup/virtual-screen-reader",
+    version: JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).version,
+    file: "vsr.js",
+    sha256: createHash("sha256").update(buf).digest("hex"),
+    license: "MIT",
   };
 }
 const next = JSON.stringify(manifest, null, 2) + "\n";

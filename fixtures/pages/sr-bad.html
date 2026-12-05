@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>Screen reader reading fixture (with problems)</title>
+<style>
+  .row { display: flex; flex-direction: row-reverse; justify-content: flex-end; gap: 20px; }
+  .col { display: flex; flex-direction: column; }
+  .col .first { order: 2; }
+  .col .second { order: 1; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Shop</h1>
+  <button type="button"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"></circle></svg></button>
+  <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="40" height="40">
+  <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="40" height="40" alt="DSC_1234.jpg">
+  <a href="/more">click here</a>
+  <a href="/cart" aria-label="Basket">Cart</a>
+  <p aria-hidden="true">Free delivery on orders over fifty pounds this week</p>
+  <div class="row"><span>Left box is first in the code</span><span>Right box is second in the code</span></div>
+  <div class="col">
+    <p class="first">This paragraph comes first in the code but is shown second.</p>
+    <p class="second">This one comes second in the code but is shown first.</p>
+  </div>
+</main>
+</body>
+</html>
