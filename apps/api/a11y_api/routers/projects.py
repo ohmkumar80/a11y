@@ -10,7 +10,7 @@ import re
 import uuid
 from urllib.parse import urldefrag, urlsplit
 
-from a11y_core import billing
+from a11y_core import billing, sr_summary
 from a11y_core.models import AuditLog
 from a11y_core.rules import get_registry
 from a11y_core.ssrf import BlockedTarget, parse_url
@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import text
 
-from ..deps import current_principal, ensure_flag, require_company_admin
+from ..deps import current_principal, ensure_flag, flag_on, require_company_admin
 from ..projects import (
     RANK,
     check_project_limit,
@@ -549,6 +549,7 @@ async def project_audits(
     p: Principal = Depends(current_principal),
 ):
     await ensure_flag("projects", p)
+    with_sr = await flag_on("screen_reader_audit", p)
     async with psession(p) as db:
         await load_project(db, p, project_id, allow_archived=True)
         rows = (
@@ -568,6 +569,12 @@ async def project_audits(
                 text("SELECT count(*) FROM scan_jobs WHERE project_id = :p"), {"p": project_id}
             )
         ).scalar_one()
+        # ADR 0037: the screen reader counts of each finished audit that has a reading (none for an audit without one).
+        sr = (
+            await sr_summary.load_many(db, [r.id for r in rows if r.status == "SUCCEEDED"])
+            if with_sr
+            else {}
+        )
     # Failures are what the Overview counts. "Found" in a scan's own total also includes items to review and best-practice notes, so
     # the three are given separately and the screens never show one number under two meanings.
     return {
@@ -575,8 +582,20 @@ async def project_audits(
         "scans": [
             _scan_json(r)
             | {"failures": r.failures, "to_review": r.to_review, "best_practice": r.best_practice}
+            | {"screen_reader": _sr_counts(sr.get(r.id))}
             for r in rows
         ],
+    }
+
+
+def _sr_counts(s: dict | None) -> dict | None:
+    """The numbers of one audit's screen reader results for a list: confirmed problems, items waiting for a person, pages not read."""
+    if s is None:
+        return None
+    return {
+        "problems": s["counts"]["problems"],
+        "to_review": s["counts"]["to_review"],
+        "pages_failed": s["pages_failed"],
     }
 
 
@@ -592,6 +611,7 @@ NEXT_STEPS = {
 @router.get("/{project_id}/overview")
 async def overview(project_id: uuid.UUID, p: Principal = Depends(current_principal)):
     await ensure_flag("projects", p)
+    with_sr = await flag_on("screen_reader_audit", p)
     async with psession(p) as db:
         row, role = await load_project(db, p, project_id, allow_archived=True)
         one = (
@@ -625,6 +645,12 @@ async def overview(project_id: uuid.UUID, p: Principal = Depends(current_princip
                 )
             ).all()
         verified = await domain_verified(db, row.host)
+        # ADR 0037: the screen reader results of the last audit, when it has a reading (counts and generic titles, nothing from the pages).
+        sr = (
+            await sr_summary.load(db, one.last_audit_id, with_problems=True)
+            if with_sr and one.last_audit_id
+            else None
+        )
     health = _list_json(one, is_org_admin(p))["health"]
     if one.last_audit_id is None:
         step = "first_audit"
@@ -661,6 +687,26 @@ async def overview(project_id: uuid.UUID, p: Principal = Depends(current_princip
             for t in top
         ],
         "next_step": {"code": step, "text": NEXT_STEPS[step].format(host=row.host or "")},
+        "screen_reader": None
+        if sr is None
+        else {
+            "audit_id": str(one.last_audit_id),
+            "label": sr["label"],
+            "pages_read": sr["pages_read"],
+            "pages_failed": sr["pages_failed"],
+            "pages_cut_short": sr["pages_cut_short"],
+            "counts": sr["counts"],
+            "by_kind": [
+                {
+                    "title": k["title"],
+                    "severity": k["severity"],
+                    "criteria": [f"WCAG {c}" for c in k["sc"]],
+                    "places": k["places"],
+                    "pages": k["pages"],
+                }
+                for k in sr["problems_by_kind"]
+            ],
+        },
         "disclaimer": "Automated tests cover only part of WCAG. This is not a statement of conformance.",
     }
 

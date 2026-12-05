@@ -653,6 +653,49 @@ test("share page: no screen reader section when the latest audit has no screen r
 });
 
 
+// --- the screen reader audit on the project screens (ADR 0037, US-408 and US-409) --------------------------------------------------------
+for (const scheme of ["light", "dark"] as const) {
+  test(`project: the overview and the list of audits show the screen reader results (${scheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await mockApi(page, "COMPANY_ADMIN");
+    await mockProjects(page, "COMPANY_ADMIN");
+    await page.goto(`/workspace/projects/view?id=${PROJECT_ID}&tab=overview`);
+    await expect(page.getByRole("heading", { level: 2, name: "Screen reader audit in the last audit" })).toBeVisible();
+    await expect(page.getByText(/This is an automated screen reader simulation: a virtual screen reader read the pages/)).toBeVisible();
+    await expect(page.getByText(/not a test with NVDA, JAWS, VoiceOver or TalkBack/)).toBeVisible();
+    await expect(page.getByText(/3 screen reader problems are confirmed\. 2 items wait for a person to decide\. 1 item was settled as not a problem\. It read 11 of 12 pages; 1 page could not be read\./)).toBeVisible();
+    const table = page.getByRole("table", { name: "Confirmed screen reader problems in the last audit" });
+    await expect(table.getByRole("row", { name: /Serious.*spoken with no name.*WCAG 4\.1\.2.*2 places on 7 pages/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open the audit's results to decide the items that wait" })).toHaveAttribute("href", /\/workspace\/scan\?id=11111111-aaaa-4bbb-8ccc-111111111111/);
+    await audit(page, "overview with the screen reader section");
+
+    await page.getByRole("tab", { name: "Audits" }).click();
+    const audits = page.getByRole("table", { name: /Audits in .*, newest first/ });
+    await expect(audits.getByRole("columnheader", { name: "Screen reader simulation" })).toBeVisible();
+    await expect(audits.getByRole("row", { name: /https:\/\/example\.com\/ .*3 problems, 2 to review.*1 page not read/ })).toBeVisible();
+    await expect(audits.getByRole("row", { name: /pricing.*Not available.*Not available/ })).toBeVisible(); // a running audit has no reading yet
+    await audit(page, "audits with the screen reader column");
+  });
+}
+
+test("project: no screen reader section or column when the audits have no reading", async ({ page }) => {
+  await mockApi(page, "COMPANY_ADMIN");
+  await mockProjects(page, "COMPANY_ADMIN");
+  await page.route("**/api/projects/*/overview", (r) => r.fulfill({ json: {
+    role: "manager", health: { attention: "none_yet", last_audit_id: null, last_audit_at: null, pages_audited: null, issues: { critical: 0, serious: 0, moderate: 0, minor: 0, total: 0 } }, disclaimer: "Automated tests cover only part of WCAG. This is not a statement of conformance.",
+    trend: [], top_issues: [], next_step: { code: "first_audit", text: "Find your site's pages." }, screen_reader: null,
+  } }));
+  await page.route("**/api/projects/*/audits?*", (r) => r.fulfill({ json: { total: 1, scans: [
+    { id: "33333333-aaaa-4bbb-8ccc-333333333333", url: "https://example.com/", mode: "single", max_pages: 1, standards: ["WCAG_2_2_AA"], status: "SUCCEEDED", error_code: null, error_detail: null, pages_scanned: 1, findings_count: 1, failures: 1, to_review: 0, best_practice: 0, screen_reader: null, created_at: "2026-11-27T01:00:00Z", started_at: null, finished_at: null, project_id: PROJECT_ID },
+  ] } }));
+  await page.goto(`/workspace/projects/view?id=${PROJECT_ID}&tab=overview`);
+  await expect(page.getByRole("heading", { level: 2, name: "What to do next" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Screen reader audit/ })).toHaveCount(0);
+  await page.getByRole("tab", { name: "Audits" }).click();
+  await expect(page.getByRole("row", { name: /https:\/\/example\.com\// })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Screen reader simulation" })).toHaveCount(0);
+});
+
 // --- slice E: scheduled audits ---------------------------------------------------------------------------------------------------------
 for (const scheme of ["light", "dark"] as const) {
   test(`schedules: see what the last run changed, run now, switch off, remove, and make one from the chosen pages (${scheme})`, async ({ page }) => {

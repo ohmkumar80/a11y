@@ -455,9 +455,17 @@ export async function mockProjects(page: Page, role: Exclude<Role, "ANON" | "SUP
     trend: [{ audit_id: "a0", finished_at: "2026-11-20T01:00:00Z", pages: 10, violations: 12 }, { audit_id: "a1", finished_at: "2026-11-27T01:00:00Z", pages: 12, violations: 8 }],
     top_issues: [{ cluster_key: "k1", rule: "image-alt", title: "Images need a text alternative", occurrences: 40, pages: 12, severity: "critical" }, { cluster_key: "k2", rule: "button-name", title: "Buttons need a name", occurrences: 6, pages: 3, severity: "serious" }],
     next_step: { code: "verify_domain", text: "Confirm that you own example.com. After that, larger crawls of this site are allowed." },
+    screen_reader: {
+      audit_id: "11111111-aaaa-4bbb-8ccc-111111111111", label: "automated screen reader simulation", pages_read: 11, pages_failed: 1, pages_cut_short: 0,
+      counts: { problems: 3, to_review: 2, dismissed: 1 },
+      by_kind: [
+        { title: "A control or image is spoken with no name", severity: "serious", criteria: ["WCAG 4.1.2"], places: 2, pages: 7 },
+        { title: "The spoken order differs from the visual order", severity: "moderate", criteria: ["WCAG 1.3.2", "WCAG 2.4.3"], places: 1, pages: 1 },
+      ],
+    },
   } }));
   await page.route("**/api/projects/*/audits?*", (r) => r.fulfill({ json: { total: 2, scans: [
-    { id: "11111111-aaaa-4bbb-8ccc-111111111111", url: "https://example.com/", mode: "single", max_pages: 1, standards: ["WCAG_2_2_AA"], status: "SUCCEEDED", error_code: null, error_detail: null, pages_scanned: 1, findings_count: 539, failures: 37, to_review: 494, best_practice: 8, created_at: "2026-11-27T01:00:00Z", started_at: null, finished_at: null, project_id: PROJECT_ID },
+    { id: "11111111-aaaa-4bbb-8ccc-111111111111", url: "https://example.com/", mode: "single", max_pages: 1, standards: ["WCAG_2_2_AA"], status: "SUCCEEDED", error_code: null, error_detail: null, pages_scanned: 1, findings_count: 539, failures: 37, to_review: 494, best_practice: 8, screen_reader: { problems: 3, to_review: 2, pages_failed: 1 }, created_at: "2026-11-27T01:00:00Z", started_at: null, finished_at: null, project_id: PROJECT_ID },
     { id: "22222222-aaaa-4bbb-8ccc-222222222222", url: "https://example.com/pricing", mode: "single", max_pages: 1, standards: ["WCAG_2_2_AA"], status: "RUNNING", error_code: null, error_detail: null, pages_scanned: 0, findings_count: 0, failures: 0, to_review: 0, best_practice: 0, created_at: "2026-11-28T01:00:00Z", started_at: null, finished_at: null, project_id: PROJECT_ID },
   ] } }));
   await page.route("**/api/projects/*/members", (r) => {

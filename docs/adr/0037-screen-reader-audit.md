@@ -46,6 +46,8 @@ Every screen reader result carries the tier that produced it. The report never s
 
 9. **Shared links (US-407).** The read-only page behind a project's share link (ADR 0034) lists the confirmed screen reader problems of the latest audit, by kind, with the criteria, severity and pages, labelled as an automated simulation. It is read by people outside the organisation, so it carries only counts and generic titles: no items waiting for a person, no spoken text, element names, AI reasons, notes or pictures (a page behind a sign-in can hold private text). The numbers come from one shared function (`a11y_core.sr_summary`) that counts like the report does.
 
+10. **Project screens (US-408, US-409).** A project's overview shows the screen reader results of its last audit (confirmed problems by kind, items waiting for a person, pages that could not be read) with a link to that audit's results, where the items are decided. The list of audits has a "Screen reader simulation" column with each audit's counts, shown only when an audit has a reading. Both use `sr_summary`, so every screen, the shared link and the report give the same numbers for the same audit, counted in places (the same suspect on several pages is one place). Tracking confirmed problems as project issues over time (US-410) is not built: an issue needs a stable identity across audits, and that needs a decision first.
+
 ### What this does not claim
 - It is not a test with NVDA, JAWS, VoiceOver or TalkBack. A virtual screen reader follows the accessibility tree and the specifications; it does not reproduce the quirks of a real program,
   browse mode against focus mode, verbosity settings or the browser's own bugs.
