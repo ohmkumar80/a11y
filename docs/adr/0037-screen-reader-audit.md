@@ -42,6 +42,8 @@ Every screen reader result carries the tier that produced it. The report never s
    the phrases newly spoken or no longer spoken and the problems that are new or fixed. The comparison is made by code. An optional short summary (`summary=true`) is written by a text model (gateway task `sr_diff_summary`, `customer_document`
    data class, so the data policy applies) from those differences only; it never changes the numbers and the comparison works without it.
 
+8. **Where testers see it (US-404 to US-406).** The scan results page in the organisation's workspace has a "Screen reader audit" section: the counts (problems, to review, dismissed), the list with each problem's spoken excerpt, the AI's verdict and reason, the picture, and the decision a person can make (contributor role in a project); the log of what was spoken, page by page; and downloads of the log as text or JSON (`GET /scans/{id}/readings/export`, also written to the audit log). Every place says it is an automated simulation. The section is absent when the audit has no readings, so a plan or an audit without it shows nothing.
+
 ### What this does not claim
 - It is not a test with NVDA, JAWS, VoiceOver or TalkBack. A virtual screen reader follows the accessibility tree and the specifications; it does not reproduce the quirks of a real program,
   browse mode against focus mode, verbosity settings or the browser's own bugs.

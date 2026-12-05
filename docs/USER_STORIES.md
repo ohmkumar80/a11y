@@ -30,12 +30,12 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 
 | Status | Stories |
 |---|---|
-| Done | 150 |
+| Done | 153 |
 | Partly | 14 |
 | Not started | 30 |
 | Deferred | 27 |
 | Later | 81 |
-| **Total** | **302** |
+| **Total** | **305** |
 
 | Epic | Done | Partly | Not started | Deferred | Later |
 |---|---|---|---|---|---|
@@ -65,7 +65,7 @@ This is [PROJECT_PLAN.md](PROJECT_PLAN.md) rewritten as user stories. Each row i
 | E24. AI tools hub (plan 3.23) | 12 | 0 | 1 | 0 | 2 |
 | E25. AI cost and usage visibility (plan 3.24) | 1 | 2 | 8 | 0 | 9 |
 | E26. Projects, page discovery and one consolidated report (plan 3.25) | 32 | 0 | 0 | 0 | 1 |
-| E27. Screen reader audit (plan 3.3) | 10 | 0 | 0 | 0 | 11 |
+| E27. Screen reader audit (plan 3.3) | 13 | 0 | 0 | 0 | 11 |
 
 **What the numbers say.** The large Phase 1 features that need no outside input are built. The stories still open for Phase 1 are Razorpay billing and `price_quote`, the items that need a person (a specialist, an accountant, counsel, a human audit, the owner's decisions), and a list of small gaps (organisation logo, removing a team member, mark-as-fixed in the Workbench, a dead-letter queue, tracing and metrics, and similar). Phases 2 to 5 have not started, by design.
 
@@ -523,3 +523,6 @@ Related stories that stay in their own epics: US-232 (virtual screen reader tran
 | US-401 | Product owner | cloud real-screen-reader vendors (for example Assistiv Labs, BrowserStack) compared with our own Windows and Mac hosts on cost, API, coverage and data handling | we choose the cheaper and safer way to offer real screen reader runs | 5 | Later | Premium, built when the client asks. Research item. Vendor details have not been verified yet. |
 | US-402 | Platform admin | premium screen reader audits to be a plan feature with a cost per run recorded | premium runs are priced and limited, not free | 5 | Later | Premium, built when the client asks. This is the point where the free tier turns into a project phase. |
 | US-403 | Accessibility lead | TalkBack run on an Android emulator through Appium, with the speech output captured | Android screen reader evidence is available next to iOS (US-261) | 5 | Later | Premium, built when the client asks. Capturing TalkBack speech is fiddly; expect a spike first. |
+| US-404 | Member who tests | the screen reader results of an audit on the scan results page in my organisation's workspace: how many problems, how many items to review, each problem with what was spoken, the AI's verdict, its confidence and a picture of the element | I can see the screen reader results without calling the API | 2 | Done | Free tier. Added 2026-12-05 at the product owner's request. "Screen reader audit" section on the scan results page, labelled as an automated simulation, shown only when the audit has readings. The workbench view stays with US-232. |
+| US-405 | Member who tests | to confirm or dismiss the problems the AI was unsure about from that screen, with a note, and see what the decision changed | the items that need a person are settled where I work, and the report counts them correctly | 2 | Done | Free tier. Added 2026-12-05. A viewer of a project can read but not decide; one decision applies to the same problem on every page. |
+| US-406 | Member who tests | to download the screen reader log of an audit (or of one page) as a text file or a JSON file, with what was spoken step by step and how each problem was settled | testers get the screen reader logs with the audit and can keep or share them | 2 | Done | Free tier. Added 2026-12-05. `GET /scans/{id}/readings/export`; the file says it is an automated simulation; each download is written to the audit log. |

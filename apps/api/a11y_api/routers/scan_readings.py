@@ -7,10 +7,10 @@ import json
 import uuid
 from typing import Literal
 
-from a11y_core import sr_diff
+from a11y_core import sr_diff, sr_export
 from a11y_core.db import tenant_session
 from a11y_core.models import AuditLog
-from a11y_core.sr_verify import CONFIDENCE_MIN, outcome
+from a11y_core.sr_verify import CONFIDENCE_MIN, TITLES, outcome
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import text
@@ -29,6 +29,7 @@ def anomaly_json(r) -> dict:
         "id": str(r.id),
         "key": r.key,
         "type": r.type,
+        "title": TITLES.get(r.type, r.type),
         "severity": r.severity,
         "sc": list(r.sc or []),
         "xpath": r.xpath,
@@ -89,6 +90,106 @@ async def readings(scan_id: uuid.UUID, p: Principal = Depends(current_principal)
             for r in rows
         ]
     }
+
+
+@router.get("/{scan_id}/readings/export")
+async def readings_export(
+    scan_id: uuid.UUID,
+    file_format: Literal["txt", "json"] = Query("txt", alias="format"),
+    page_id: uuid.UUID | None = Query(
+        None, description="Only this page. Default: every page that has a reading"
+    ),
+    tree: bool = Query(
+        False,
+        description="JSON only: include the browser's accessibility tree of each page (large)",
+    ),
+    p: Principal = Depends(current_principal),
+):
+    """The screen reader log for testers: what was spoken on each page, step by step, with the problems found and how each was settled.
+    A text file to read or a JSON file for tools. Labelled as an automated simulation inside the file."""
+    await ensure_flag("screen_reader_audit", p)
+    await ensure_scan_visible(p, scan_id)
+    async with tenant_session(p.org_id) as db:
+        scan = (
+            await db.execute(
+                text("SELECT id, start_url, created_at FROM scan_jobs WHERE id=:i"), {"i": scan_id}
+            )
+        ).first()
+        params = {"s": scan_id, "pg": page_id}
+        total = (
+            await db.execute(
+                text(
+                    "SELECT count(*) FROM page_readings r "
+                    "WHERE r.scan_id=:s AND (CAST(:pg AS uuid) IS NULL OR r.page_id = CAST(:pg AS uuid))"
+                ),
+                params,
+            )
+        ).scalar_one()
+        if total == 0:
+            raise problem(404, "No screen reader reading was taken for this audit.")
+        readings = (
+            await db.execute(
+                text(
+                    "SELECT r.id, r.status, r.error_code, r.steps, r.step_count, r.truncated, r.reason, r.reader_name, r.reader_version, "
+                    "r.tree, pg.url FROM page_readings r JOIN scan_pages pg ON pg.id = r.page_id "
+                    "WHERE r.scan_id=:s AND (CAST(:pg AS uuid) IS NULL OR r.page_id = CAST(:pg AS uuid)) "
+                    "ORDER BY pg.url LIMIT :n"
+                ),
+                {**params, "n": sr_export.MAX_PAGES},
+            )
+        ).all()
+        rows = (
+            await db.execute(
+                text(
+                    "SELECT reading_id, type, severity, sc, xpath, message, spoken, shown, step_index, ai_status, ai_verdict, ai_confidence, "
+                    "ai_reason, ai_suggestion, ai_unavailable_reason, review_status, review_note FROM reading_anomalies "
+                    "WHERE reading_id = ANY(CAST(:ids AS uuid[])) ORDER BY step_index NULLS LAST"
+                ),
+                {"ids": [r.id for r in readings]},
+            )
+        ).all()
+        db.add(
+            AuditLog(
+                organization_id=p.org_id,
+                actor_user_id=p.user_id,
+                action="screen_reader.log_downloaded",
+                detail={"scan_id": str(scan_id), "format": file_format, "pages": len(readings)},
+            )
+        )
+    by_reading: dict = {}
+    for a in rows:
+        by_reading.setdefault(a.reading_id, []).append(a)
+    pages = [
+        {
+            "url": r.url,
+            "status": r.status,
+            "error_code": r.error_code,
+            "steps": r.steps or [],
+            "step_count": r.step_count,
+            "truncated": r.truncated,
+            "reason": r.reason,
+            "reader": f"{r.reader_name} {r.reader_version}" if r.reader_name else None,
+            "tree": r.tree if tree else None,
+            "anomalies": by_reading.get(r.id, []),
+        }
+        for r in readings
+    ]
+    head = {"id": str(scan.id), "url": scan.start_url, "created_at": scan.created_at.isoformat()}
+    more = max(0, total - len(pages))
+    if file_format == "json":
+        body, media = sr_export.to_json(head, pages, more_pages=more, tree=tree), "application/json"
+    else:
+        body, media = sr_export.to_text(head, pages, more_pages=more), "text/plain; charset=utf-8"
+    name = f"screen-reader-log-{str(scan_id)[:8]}.{file_format}"
+    return Response(
+        body.encode("utf-8"),
+        media_type=media,
+        headers={
+            "Content-Disposition": f'attachment; filename="{name}"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+        },
+    )
 
 
 @router.get("/{scan_id}/readings/diff")

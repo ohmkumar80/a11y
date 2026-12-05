@@ -14,7 +14,7 @@ import re
 from collections import defaultdict
 
 from a11y_core.rules import get_registry
-from a11y_core.sr_verify import CONFIDENCE_MIN, outcome
+from a11y_core.sr_verify import CONFIDENCE_MIN, TITLES, WHY_NOT_CHECKED, outcome
 from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,26 +24,6 @@ MAX_FINDINGS = 60
 MAX_REVIEW = 30
 MAX_PAGES_LISTED = 10
 MAX_SR_SHOTS = 6
-TITLES = {
-    "unnamed_control": "A control or image is spoken with no name",
-    "generic_name": "A link or button has a name that says little on its own",
-    "file_name_as_name": "An image is named after its file",
-    "name_mismatch": "The spoken name does not contain the label that is shown",
-    "visible_not_spoken": "Text that is shown on the page is not spoken",
-    "order_mismatch": "The spoken order differs from the visual order",
-}
-WHY_NOT_CHECKED = {
-    "blocked_by_data_policy": "the organisation's data policy does not allow AI on page content",
-    "not_configured": "no AI model is set up",
-    "no_eligible_model": "no AI model that can see pictures is available",
-    "budget_exceeded": "the AI budget for the month was used up",
-    "own_models_only": "the organisation's own AI models could not be used for this",
-    "signed_in_page": "pages behind a sign-in are not sent to an AI model unless the project allows pictures of them",
-    "limit": "the audit reached its limit of AI questions",
-    "bad_answer": "the AI's answer could not be used",
-    "error": "the AI service failed",
-    "time_limit": "the time allowed for the AI check ran out",
-}
 
 
 class CriterionRef(BaseModel):
