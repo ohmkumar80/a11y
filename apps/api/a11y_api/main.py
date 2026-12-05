@@ -41,6 +41,7 @@ from .routers import (
     project_audits,
     project_documents,
     project_issues,
+    project_login,
     project_pages,
     project_reports,
     project_schedules,
@@ -49,6 +50,7 @@ from .routers import (
     reports,
     review,
     rule_guidance,
+    scan_readings,
     scans,
     standards,
     tools,
@@ -126,6 +128,7 @@ app.include_router(org_ai.router)
 app.include_router(org_ai_usage.router)
 app.include_router(standards.router)
 app.include_router(rule_guidance.router)
+app.include_router(scan_readings.router)
 app.include_router(legal.router)
 app.include_router(fixes.router)
 app.include_router(me_notifications.router)
@@ -149,6 +152,7 @@ app.include_router(project_audits.router)
 app.include_router(project_documents.router)
 app.include_router(project_issues.router)
 app.include_router(project_reports.router)
+app.include_router(project_login.router)
 app.include_router(project_schedules.router)
 app.include_router(project_share.router)
 app.include_router(reports.router)

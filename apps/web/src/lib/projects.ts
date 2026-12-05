@@ -30,6 +30,12 @@ export interface Overview {
   trend: Array<{ audit_id: string; finished_at: string | null; pages: number; violations: number }>;
   top_issues: Array<{ cluster_key: string; rule: string; title: string; occurrences: number; pages: number; severity: Severity }>;
   next_step: { code: string; text: string };
+  /** The last audit's screen reader results (ADR 0037); null when it has none. Counts and generic titles only. */
+  screen_reader?: {
+    audit_id: string; label: string; pages_read: number; pages_failed: number; pages_cut_short: number;
+    counts: { problems: number; to_review: number; dismissed: number };
+    by_kind: Array<{ title: string; severity: Severity; criteria: string[]; places: number; pages: number }>;
+  } | null;
   disclaimer: string;
 }
 export interface DomainStatus {
@@ -41,7 +47,9 @@ export interface Member { user_id: string; email: string; role: ProjectRole }
 export interface Person { user_id: string; email: string; admin: boolean }
 export interface MembersResponse { visibility: Visibility; members: Member[]; people: Person[] }
 export interface ActivityEvent { id: string; action: string; actor: string | null; detail: Record<string, unknown>; at: string }
-export interface AuditRow extends ScanRow { failures: number; to_review: number; best_practice: number }
+/** The screen reader results of one audit (ADR 0037); null when the audit has none. */
+export interface AuditScreenReader { problems: number; to_review: number; pages_failed: number }
+export interface AuditRow extends ScanRow { failures: number; to_review: number; best_practice: number; screen_reader?: AuditScreenReader | null }
 export interface AuditsResponse { total: number; scans: AuditRow[] }
 
 export const ROLE_LABEL: Record<ProjectRole, string> = { manager: "Manager", contributor: "Contributor", viewer: "Viewer" };
@@ -122,6 +130,8 @@ export interface AuditPreview {
   balance: { unlimited: boolean; limit: number | null; used: number; left: number | null; left_after: number | null };
   skipped: Array<{ id: string; url: string | null; reason: string }>; skipped_count: number;
   problems: Array<{ code: string; detail: string }>;
+  /** What the audit does about signing in (ADR 0036). */
+  sign_in?: "none" | "off" | "ready" | "paused" | "not_available";
   page_list: Array<{ id?: string; url: string; title: string | null }>;
 }
 
@@ -170,3 +180,28 @@ export interface Schedule {
 export const FREQUENCY_LABEL = { daily: "Every day", weekly: "Every week", monthly: "Every month" } as const;
 
 export const TYPE_LABEL = { website: "A website", documents: "Documents" } as const;
+
+/** The test-account login of a project (ADR 0036). The server never sends the username or the password: only a masked hint. */
+export interface LoginInfo {
+  login_url: string;
+  username_hint: string;
+  username_selector: string | null;
+  password_selector: string | null;
+  submit_selector: string | null;
+  success_selector: string | null;
+  screenshots: boolean;
+  enabled: boolean;
+  status: "UNTESTED" | "WORKING" | "FAILING";
+  consecutive_failures: number;
+  testing: boolean;
+  usable: boolean;
+  paused: boolean;
+  last_test_at: string | null;
+  last_test_ok: boolean | null;
+  last_test_code: string | null;
+  last_test_detail: string | null;
+  last_landed_path: string | null;
+  last_used_at: string | null;
+  message: string | null;
+}
+export interface LoginResponse { login: LoginInfo | null; site: string | null; domain_verified: boolean; lock_after: number }

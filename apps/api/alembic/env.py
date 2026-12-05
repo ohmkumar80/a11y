@@ -8,7 +8,7 @@ from alembic import context
 
 target_metadata = Base.metadata
 
-# Tables the Projects feature (migrations 0028 to 0035) reads and writes with SQL, so they have no ORM class. Alembic would
+# Tables the Projects feature (migrations 0028 to 0036) reads and writes with SQL, so they have no ORM class. Alembic would
 # otherwise report them as tables to drop. The foreign keys that point at them from tables that do have a class are skipped
 # for the same reason. A column change on any of them still needs a migration; there is just no model to compare against.
 _SQL_ONLY_TABLES = {
@@ -22,6 +22,7 @@ _SQL_ONLY_TABLES = {
     "project_issue_events",
     "project_share_links",
     "project_schedules",
+    "project_logins",
 }
 _SQL_ONLY_FKS = {
     "documents_project_id_fkey",

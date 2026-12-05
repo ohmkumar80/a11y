@@ -15,3 +15,12 @@ __pycache__/
 .DS_Store
 *.tsbuildinfo
 next-env.d.ts
+
+# local state for scripts/push-to-admin (server ids)
+.push-state.json
+
+# local output of the nightly checks
+.lighthouseci/
+results/
+trivy-cache/
+zap/

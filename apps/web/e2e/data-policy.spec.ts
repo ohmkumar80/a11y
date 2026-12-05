@@ -86,7 +86,7 @@ test("members cannot open it, and the organisation page and upload page link to 
   const admin = await page.context().newPage();
   await mockApi(admin, "COMPANY_ADMIN");
   await admin.goto("/org");
-  await admin.getByRole("link", { name: "Manage your data policy" }).click();
+  await admin.getByRole("navigation", { name: "Organisation settings" }).getByRole("link", { name: "Data policy" }).click();
   await expect(admin).toHaveURL(/\/org\/data-policy$/);
   await admin.goto("/workspace/documents");
   await expect(admin.getByRole("link", { name: "Your data policy" })).toHaveAttribute("href", "/org/data-policy");

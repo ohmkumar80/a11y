@@ -26,6 +26,7 @@ from .data import (
     _crit,
     shot_fields,
 )
+from .sr_section import ScreenReaderSection, load_section
 
 MAX_ISSUES = 150
 MAX_PAGES_LISTED = 25
@@ -74,6 +75,7 @@ class ChangeSince(BaseModel):
 
 
 class ProjectReportData(BaseModel):
+    screen_reader: ScreenReaderSection | None = None
     organization: str
     project_name: str
     title: str
@@ -531,4 +533,5 @@ async def load_project_report(db: AsyncSession, rep, *, organization: str) -> Pr
         narrative=[],
     )
     d.narrative = build_narrative(d)
+    d.screen_reader = await load_section(db, ids, standard_id, pages_audited=len(results))
     return d

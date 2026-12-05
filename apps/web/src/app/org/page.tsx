@@ -10,6 +10,7 @@ import { SecurityPanel } from "@/components/mfa/SecurityPanel";
 import { PlanPanel } from "@/components/PlanPanel";
 import { get, post, type User } from "@/lib/api";
 import type { Subscription } from "@/lib/billing";
+import { ORG_SECTIONS } from "@/lib/orgSettings";
 
 const ROLE_LABEL = { COMPANY_ADMIN: "Administrator", STANDARD_USER: "Member", SUPER_ADMIN: "Super admin", REVIEWER: "Reviewer" } as const;
 
@@ -77,25 +78,16 @@ function OrgContent({ name }: { name: string }) {
   return (
     <Page title="Organisation" intro={name}>
       {sub ? <PlanPanel sub={sub} onChanged={() => void load()} /> : <p role="status">{failed ? "We could not load your plan. Refresh the page to try again." : "Loading your plan."}</p>}
-      <section aria-labelledby="enterprise-security" className="flex flex-col gap-2">
-        <h2 id="enterprise-security" className="text-xl font-bold">Security: your own storage and AI</h2>
-        <p>Keep your files in your own bucket and use your own AI models, with a record of every change. <NextLink href="/org/security" className="underline">Open security settings</NextLink>.</p>
-      </section>
-      <section aria-labelledby="ai-usage" className="flex flex-col gap-2">
-        <h2 id="ai-usage" className="text-xl font-bold">AI usage</h2>
-        <p>See how much AI your organisation has used, for what, and how far each AI tool is into its monthly limit. <NextLink href="/org/ai-usage" className="underline">Open AI usage</NextLink>.</p>
-      </section>
-      <section aria-labelledby="privacy" className="flex flex-col gap-2">
-        <h2 id="privacy" className="text-xl font-bold">Data policy</h2>
-        <p>Choose how long your documents are kept, where they are stored, whether our team may open files you ask them to check, and whether AI may process them. <NextLink href="/org/data-policy" className="underline">Manage your data policy</NextLink>.</p>
-      </section>
-      <section aria-labelledby="ai" className="flex flex-col gap-2">
-        <h2 id="ai" className="text-xl font-bold">AI provider</h2>
-        <p>On the Enterprise plan you can use your own AI accounts. <NextLink href="/org/security/models" className="underline">Manage your own AI models</NextLink>, or the <NextLink href="/org/ai" className="underline">older provider list</NextLink>.</p>
-      </section>
-      <section aria-labelledby="api" className="flex flex-col gap-2">
-        <h2 id="api" className="text-xl font-bold">API access</h2>
-        <p>Let your own systems start scans and read results. <NextLink href="/org/api" className="underline">Manage API keys</NextLink> or <NextLink href="/org/webhooks" className="underline">manage webhooks</NextLink>, which tell your system when a scan or report finishes.</p>
+      <section aria-labelledby="areas" className="flex flex-col gap-3">
+        <h2 id="areas" className="text-xl font-bold">Settings</h2>
+        <ul className="grid list-none gap-4 p-0 md:grid-cols-2">
+          {ORG_SECTIONS.filter((s) => s.href !== "/org").map((s) => (
+            <li key={s.href} className="flex flex-col gap-1 border border-border p-4">
+              <NextLink href={s.href} className="text-lg font-bold underline">{s.label}</NextLink>
+              <p className="text-fg-muted">{s.blurb}</p>
+            </li>
+          ))}
+        </ul>
       </section>
       <section aria-labelledby="security" className="flex flex-col gap-2">
         <h2 id="security" className="text-xl font-bold">Your security</h2>

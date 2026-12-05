@@ -81,7 +81,6 @@ export default function SecurityPage() {
     <RequireAuth requiredRole="COMPANY_ADMIN">
       {() => (
         <Page title="Security" intro="Keep your files and your AI in your own accounts, and see every change made to these settings.">
-          <p><NextLink href="/org" className="underline">Back to your organisation</NextLink></p>
           <Content />
         </Page>
       )}

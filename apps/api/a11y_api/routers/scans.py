@@ -201,6 +201,9 @@ def _scan_json(r) -> dict:
         "findings_count": r.findings_count,
         "created_at": r.created_at,
         "project_id": str(r.project_id) if getattr(r, "project_id", None) else None,
+        "authenticated": bool(
+            getattr(r, "authenticated", False)
+        ),  # signed in with the project's test account (ADR 0036)
         "started_at": r.started_at,
         "finished_at": r.finished_at,
     }

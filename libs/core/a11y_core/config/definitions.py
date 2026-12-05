@@ -67,6 +67,10 @@ AI_TASKS: dict[str, tuple[str, ...]] = {
     "vpat_narrative": ("text",),
     "focus_anomaly": ("text",),
     "doc_layout": ("vision",),
+    # Checks one suspected screen reader problem against a picture of the element (ADR 0037). Customer page content.
+    "sr_verify": ("vision",),
+    # Summarises what changed between two screen reader audits (ADR 0037). Customer page content.
+    "sr_diff_summary": ("text",),
     # Drafts for the guided document fix (ADR 0026): a title, a language, slide titles, and alternative text written from the
     # words around an image when no vision model is available. Alternative text from the picture itself uses `alt_text`.
     "doc_fix_suggest": ("text",),
@@ -563,6 +567,13 @@ class ScanEngines(BaseModel):
         5000, ge=800, le=12000, description="Tallest part of a page to save, in pixels"
     )
     screenshot_quality: int = Field(60, ge=30, le=90, description="JPEG quality (higher = bigger)")
+    screen_reader: bool = Field(
+        True,
+        description="Record what a virtual screen reader says on each page and check it (ADR 0037)",
+    )
+    screen_reader_pages: int = Field(
+        25, ge=0, le=500, description="Most pages per scan that get a screen reader reading"
+    )
 
     @model_validator(mode="after")
     def _one_engine(self):

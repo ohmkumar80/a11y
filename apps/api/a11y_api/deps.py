@@ -55,14 +55,19 @@ async def require_reviewer(request: Request) -> Principal:
     return p
 
 
-async def ensure_flag(name: str, p: Principal) -> None:
-    """Refuse cleanly when an administrator has switched a feature off for this organisation or its plan."""
+async def flag_on(name: str, p: Principal) -> bool:
+    """Whether a feature is on for this organisation and its plan, for parts of a screen that simply leave it out when it is off."""
     from a11y_core import billing, flags  # noqa: PLC0415
     from a11y_core.db import tenant_session  # noqa: PLC0415
 
     async with tenant_session(p.org_id) as db:
         plan_id = (await billing.load_subscription(db)).plan_id
-    if not await flags.enabled(name, org_id=p.org_id, plan_id=plan_id):
+    return await flags.enabled(name, org_id=p.org_id, plan_id=plan_id)
+
+
+async def ensure_flag(name: str, p: Principal) -> None:
+    """Refuse cleanly when an administrator has switched a feature off for this organisation or its plan."""
+    if not await flag_on(name, p):
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
             detail={

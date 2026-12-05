@@ -103,6 +103,8 @@ export function AuditsTab({ project, chosen }: { project: Project; chosen: strin
   if (error) return <StatusMessage>{error.detail}</StatusMessage>;
   if (!data) return <p role="status">Loading audits.</p>;
   const canAdd = project.role === "manager" || project.role === "contributor";
+  // The column appears only when at least one audit has a screen reader reading, so a plan or an old project without it shows no empty column.
+  const showSr = data.scans.some((s) => s.screen_reader);
   return (
     <div className="flex flex-col gap-6">
       <Section id="audits-h" title="Audits" intro={canAdd ? "Choose pages on the Pages tab and audit them, or run a quick check from the workspace and choose “Save to project” on its results." : "Audits that were saved to this project."}>
@@ -113,15 +115,25 @@ export function AuditsTab({ project, chosen }: { project: Project; chosen: strin
           <div className="relative overflow-x-auto">
             <table className="w-full min-w-[40rem] border-collapse text-left">
               <caption className="a11y-sr-only">Audits in {project.name}, newest first</caption>
-              <thead><tr><th scope="col" className={th}>Address</th><th scope="col" className={th}>Status</th><th scope="col" className={th}>Pages</th><th scope="col" className={th}>Failures</th><th scope="col" className={th}>To review and best practice</th><th scope="col" className={th}>Started</th><th scope="col" className={th}>Fix</th></tr></thead>
+              <thead><tr><th scope="col" className={th}>Address</th><th scope="col" className={th}>Status</th><th scope="col" className={th}>Pages</th><th scope="col" className={th}>Failures</th><th scope="col" className={th}>To review and best practice</th>{showSr && <th scope="col" className={th}>Screen reader simulation</th>}<th scope="col" className={th}>Started</th><th scope="col" className={th}>Fix</th></tr></thead>
               <tbody>
                 {data.scans.map((s) => (
                   <tr key={s.id}>
                     <th scope="row" className={`${td} font-normal [overflow-wrap:anywhere]`}><NextLink href={`/workspace/scan?id=${s.id}`} className="font-bold underline underline-offset-4 hover:text-accent">{s.mode === "pages" ? `${s.max_pages} chosen ${s.max_pages === 1 ? "page" : "pages"}` : s.url}</NextLink>{s.mode === "pages" && s.url ? <span className="block text-sm text-fg-muted">starting with {s.url}</span> : null}</th>
-                    <td className={td}>{STATUS_LABEL[s.status]}</td>
+                    <td className={td}>{STATUS_LABEL[s.status]}{s.authenticated && <span className="block text-sm text-fg-muted">Signed in</span>}</td>
                     <td className={td}>{s.mode === "pages" ? `${s.pages_scanned} of ${s.max_pages}` : s.pages_scanned}</td>
                     <td className={td}>{s.status === "SUCCEEDED" ? s.failures : "Not available"}</td>
                     <td className={td}>{s.status === "SUCCEEDED" ? s.to_review + s.best_practice : "Not available"}</td>
+                    {showSr && (
+                      <td className={td}>
+                        {s.screen_reader ? (
+                          <>
+                            {s.screen_reader.problems} {s.screen_reader.problems === 1 ? "problem" : "problems"}, {s.screen_reader.to_review} to review
+                            {s.screen_reader.pages_failed > 0 && <span className="block text-sm text-fg-muted">{s.screen_reader.pages_failed} {s.screen_reader.pages_failed === 1 ? "page" : "pages"} not read</span>}
+                          </>
+                        ) : "Not available"}
+                      </td>
+                    )}
                     <td className={td}>{formatDate(s.created_at)}</td>
                     <td className={td}>{s.status === "SUCCEEDED" && s.failures + s.to_review > 0 ? <NextLink href={`/workspace/scan/workbench?id=${s.id}`} className="underline underline-offset-4 hover:text-accent">Fix Workbench<span className="a11y-sr-only"> for the audit started {formatDate(s.created_at)}</span></NextLink> : "Not available"}</td>
                   </tr>

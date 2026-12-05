@@ -300,11 +300,51 @@ export async function mockShare(page: Page) {
         { title: "Buttons need a name", rule: "button-name", criteria: ["WCAG 4.1.2"], severity: "serious", status: "accepted_risk", pages_now: 3, first_seen_at: "2026-11-10T00:00:00Z", last_seen_at: "2026-11-26T00:00:00Z" },
       ],
       reports: [{ id: "pr1", kind: "project_pdf", standard: "WCAG_2_2_AA", created_at: "2026-11-27T01:00:00Z", size_bytes: 120000, pages: 12 }],
+      screen_reader: {
+        label: "automated screen reader simulation", pages_read: 11, pages_failed: 1, pages_cut_short: 0, problems: 3,
+        note: "Made by a virtual screen reader that follows the page's accessibility information, with an AI check on the doubtful items. It is not a test with NVDA, JAWS, VoiceOver or TalkBack. Only problems that were confirmed are listed.",
+        by_kind: [
+          { title: "A control or image is spoken with no name", severity: "serious", criteria: ["WCAG 4.1.2"], places: 2, pages: 7, page_urls: ["https://example.com/", "https://example.com/shop"], pages_more: 5 },
+          { title: "The spoken order differs from the visual order", severity: "moderate", criteria: ["WCAG 1.3.2", "WCAG 2.4.3"], places: 1, pages: 1, page_urls: ["https://example.com/checkout"], pages_more: 0 },
+        ],
+      },
       disclaimer: "Automated tests cover only part of WCAG. This is not a statement of conformance.",
     } });
   });
   await page.route("**/api/share/*/reports/*", (r) => { calls.push("share download"); return r.fulfill({ status: 200, body: "%PDF-1.7 fake", headers: { "content-type": "application/pdf", "content-disposition": 'attachment; filename="a11y-example.com-2026-11-27.pdf"' } }); });
   return { calls, links };
+}
+
+
+/** The test-account login of a project (ADR 0036): a stateful fake. It never sends a username or password back, like the real thing. */
+export async function mockLogin(page: Page, start: "none" | "working" | "paused" = "none") {
+  const calls: string[] = [];
+  const bodies: Array<Record<string, unknown>> = [];
+  let polls = 0;
+  const base = { login_url: "https://example.com/login", username_hint: "qa•••@example.com", username_selector: null, password_selector: null, submit_selector: null, success_selector: null, screenshots: false, enabled: true, consecutive_failures: 0, testing: false, usable: true, paused: false, last_test_at: null, last_test_ok: null, last_test_code: null, last_test_detail: null, last_landed_path: null, last_used_at: null, message: null };
+  let login: Record<string, unknown> | null = start === "none" ? null
+    : start === "working" ? { ...base, status: "WORKING", last_test_ok: true, last_test_at: "2026-12-03T09:00:00Z", last_landed_path: "/account" }
+    : { ...base, status: "FAILING", consecutive_failures: 3, usable: false, paused: true, last_test_ok: false, last_test_code: "login_rejected", last_test_at: "2026-12-03T09:00:00Z", message: "The site did not accept the username and password, or the page still looks like a sign-in page afterwards." };
+  await page.route(/\/api\/projects\/[0-9a-f-]{36}\/login$/, (r) => {
+    const m = r.request().method();
+    if (m === "PUT") {
+      const b = r.request().postDataJSON() as Record<string, unknown>;
+      bodies.push(b); calls.push("save");
+      if (b.current_password !== "correct horse battery") return r.fulfill({ status: 422, json: { detail: "That password is not right.", field: "current_password" } });
+      login = { ...base, ...(login ?? {}), login_url: b.login_url, screenshots: b.screenshots, enabled: b.enabled, status: "UNTESTED", last_test_ok: null, message: null };
+      return r.fulfill({ json: { login } });
+    }
+    if (m === "PATCH") { calls.push("switch"); login = { ...login!, enabled: (r.request().postDataJSON() as { enabled: boolean }).enabled }; return r.fulfill({ json: { login } }); }
+    if (login && login.testing && ++polls >= 2) login = { ...login, testing: false, status: "WORKING", last_test_ok: true, last_test_at: "2026-12-04T09:00:00Z", last_landed_path: "/account" };
+    return r.fulfill({ json: { login, site: "example.com", domain_verified: true, lock_after: 3 } });
+  });
+  await page.route(/\/api\/projects\/[0-9a-f-]{36}\/login\/test$/, (r) => { calls.push("test"); polls = 0; login = { ...login!, testing: true }; return r.fulfill({ status: 202, json: { testing: true, site: "example.com" } }); });
+  await page.route(/\/api\/projects\/[0-9a-f-]{36}\/login\/remove$/, (r) => {
+    const b = r.request().postDataJSON() as { current_password: string };
+    if (b.current_password !== "correct horse battery") return r.fulfill({ status: 422, json: { detail: "That password is not right.", field: "current_password" } });
+    calls.push("remove"); login = null; return r.fulfill({ json: { removed: true } });
+  });
+  return { calls, bodies };
 }
 
 
@@ -415,9 +455,17 @@ export async function mockProjects(page: Page, role: Exclude<Role, "ANON" | "SUP
     trend: [{ audit_id: "a0", finished_at: "2026-11-20T01:00:00Z", pages: 10, violations: 12 }, { audit_id: "a1", finished_at: "2026-11-27T01:00:00Z", pages: 12, violations: 8 }],
     top_issues: [{ cluster_key: "k1", rule: "image-alt", title: "Images need a text alternative", occurrences: 40, pages: 12, severity: "critical" }, { cluster_key: "k2", rule: "button-name", title: "Buttons need a name", occurrences: 6, pages: 3, severity: "serious" }],
     next_step: { code: "verify_domain", text: "Confirm that you own example.com. After that, larger crawls of this site are allowed." },
+    screen_reader: {
+      audit_id: "11111111-aaaa-4bbb-8ccc-111111111111", label: "automated screen reader simulation", pages_read: 11, pages_failed: 1, pages_cut_short: 0,
+      counts: { problems: 3, to_review: 2, dismissed: 1 },
+      by_kind: [
+        { title: "A control or image is spoken with no name", severity: "serious", criteria: ["WCAG 4.1.2"], places: 2, pages: 7 },
+        { title: "The spoken order differs from the visual order", severity: "moderate", criteria: ["WCAG 1.3.2", "WCAG 2.4.3"], places: 1, pages: 1 },
+      ],
+    },
   } }));
   await page.route("**/api/projects/*/audits?*", (r) => r.fulfill({ json: { total: 2, scans: [
-    { id: "11111111-aaaa-4bbb-8ccc-111111111111", url: "https://example.com/", mode: "single", max_pages: 1, standards: ["WCAG_2_2_AA"], status: "SUCCEEDED", error_code: null, error_detail: null, pages_scanned: 1, findings_count: 539, failures: 37, to_review: 494, best_practice: 8, created_at: "2026-11-27T01:00:00Z", started_at: null, finished_at: null, project_id: PROJECT_ID },
+    { id: "11111111-aaaa-4bbb-8ccc-111111111111", url: "https://example.com/", mode: "single", max_pages: 1, standards: ["WCAG_2_2_AA"], status: "SUCCEEDED", error_code: null, error_detail: null, pages_scanned: 1, findings_count: 539, failures: 37, to_review: 494, best_practice: 8, screen_reader: { problems: 3, to_review: 2, pages_failed: 1 }, created_at: "2026-11-27T01:00:00Z", started_at: null, finished_at: null, project_id: PROJECT_ID },
     { id: "22222222-aaaa-4bbb-8ccc-222222222222", url: "https://example.com/pricing", mode: "single", max_pages: 1, standards: ["WCAG_2_2_AA"], status: "RUNNING", error_code: null, error_detail: null, pages_scanned: 0, findings_count: 0, failures: 0, to_review: 0, best_practice: 0, created_at: "2026-11-28T01:00:00Z", started_at: null, finished_at: null, project_id: PROJECT_ID },
   ] } }));
   await page.route("**/api/projects/*/members", (r) => {
@@ -453,5 +501,6 @@ export async function mockProjects(page: Page, role: Exclude<Role, "ANON" | "SUP
   const shareMock = await mockShare(page);
   const scheduleMock = await mockSchedules(page, role);
   const docsMock = await mockDocumentsProject(page, role);
-  return { calls, projects, pageMock, auditMock, reportMock, issueMock, shareMock, scheduleMock, docsMock };
+  const loginMock = await mockLogin(page);
+  return { calls, projects, pageMock, auditMock, reportMock, issueMock, shareMock, scheduleMock, docsMock, loginMock };
 }

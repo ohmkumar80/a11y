@@ -19,6 +19,7 @@ from sqlalchemy import (
     Index,
     Integer,
     Numeric,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -441,6 +442,8 @@ class ScanJob(Base):
     parent_scan_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("scan_jobs.id", ondelete="SET NULL")
     )
+    # The audit signed in with the project's test account (ADR 0036).
+    authenticated: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     credits_charged: Mapped[int | None] = mapped_column(Integer)
     issues_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     schedule_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
@@ -492,6 +495,110 @@ class PageScreenshot(Base):
     page_height: Mapped[int] = mapped_column(Integer)
     truncated: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     size_bytes: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PageReading(Base):
+    """What a virtual screen reader said on one scanned page, with the browser's accessibility tree (ADR 0037). Tier 1 evidence:
+    a simulation, labelled as one. Written once, never edited."""
+
+    __tablename__ = "page_readings"
+    __table_args__ = (
+        UniqueConstraint("page_id", name="uq_reading_page"),
+        CheckConstraint("status IN ('OK', 'FAILED')", name="ck_reading_status"),
+        Index("ix_page_readings_scan", "scan_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), index=True
+    )
+    scan_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("scan_jobs.id", ondelete="CASCADE"))
+    page_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("scan_pages.id", ondelete="CASCADE"))
+    status: Mapped[str] = mapped_column(String(8))  # OK | FAILED
+    error_code: Mapped[str | None] = mapped_column(String(40))
+    tier: Mapped[int] = mapped_column(SmallInteger, server_default="1")
+    label: Mapped[str] = mapped_column(String(80))
+    reader_name: Mapped[str | None] = mapped_column(String(60))
+    reader_version: Mapped[str | None] = mapped_column(String(20))
+    steps: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'::jsonb"), deferred=True)
+    step_count: Mapped[int] = mapped_column(Integer, server_default="0")
+    tree: Mapped[str | None] = mapped_column(Text, deferred=True)
+    truncated: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    reason: Mapped[str | None] = mapped_column(String(20))
+    duration_ms: Mapped[int] = mapped_column(Integer, server_default="0")
+    counts: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    capped: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ReadingAnomaly(Base):
+    """One suspect found by the checks by code on a reading. The AI verdict and a person's review are added to the same row;
+    the finding itself (type, element, message) never changes."""
+
+    __tablename__ = "reading_anomalies"
+    __table_args__ = (
+        UniqueConstraint("reading_id", "key", name="uq_anomaly_reading_key"),
+        CheckConstraint(
+            "type IN ('unnamed_control', 'generic_name', 'file_name_as_name', 'name_mismatch', 'visible_not_spoken', 'order_mismatch')",
+            name="ck_anomaly_type",
+        ),
+        CheckConstraint(
+            "severity IN ('critical', 'serious', 'moderate', 'minor')", name="ck_anomaly_severity"
+        ),
+        CheckConstraint(
+            "ai_status IN ('pending', 'checked', 'unavailable', 'skipped')",
+            name="ck_anomaly_ai_status",
+        ),
+        CheckConstraint(
+            "ai_verdict IS NULL OR ai_verdict IN ('confirmed', 'not_a_problem', 'unsure')",
+            name="ck_anomaly_ai_verdict",
+        ),
+        CheckConstraint(
+            "review_status IN ('none', 'needed', 'confirmed', 'dismissed')",
+            name="ck_anomaly_review",
+        ),
+        Index("ix_reading_anomalies_scan", "scan_id", "type"),
+        Index("ix_reading_anomalies_review", "organization_id", "review_status"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), index=True
+    )
+    scan_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("scan_jobs.id", ondelete="CASCADE"))
+    page_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("scan_pages.id", ondelete="CASCADE"))
+    reading_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("page_readings.id", ondelete="CASCADE")
+    )
+    key: Mapped[str] = mapped_column(String(16))
+    type: Mapped[str] = mapped_column(String(24))
+    severity: Mapped[str] = mapped_column(String(10))
+    sc: Mapped[list[str]] = mapped_column(ARRAY(String), server_default=text("'{}'"))
+    xpath: Mapped[str] = mapped_column(Text)
+    tag: Mapped[str | None] = mapped_column(String(40))
+    rect: Mapped[dict | None] = mapped_column(JSONB)
+    step_index: Mapped[int | None] = mapped_column(Integer)
+    message: Mapped[str] = mapped_column(Text)
+    spoken: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    shown: Mapped[str | None] = mapped_column(Text)
+    detail: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    aria: Mapped[str | None] = mapped_column(Text)
+    crop: Mapped[bytes | None] = mapped_column(deferred=True)
+    ai_status: Mapped[str] = mapped_column(String(12), server_default="pending")
+    ai_verdict: Mapped[str | None] = mapped_column(String(14))
+    ai_confidence: Mapped[float | None] = mapped_column(Numeric(3, 2))
+    ai_reason: Mapped[str | None] = mapped_column(Text)
+    ai_suggestion: Mapped[str | None] = mapped_column(Text)
+    ai_model: Mapped[str | None] = mapped_column(String(80))
+    ai_unavailable_reason: Mapped[str | None] = mapped_column(String(40))
+    ai_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    review_status: Mapped[str] = mapped_column(String(12), server_default="none")
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    review_note: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="3" skipped="0" tests="5" time="12.3">
+<testcase classname="tests.test_auth" name="test_login_ok" time="0.2"/>
+<testcase classname="tests.test_projects" name="test_create_project" time="0.4"><failure message="assert 500 == 201">tests/test_projects.py:41: AssertionError
+assert 500 == 201</failure></testcase>
+<testcase classname="tests.test_notifications" name="test_send_digest" time="0.3"><failure message="TimeoutError">TimeoutError</failure></testcase>
+<testcase classname="tests.test_rls_isolation" name="test_org_b_cannot_read_org_a_scans" time="0.5"><failure message="assert 1 == 0">org B saw 1 row from org A</failure></testcase>
+<testcase classname="tests.test_legal" name="test_terms" time="0.1"/>
+</testsuite></testsuites>

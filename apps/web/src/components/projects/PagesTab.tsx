@@ -353,14 +353,17 @@ function AuditDialog({ project, ids, isOpen, onOpenChange }: { project: Project;
   const [preview, setPreview] = useState<AuditPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const [asVisitor, setAsVisitor] = useState(false);
   useEffect(() => {
     if (!isOpen) return;
-    setPreview(null); setError(null);
+    setPreview(null); setError(null); setAsVisitor(false);
     let live = true;
     void post<AuditPreview>(`/projects/${project.id}/audits/preview`, { page_ids: ids }).then((r) => { if (!live) return; if (r.ok) setPreview(r.data); else setError(r.problem.detail); });
     return () => { live = false; };
   }, [isOpen, project.id, ids]);
   const b = preview?.balance;
+  const signIn = preview?.sign_in ?? "none";
+  const blocked = (signIn === "paused" || signIn === "not_available") && !asVisitor;
   return (
     <Dialog title="Audit the chosen pages" isOpen={isOpen} onOpenChange={onOpenChange}>
       <div className="flex flex-col gap-3">
@@ -386,11 +389,18 @@ function AuditDialog({ project, ids, isOpen, onOpenChange }: { project: Project;
                 <ul className="list-disc pl-5">{preview.problems.map((x) => <li key={x.code}>{x.detail}{x.code === "not_enough_credits" && <> <NextLink href="/org" className="underline">See your plan</NextLink>.</>}</li>)}</ul>
               </div>
             )}
+            {signIn === "ready" && <p><span className="font-semibold">Signed in.</span> The audit signs in with this project&apos;s test account first, then opens only the chosen pages.</p>}
+            {(signIn === "paused" || signIn === "not_available") && (
+              <div role="alert" className="border-2 border-danger bg-danger-bg p-3 text-danger-fg">
+                {signIn === "paused" ? "This project's login is paused because signing in failed three times in a row. Test it in Settings, or audit as a visitor." : "Signed-in audits are not available for your account at the moment. You can audit as a visitor."}
+              </div>
+            )}
+            {signIn !== "none" && signIn !== "off" && <Checkbox label="Audit as a visitor instead (do not sign in)" isSelected={asVisitor} onChange={setAsVisitor} />}
             <p className="text-sm">Checked against: {preview.standards.map((x) => x.replace(/_/g, " ")).join(", ")}. You can change the project&apos;s standards in its settings.</p>
             <div>
-              <Button isDisabled={!preview.can_start} isPending={starting} pendingLabel="Starting the audit" onPress={async () => {
+              <Button isDisabled={!preview.can_start || blocked} isPending={starting} pendingLabel="Starting the audit" onPress={async () => {
                 setStarting(true); setError(null);
-                const r = await post<{ id: string }>(`/projects/${project.id}/audits`, { page_ids: ids });
+                const r = await post<{ id: string }>(`/projects/${project.id}/audits`, { page_ids: ids, ...(signIn !== "none" && signIn !== "off" ? { signed_in: asVisitor ? false : signIn === "ready" ? true : undefined } : {}) });
                 setStarting(false);
                 if (r.ok) router.push(`/workspace/scan?id=${r.data.id}`); else setError(r.problem.detail);
               }}>Start audit of {preview.pages} {preview.pages === 1 ? "page" : "pages"}</Button>

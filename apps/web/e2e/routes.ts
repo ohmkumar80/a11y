@@ -15,6 +15,7 @@ export const ROUTES: Array<{ path: string; roles: Role[] }> = [
   { path: "/help", roles: ["ANON", "STANDARD_USER"] },
   { path: "/developers", roles: ["ANON", "COMPANY_ADMIN"] },
   { path: "/accessibility", roles: ["ANON"] },
+  { path: "/release-notes", roles: ["ANON", "COMPANY_ADMIN"] },
   { path: "/share?v=1#a11yshare_22222222222242228222222222222222_0123456789abcdefghijklmnopqrstuvwxyzABCDEF", roles: ["ANON", "COMPANY_ADMIN"] }, // a read-only share link
   { path: "/workspace", roles: ["COMPANY_ADMIN", "STANDARD_USER"] },
   { path: "/workspace/scan?id=11111111-aaaa-4bbb-8ccc-111111111111", roles: ["COMPANY_ADMIN", "STANDARD_USER"] },
