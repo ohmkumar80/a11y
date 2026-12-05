@@ -6,6 +6,7 @@ Tier 1 evidence: every response says so (``label``), because a reading is a simu
 import uuid
 from typing import Literal
 
+from a11y_core import sr_diff
 from a11y_core.db import tenant_session
 from a11y_core.models import AuditLog
 from a11y_core.sr_verify import outcome
@@ -87,6 +88,60 @@ async def readings(scan_id: uuid.UUID, p: Principal = Depends(current_principal)
             for r in rows
         ]
     }
+
+
+@router.get("/{scan_id}/readings/diff")
+async def readings_diff(
+    scan_id: uuid.UUID,
+    against: uuid.UUID | None = Query(
+        None,
+        description="The earlier audit to compare with. Default: the previous audit of the same site in the project.",
+    ),
+    summary: bool = Query(
+        False,
+        description="Also write a short summary with an AI model, if the organisation's policy allows",
+    ),
+    p: Principal = Depends(current_principal),
+):
+    """What changed for screen reader users since an earlier audit: phrases newly spoken or no longer spoken, and problems that are new or
+    fixed, page by page (pages match by address). The comparison is made by code; the summary is optional and never changes the numbers."""
+    await ensure_flag("screen_reader_audit", p)
+    await ensure_scan_visible(p, scan_id)
+    if against is not None:
+        await ensure_scan_visible(p, against)
+    async with tenant_session(p.org_id) as db:
+        cur = (
+            await db.execute(
+                text("SELECT project_id, start_url, created_at FROM scan_jobs WHERE id=:i"),
+                {"i": scan_id},
+            )
+        ).first()
+        if against is None:
+            against = (
+                await db.execute(
+                    text(
+                        "SELECT j.id FROM scan_jobs j WHERE j.project_id IS NOT DISTINCT FROM :p AND j.start_url=:u AND j.id <> :i "
+                        "AND j.created_at < :c AND j.status='SUCCEEDED' AND EXISTS (SELECT 1 FROM page_readings r WHERE r.scan_id = j.id) "
+                        "ORDER BY j.created_at DESC LIMIT 1"
+                    ),
+                    {"p": cur.project_id, "u": cur.start_url, "i": scan_id, "c": cur.created_at},
+                )
+            ).scalar()
+            if against is None:
+                raise problem(
+                    404,
+                    "There is no earlier audit of this site with a screen reader reading to compare with.",
+                )
+        new_pages = await sr_diff.load_pages(db, scan_id)
+        old_pages = await sr_diff.load_pages(db, against)
+    out = {
+        "against": str(against),
+        "label": "automated screen reader simulation",
+        **sr_diff.diff_readings(old_pages, new_pages),
+    }
+    if summary:
+        out["summary"] = await sr_diff.summarize(p.org_id, scan_id, out)
+    return out
 
 
 @router.get("/{scan_id}/pages/{page_id}/reading")

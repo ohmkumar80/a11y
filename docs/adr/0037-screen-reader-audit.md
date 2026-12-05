@@ -38,6 +38,10 @@ Every screen reader result carries the tier that produced it. The report never s
    organisation's own models are used first when it has them. Signed-in pages are sent only if the project allows pictures of signed-in pages. The same suspect on many pages (a header, a footer) is asked about once and the answer is copied to the others, at most 60 questions an audit, and every call is metered in AIUsage under the task `sr_verify` (shown in the AI costs screens).
 6. **Report (US-390).** A "Screen reader audit" section in the consolidated report maps results to success criteria and is labelled **automated screen reader simulation**, with the evidence tier, the confidence, the spoken excerpt and a picture of the element.
 
+7. **Change between audits (US-396).** Every audit keeps its readings (written once), so a later audit can be compared with an earlier one: `GET /scans/{id}/readings/diff` lists, page by page (pages match by address),
+   the phrases newly spoken or no longer spoken and the problems that are new or fixed. The comparison is made by code. An optional short summary (`summary=true`) is written by a text model (gateway task `sr_diff_summary`, `customer_document`
+   data class, so the data policy applies) from those differences only; it never changes the numbers and the comparison works without it.
+
 ### What this does not claim
 - It is not a test with NVDA, JAWS, VoiceOver or TalkBack. A virtual screen reader follows the accessibility tree and the specifications; it does not reproduce the quirks of a real program,
   browse mode against focus mode, verbosity settings or the browser's own bugs.

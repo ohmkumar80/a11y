@@ -30,6 +30,7 @@ TASK_NAMES = {
     "focus_anomaly": "Keyboard focus checks",
     "ad_script": "Audio description scripts",
     "sr_verify": "Screen reader checks",
+    "sr_diff_summary": "Screen reader change summaries",
 }
 
 

@@ -44,7 +44,7 @@ const KIND_NAME: Record<Kind, string> = { text: "Text", image: "Image", audio: "
 const TASK_LABEL: Record<string, string> = {
   code_fix: "Code fixes", code_fix_escalate: "Harder code fixes", code_fix_validate: "Checking code fixes", vision_audit: "Looking at screenshots",
   alt_text: "Picture descriptions", mathml: "Maths", ad_script: "Audio description scripts", vpat_narrative: "Report wording",
-  focus_anomaly: "Keyboard focus checks", doc_layout: "Document layout", doc_fix_suggest: "Document fix suggestions", sr_verify: "Screen reader checks",
+  focus_anomaly: "Keyboard focus checks", doc_layout: "Document layout", doc_fix_suggest: "Document fix suggestions", sr_verify: "Screen reader checks", sr_diff_summary: "Screen reader change summaries",
 };
 const NEEDS_ADDRESS = new Set(["openai_compatible", "azure_openai", "anthropic"]);
 const HAS_STYLE = new Set(["openai", "azure_openai", "openai_compatible"]);
