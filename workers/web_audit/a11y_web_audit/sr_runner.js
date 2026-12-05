@@ -34,6 +34,18 @@
     } catch (_) { return null; }
   };
   const squash = (s) => (s || "").replace(/\s+/g, " ").trim();
+  // An element that is, or sits inside, a position:fixed box (a chat launcher, a cookie bar, a back-to-top button) stays where it is
+  // when the page scrolls, so where it is drawn says nothing about its place in the reading order. The order check leaves it out.
+  const fixedCache = new Map();
+  const isFixed = (el) => {
+    if (!el) return false;
+    const hit = fixedCache.get(el);
+    if (hit !== undefined) return hit;
+    let fixed = false;
+    try { fixed = getComputedStyle(el).position === "fixed" || isFixed(el.parentElement); } catch (_) { /* cannot be measured: treated as in the flow */ }
+    fixedCache.set(el, fixed);
+    return fixed;
+  };
 
   const collectVisibleText = (cap) => {
     const out = [];
@@ -92,6 +104,7 @@
             const r = shownRect(el);
             step.shown = !!r;
             if (r) step.rect = pageRect(r);
+            if (isFixed(el)) step.floating = true;
             if (!isText) {
               step.role = phrase.split(", ")[0];
               if (CONTROL_ROLES.has(step.role) || step.role === "heading") {

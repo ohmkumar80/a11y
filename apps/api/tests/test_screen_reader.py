@@ -186,6 +186,32 @@ def test_spoken_order_that_differs_from_the_visual_order():
     assert res.anomalies[0]["sc"] == ["1.3.2", "2.4.3"]
 
 
+def test_a_fixed_position_widget_is_left_out_of_the_order_check_but_not_the_name_checks():
+    # A chat launcher is last in the page and drawn at the top, because it is fixed to the window. Where it is drawn says nothing about its place
+    # in the reading order. A copy that is not fixed is still an order problem, and a fixed widget with no name is still a missing name.
+    steps = [
+        step(0, "Body text", kind="text", shown=True, rect=R(10, 300, 400, 20), xpath="/p[1]"),
+        step(
+            1,
+            "button, Chat with us",
+            kind="start",
+            role="button",
+            name="Chat with us",
+            shown=True,
+            rect=R(1100, 8, 120, 30),
+            xpath="/div[1]/button[1]",
+            tag="button",
+        ),
+    ]
+    steps[1]["rect"] = R(10, 8, 120, 30)  # over the text column, so "above" would apply
+    assert types(run_checks(steps, [])) == ["order_mismatch"]
+    steps[1]["floating"] = True
+    assert run_checks(steps, []).anomalies == []
+    steps[1]["name"] = ""
+    steps[1]["phrase"] = "button"
+    assert types(run_checks(steps, [])) == ["unnamed_control"]
+
+
 def test_two_columns_read_one_after_the_other_are_not_an_order_problem():
     steps = [
         step(0, "Column one, top", kind="text", shown=True, rect=R(10, 10, 200, 20), xpath="/a[1]"),
@@ -312,6 +338,16 @@ async def test_a_well_made_page_has_no_anomalies(site):
         "button, Search the shop" in phrases
         and "image, Blue kettle with a wooden handle" in phrases
     )
+
+
+async def test_a_chat_launcher_fixed_to_the_window_is_not_an_order_problem(site):
+    rd = await read(site, "sr-floating.html")
+    by_phrase = {s["phrase"]: s for s in rd["steps"]}
+    # Both fixed boxes are spoken (they are in the transcript) and are marked as floating; the page's own text is not.
+    assert by_phrase["button, Chat with us"]["floating"] is True
+    assert by_phrase["link, Cookie settings"]["floating"] is True
+    assert not any(s.get("floating") for s in rd["steps"] if s["phrase"].startswith("heading"))
+    assert rd["anomalies"] == [], rd["anomalies"]
 
 
 async def test_the_reading_is_off_unless_asked_for(site):

@@ -262,11 +262,13 @@ def check_order(steps: list[dict], rtl: bool = False) -> list[dict]:
     """Content that is spoken after something displayed below it or beside it is read in an order different from the visual
     one. We compare each spoken item with the item spoken just before it: the next one may not sit wholly *above* it in the
     same column, nor, on the same line, wholly on the *reading-start* side of it. A jump to the top of the next column is
-    fine (that item is to the side, not above), and so is a jump to a different line."""
+    fine (that item is to the side, not above), and so is a jump to a different line. Content in a fixed-position box (a chat launcher,
+    a cookie bar) stays put when the page scrolls, so where it is drawn says nothing about its place in the order: it is left out."""
     items = [
         s
         for s in steps
         if s.get("shown")
+        and not s.get("floating")
         and s.get("rect")
         and s["kind"] in ("text", "start")
         and 0 < s["rect"]["h"] < 2500
