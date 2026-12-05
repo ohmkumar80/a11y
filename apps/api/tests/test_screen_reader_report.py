@@ -182,14 +182,14 @@ async def test_the_report_counts_only_findings_and_lists_items_to_review_apart(c
     generic = await count("type='generic_name'")
     assert unnamed >= 2 and generic >= 1
     await sql(
-        "UPDATE reading_anomalies SET ai_status='checked', ai_verdict='confirmed', ai_confidence=0.9, ai_model='stub' WHERE type='unnamed_control'"
+        f"UPDATE reading_anomalies SET ai_status='checked', ai_verdict='confirmed', ai_confidence=0.9, ai_model='stub' WHERE type='unnamed_control' AND page_id='{pid}'"  # noqa: S608 - ids from this test
     )
     await sql(
-        "UPDATE reading_anomalies SET ai_status='checked', ai_verdict='not_a_problem', ai_confidence=0.9, ai_model='stub' WHERE type='generic_name'"
+        f"UPDATE reading_anomalies SET ai_status='checked', ai_verdict='not_a_problem', ai_confidence=0.9, ai_model='stub' WHERE type='generic_name' AND page_id='{pid}'"  # noqa: S608 - ids from this test
     )
     await sql(
         "UPDATE reading_anomalies SET review_status='confirmed' WHERE id = (SELECT id FROM reading_anomalies "
-        "WHERE type='visible_not_spoken' ORDER BY step_index NULLS LAST LIMIT 1)"
+        f"WHERE type='visible_not_spoken' AND page_id='{pid}' ORDER BY step_index NULLS LAST LIMIT 1)"
     )
     s2 = await section()
     assert s2.findings_total == len(s2.findings) == unnamed + 1
