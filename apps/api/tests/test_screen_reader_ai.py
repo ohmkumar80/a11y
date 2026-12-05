@@ -15,6 +15,7 @@ from a11y_web_audit.tasks import run_scan
 
 from .conftest import make_org, sql
 from .test_billing import auth
+from .test_projects import add_project, add_user
 from .test_scans_api import PORTS, _cfg_reset, create, dev, high_ports, site  # noqa: F401  (fixtures)
 
 REAL_CHECK = tasks._check_readings  # the audit's own step, before the tests switch it off
@@ -230,8 +231,8 @@ async def test_the_same_suspect_on_other_pages_is_asked_about_once(client, site,
         nr AS (
           INSERT INTO page_readings (id, organization_id, scan_id, page_id, status, tier, label)
           SELECT gen_random_uuid(), np.organization_id, np.scan_id, np.id, 'OK', 1, 'automated screen reader simulation' FROM np RETURNING id, page_id)
-        INSERT INTO reading_anomalies (id, organization_id, scan_id, page_id, reading_id, key, type, severity, sc, xpath, tag, message, spoken)
-        SELECT gen_random_uuid(), a.organization_id, a.scan_id, nr.page_id, nr.id, a.key, a.type, a.severity, a.sc, a.xpath, a.tag, a.message, a.spoken
+        INSERT INTO reading_anomalies (id, organization_id, scan_id, page_id, reading_id, key, type, severity, sc, xpath, tag, message, spoken, shown)
+        SELECT gen_random_uuid(), a.organization_id, a.scan_id, nr.page_id, nr.id, a.key, a.type, a.severity, a.sc, a.xpath, a.tag, a.message, a.spoken, a.shown
         FROM reading_anomalies a CROSS JOIN nr WHERE a.scan_id = $1 AND a.page_id <> nr.page_id
         """,
         sid,
@@ -418,3 +419,69 @@ async def test_through_the_real_gateway_the_data_policy_decides_whether_page_con
     got = await listing(client, h, sid)
     assert {a["ai"]["unavailable_reason"] for a in got["anomalies"]} == {"bad_answer"}
     await sql("DELETE FROM ai_usage WHERE task_key = 'sr_verify'")
+
+
+async def test_only_a_contributor_can_settle_a_suspect_of_a_project_audit(client, site, dev):
+    org, user, sid, h = await audited(client, site)
+    viewer, viewer_h = await add_user(org)
+    contributor, contributor_h = await add_user(org)
+    pid = await add_project(
+        org,
+        "Shop",
+        "members",
+        [(viewer, "viewer"), (contributor, "contributor")],
+        host="127.0.0.1",
+    )
+    await sql("UPDATE scan_jobs SET project_id=$2 WHERE id=$1", sid, pid)
+    target = (await listing(client, h, sid))["anomalies"][0]
+    url = f"/scans/{sid}/anomalies/{target['id']}/review"
+
+    # A viewer can read the readings but not decide what the reports count as a problem.
+    assert (await client.get(f"/scans/{sid}/anomalies", headers=viewer_h)).status_code == 200
+    r = await client.patch(url, headers=viewer_h, json={"decision": "dismissed"})
+    assert r.status_code == 403
+    assert {a["id"]: a["review"]["status"] for a in (await listing(client, h, sid))["anomalies"]}[
+        target["id"]
+    ] == "none"
+    assert (
+        await client.patch(url, headers=contributor_h, json={"decision": "confirmed"})
+    ).status_code == 200
+    # An archived project is read-only.
+    await sql("UPDATE projects SET archived_at=now() WHERE id=$1", pid)
+    assert (
+        await client.patch(url, headers=contributor_h, json={"decision": "reset"})
+    ).status_code == 409
+
+
+async def test_a_decision_does_not_reach_a_different_element_that_only_shares_the_path_and_message(
+    client, site, dev
+):
+    org, user, sid, h = await audited(client, site)
+    two = [
+        a for a in (await listing(client, h, sid))["anomalies"] if a["type"] == "unnamed_control"
+    ]
+    one, other = two[0], two[1]
+    assert one["spoken"] != other["spoken"]
+    # Two unrelated elements, on different pages in real life, that have the same path and the same generic message.
+    await sql(
+        "UPDATE reading_anomalies SET xpath=$2, message=$3 WHERE id=$1",
+        uuid.UUID(other["id"]),
+        one["xpath"],
+        one["message"],
+    )
+    r = await client.patch(
+        f"/scans/{sid}/anomalies/{one['id']}/review", headers=h, json={"decision": "dismissed"}
+    )
+    assert r.status_code == 200 and r.json()["updated"] == 1
+    got = {a["id"]: a for a in (await listing(client, h, sid))["anomalies"]}
+    assert got[one["id"]]["outcome"] == "dismissed"
+    assert got[other["id"]]["review"]["status"] == "none"
+
+    # The AI is asked about each of them, not once for both.
+    class Row:
+        def __init__(self, a):
+            self.type, self.xpath, self.message = a["type"], one["xpath"], one["message"]
+            self.spoken, self.shown = a["spoken"], a["shown"]
+
+    assert sr_verify.group_key(Row(one)) != sr_verify.group_key(Row(other))
+    assert sr_verify.group_key(Row(one)) == sr_verify.group_key(Row(one))

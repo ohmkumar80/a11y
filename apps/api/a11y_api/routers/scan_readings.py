@@ -3,6 +3,7 @@ anomalies the checks found, with the AI verdict and a person's review when there
 
 Tier 1 evidence: every response says so (``label``), because a reading is a simulation and must never be shown as a real screen reader."""
 
+import json
 import uuid
 from typing import Literal
 
@@ -15,7 +16,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from ..deps import current_principal, ensure_flag
-from ..projects import ensure_scan_visible, problem
+from ..projects import ensure_scan_visible, load_project, problem, psession
 from ..security import Principal
 
 router = APIRouter(prefix="/scans", tags=["screen reader"])
@@ -247,40 +248,50 @@ async def review_anomaly(
     The same decision applies to the same suspect on the other pages of this audit, so a header is judged once."""
     await ensure_flag("screen_reader_audit", p)
     await ensure_scan_visible(p, scan_id)
-    async with tenant_session(p.org_id) as db:
+    async with psession(p) as db:  # knows who is acting, which a project's visibility depends on
+        project_id = (
+            await db.execute(text("SELECT project_id FROM scan_jobs WHERE id=:i"), {"i": scan_id})
+        ).scalar()
+        if project_id is not None:
+            # A decision here changes what the reports count as a problem, so it needs the role that changes an audit's results,
+            # and an archived project is read-only. A viewer can read the readings but not settle them.
+            await load_project(db, p, project_id, "contributor")
         a = (
             await db.execute(
                 text(
-                    "SELECT type, xpath, message FROM reading_anomalies WHERE id=:a AND scan_id=:s"
+                    "SELECT type, xpath, message, spoken, shown FROM reading_anomalies WHERE id=:a AND scan_id=:s"
                 ),
                 {"a": anomaly_id, "s": scan_id},
             )
         ).first()
         if a is None:
             raise problem(404, "We could not find that anomaly.")
+        # The same suspect on another page: the same kind, place, words, spoken context and shown text (see sr_verify.group_key).
+        same = {
+            "s": scan_id,
+            "t": a.type,
+            "x": a.xpath,
+            "m": a.message,
+            "sp": json.dumps(a.spoken or []),
+            "sh": a.shown,
+        }
         if body.decision == "reset":
             res = await db.execute(
                 text(
                     "UPDATE reading_anomalies SET review_status='none', review_note=NULL, reviewed_by=NULL, reviewed_at=NULL "
-                    "WHERE scan_id=:s AND type=:t AND xpath=:x AND message=:m"
+                    "WHERE scan_id=:s AND type=:t AND xpath=:x AND message=:m "
+                    "AND spoken = CAST(:sp AS jsonb) AND shown IS NOT DISTINCT FROM :sh"
                 ),
-                {"s": scan_id, "t": a.type, "x": a.xpath, "m": a.message},
+                same,
             )
         else:
             res = await db.execute(
                 text(
                     "UPDATE reading_anomalies SET review_status=:st, review_note=:n, reviewed_by=:u, reviewed_at=now() "
-                    "WHERE scan_id=:s AND type=:t AND xpath=:x AND message=:m"
+                    "WHERE scan_id=:s AND type=:t AND xpath=:x AND message=:m "
+                    "AND spoken = CAST(:sp AS jsonb) AND shown IS NOT DISTINCT FROM :sh"
                 ),
-                {
-                    "st": body.decision,
-                    "n": body.note,
-                    "u": p.user_id,
-                    "s": scan_id,
-                    "t": a.type,
-                    "x": a.xpath,
-                    "m": a.message,
-                },
+                {"st": body.decision, "n": body.note, "u": p.user_id, **same},
             )
         db.add(
             AuditLog(

@@ -305,10 +305,15 @@ class CheckResult:
     capped: bool
 
 
-def run_checks(steps: list[dict], visible: list[dict], *, rtl: bool = False) -> CheckResult:
+def run_checks(
+    steps: list[dict], visible: list[dict], *, rtl: bool = False, truncated: bool = False
+) -> CheckResult:
+    """``truncated``: the reader stopped at a step or time limit, so it never reached the rest of the page. Then "shown but not spoken"
+    cannot be told from "not reached yet", and is not checked at all rather than flagging everything after the cut-off. The checks on
+    what was spoken (names, order) are still true of that part and stay."""
     found = [
         *check_names(steps),
-        *check_visible_not_spoken(steps, visible),
+        *([] if truncated else check_visible_not_spoken(steps, visible)),
         *check_order(steps, rtl),
     ]
     per: dict[str, int] = {}

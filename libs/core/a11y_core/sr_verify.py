@@ -102,8 +102,11 @@ def outcome(ai_status: str, ai_verdict: str | None, ai_confidence, review_status
 
 
 def group_key(a) -> str:
-    """The same suspect on another page: same kind, same place in the page, same words."""
-    return hashlib.sha1(f"{a.type}|{a.xpath}|{a.message}".encode()).hexdigest()[:16]  # noqa: S324 - a grouping key
+    """The same suspect on another page: same kind, same place in the page, same words, and the same spoken context and shown text.
+    A path such as ``/html[1]/body[1]/div[1]/button[1]`` and a message such as "A button is spoken with no name." exist on many pages
+    for unrelated elements, so one answer must not be copied to them. A header repeated on every page still matches itself."""
+    sig = f"{a.type}|{a.xpath}|{a.message}|{json.dumps(list(a.spoken or []), ensure_ascii=False)}|{a.shown or ''}"
+    return hashlib.sha1(sig.encode()).hexdigest()[:16]  # noqa: S324 - a grouping key
 
 
 def _clean(s: str | None, n: int) -> str:

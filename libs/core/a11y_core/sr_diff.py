@@ -99,9 +99,33 @@ def anomaly_diff(old_rows: list, new_rows: list) -> dict:
     }
 
 
+def _common_part(o: dict, n: dict) -> tuple[dict, dict]:
+    """When either reading stopped at a step or time limit, only the part both readings reached can be compared: what lies past the
+    shorter one's cut-off would otherwise show as "newly spoken" or "no longer spoken" on a page that did not change. The text shown
+    but not spoken is left out too, because a cut-off reading cannot tell it from text it never reached."""
+    limit = min(o.get("steps_total") or 0, n.get("steps_total") or 0)
+
+    def cut(r: dict) -> dict:
+        steps = r.get("phrase_steps") or []
+        ph = r["phrases"]
+        kept = [p for p, i in zip(ph, steps, strict=False) if i < limit] if steps else ph
+        an = [
+            a
+            for a in r["anomalies"]
+            if a.type != "visible_not_spoken"
+            and getattr(a, "step_index", None) is not None
+            and a.step_index < limit
+        ]
+        return {**r, "phrases": kept, "anomalies": an}
+
+    return cut(o), cut(n)
+
+
 def diff_readings(old_pages: dict[str, dict], new_pages: dict[str, dict]) -> dict:
-    """``{url: {"phrases": [...], "anomalies": [rows]}}`` for each audit. A page is ``new`` or ``removed`` when only one audit has it
-    (or only one has a reading of it), ``changed`` when what is spoken or its problems differ, otherwise ``unchanged``."""
+    """``{url: {"phrases": [...], "anomalies": [rows]}}`` for each audit, and for a reading cut short also ``truncated``, ``steps_total``
+    and ``phrase_steps`` (the step each phrase came from). A page is ``new`` or ``removed`` when only one audit has it (or only one has
+    a reading of it), ``changed`` when what is spoken or its problems differ, otherwise ``unchanged``. A page where either reading was
+    cut short is compared on the part both reached, and is marked ``partial``."""
     pages = []
     totals = {
         "new_problems": 0,
@@ -110,6 +134,7 @@ def diff_readings(old_pages: dict[str, dict], new_pages: dict[str, dict]) -> dic
         "unchanged": 0,
         "new": 0,
         "removed": 0,
+        "partial": 0,
     }
     for url in sorted(set(old_pages) | set(new_pages)):
         o, n = old_pages.get(url), new_pages.get(url)
@@ -126,6 +151,10 @@ def diff_readings(old_pages: dict[str, dict], new_pages: dict[str, dict]) -> dic
             totals["new_problems"] += ad["new_total"]
             totals["fixed_problems"] += ad["fixed_total"]
             continue
+        partial = bool(o.get("truncated") or n.get("truncated"))
+        if partial:
+            o, n = _common_part(o, n)
+            totals["partial"] += 1
         sp = transcript_diff(o["phrases"], n["phrases"])
         ad = anomaly_diff(o["anomalies"], n["anomalies"])
         changed = bool(
@@ -135,6 +164,7 @@ def diff_readings(old_pages: dict[str, dict], new_pages: dict[str, dict]) -> dic
             {
                 "url": url,
                 "status": "changed" if changed else "unchanged",
+                "partial": partial,
                 "spoken": sp,
                 "anomalies": ad,
             }
@@ -150,7 +180,7 @@ async def load_pages(db, scan_id) -> dict[str, dict]:
     readings = (
         await db.execute(
             text(
-                "SELECT r.id, r.steps, pg.url FROM page_readings r JOIN scan_pages pg ON pg.id = r.page_id "
+                "SELECT r.id, r.steps, r.step_count, r.truncated, pg.url FROM page_readings r JOIN scan_pages pg ON pg.id = r.page_id "
                 "WHERE r.scan_id=:s AND r.status = 'OK'"
             ),
             {"s": scan_id},
@@ -159,7 +189,7 @@ async def load_pages(db, scan_id) -> dict[str, dict]:
     anomalies = (
         await db.execute(
             text(
-                "SELECT reading_id, type, severity, xpath, message, ai_status, ai_verdict, ai_confidence, review_status "
+                "SELECT reading_id, type, severity, xpath, message, step_index, ai_status, ai_verdict, ai_confidence, review_status "
                 "FROM reading_anomalies WHERE scan_id=:s"
             ),
             {"s": scan_id},
@@ -168,10 +198,17 @@ async def load_pages(db, scan_id) -> dict[str, dict]:
     by_reading: dict = {}
     for a in anomalies:
         by_reading.setdefault(a.reading_id, []).append(a)
-    return {
-        r.url: {"phrases": phrases(r.steps or []), "anomalies": by_reading.get(r.id, [])}
-        for r in readings
-    }
+    out: dict[str, dict] = {}
+    for r in readings:
+        spoken = [s for s in (r.steps or []) if s.get("phrase") and s.get("kind") != "end"]
+        out[r.url] = {
+            "phrases": [s["phrase"] for s in spoken],
+            "phrase_steps": [s.get("i", 0) for s in spoken],
+            "steps_total": r.step_count,
+            "truncated": bool(r.truncated),
+            "anomalies": by_reading.get(r.id, []),
+        }
+    return out
 
 
 def _clean(s: str, n: int) -> str:

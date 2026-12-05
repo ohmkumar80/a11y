@@ -89,7 +89,48 @@ def test_pages_match_by_address_and_are_new_removed_changed_or_unchanged():
         "unchanged": 1,
         "new": 1,
         "removed": 1,
+        "partial": 0,
     }
+
+
+def test_a_reading_cut_short_is_compared_only_on_the_part_both_reached():
+    def page(n_steps, cut, anomalies=()):
+        ph = [f"phrase {i}" for i in range(n_steps)]
+        return {
+            "phrases": ph, "phrase_steps": list(range(n_steps)), "steps_total": n_steps,
+            "truncated": cut, "anomalies": list(anomalies),
+        }  # fmt: skip
+
+    def at(step_index, kind="unnamed_control", xpath="/a"):
+        a = anomaly(kind=kind, xpath=xpath)
+        a.step_index = step_index
+        return a
+
+    # The earlier reading stopped at 100 steps; the later one, of the same unchanged page, read all 300.
+    old = page(100, True, [at(10, xpath="/in")])
+    new = page(
+        300,
+        False,
+        [at(10, xpath="/in"), at(250, xpath="/far"), at(None, "visible_not_spoken", "/foot")],
+    )
+    out = sr_diff.diff_readings({"/p": old}, {"/p": new})
+    p = out["pages"][0]
+    assert p["partial"] is True and out["totals"]["partial"] == 1
+    assert p["status"] == "unchanged" and p["spoken"]["added_total"] == 0
+    assert (
+        p["anomalies"]["new_total"] == 0
+    )  # past the cut-off, or text shown but not spoken: not comparable
+    # Inside the common part a real change still shows.
+    real = page(300, False, [at(10, xpath="/in"), at(20, xpath="/new")])
+    d = sr_diff.diff_readings({"/p": old}, {"/p": real})["pages"][0]
+    assert d["status"] == "changed" and d["anomalies"]["new_total"] == 1
+    # Two complete readings are not partial and compare in full.
+    assert (
+        sr_diff.diff_readings({"/p": page(5, False)}, {"/p": page(8, False)})["pages"][0]["spoken"][
+            "added_total"
+        ]
+        == 3
+    )
 
 
 async def two_audits(client, site):

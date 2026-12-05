@@ -58,7 +58,7 @@ async def capture_reading(
         )
         return empty_reading("capture_failed")
     steps, visible = raw["steps"], raw["visible"]
-    checks = run_checks(steps, visible, rtl=bool(raw.get("rtl")))
+    checks = run_checks(steps, visible, rtl=bool(raw.get("rtl")), truncated=bool(raw["truncated"]))
     tree = await _tree(page)
     await _element_trees(page, checks.anomalies)
     if crops:

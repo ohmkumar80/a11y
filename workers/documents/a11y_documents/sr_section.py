@@ -9,6 +9,7 @@ is never counted as a finding."""
 from __future__ import annotations
 
 import base64
+import json
 import re
 from collections import defaultdict
 
@@ -174,7 +175,7 @@ async def load_section(
     rows = (
         await db.execute(
             text(
-                "SELECT a.id, a.type, a.severity, a.sc, a.xpath, a.message, a.spoken, a.ai_status, a.ai_verdict, a.ai_confidence, "
+                "SELECT a.id, a.type, a.severity, a.sc, a.xpath, a.message, a.spoken, a.shown, a.ai_status, a.ai_verdict, a.ai_confidence, "
                 "a.ai_suggestion, a.ai_unavailable_reason, a.review_status, pg.url "
                 "FROM reading_anomalies a JOIN scan_pages pg ON pg.id = a.page_id WHERE a.page_id = ANY(CAST(:r AS uuid[])) "
                 "ORDER BY CASE a.severity WHEN 'critical' THEN 0 WHEN 'serious' THEN 1 WHEN 'moderate' THEN 2 ELSE 3 END, pg.url, a.step_index"
@@ -193,14 +194,24 @@ async def load_section(
         if o == "dismissed":
             dismissed += 1
             continue
-        groups[(o, r.type, r.xpath, r.message)].append(r)
+        # The same suspect on several pages is one entry; the spoken context and shown text keep unrelated elements apart.
+        groups[
+            (
+                o,
+                r.type,
+                r.xpath,
+                r.message,
+                json.dumps(list(r.spoken or []), ensure_ascii=False),
+                r.shown or "",
+            )
+        ].append(r)
 
     budget = MAX_SR_SHOTS
     findings: list[SrFinding] = []
     review: list[SrReview] = []
     crit_counts: dict[str, int] = defaultdict(int)
     n_findings = n_review = 0
-    for (o, kind, _xpath, message), rs in groups.items():
+    for (o, kind, _xpath, message, _spoken, _shown), rs in groups.items():
         rep = rs[0]
         urls = sorted({r.url for r in rs})
         if o == "finding":

@@ -92,6 +92,24 @@ def test_visible_text_that_is_never_spoken_is_grouped_by_element_and_says_why():
     assert "Free delivery" in a["shown"]
 
 
+def test_a_reading_cut_short_does_not_flag_the_text_it_never_reached_but_keeps_the_other_checks():
+    steps = [
+        step(0, "button", kind="start", role="button", name="", xpath="/b[1]", tag="button"),
+        step(1, "Welcome", kind="text"),
+    ]
+    footer = [
+        {"text": f"Footer sentence number {i} on the page", "xpath": f"/f[{i}]", "tag": "p", "rect": R(0, 900 + i * 30, 100, 20)}
+        for i in range(5)
+    ]  # fmt: skip
+    whole = run_checks(steps, footer)
+    assert (
+        types(whole).count("visible_not_spoken") == 5
+    )  # a complete reading that skipped them: a real finding
+    cut = run_checks(steps, footer, truncated=True)
+    assert "visible_not_spoken" not in types(cut)  # a reading that stopped early never got there
+    assert "unnamed_control" in types(cut)  # what was spoken is still checked
+
+
 def test_text_that_is_part_of_a_control_name_counts_as_spoken():
     steps = [
         step(
