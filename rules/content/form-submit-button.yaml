@@ -1,0 +1,19 @@
+id: form-submit-button
+status: draft
+summary: A form should have a button that sends it, so people who use only a keyboard can finish it.
+why: Without a submit button, keyboard and screen reader users have no clear way to send the form, and a change in the page
+  can happen without warning when they press Enter.
+who:
+- Keyboard users
+- Screen reader users
+steps:
+- Add a <button type="submit"> (or <input type="submit">) inside the form.
+- Make sure its text says what it does, for example "Send message".
+examples:
+- stack: html
+  before: <form><input name="q"></form>
+  after: <form><input name="q"><button type="submit">Search</button></form>
+links:
+- title: 3.2.2 On Input
+  url: https://www.w3.org/WAI/WCAG22/Understanding/on-input.html
+test: 'Fill in the form using only the keyboard and press Tab to reach a button that sends it.'

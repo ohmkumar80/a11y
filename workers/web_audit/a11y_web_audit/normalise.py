@@ -17,6 +17,7 @@ import hashlib
 import re
 from dataclasses import dataclass, field
 
+from a11y_core.finding_titles import plain_title
 from a11y_core.rules import Registry
 
 SEVERITY_ORDER = {"minor": 0, "moderate": 1, "serious": 2, "critical": 3}
@@ -139,7 +140,14 @@ def normalise(raw: list[dict], reg: Registry, *, ran_ok: set[str]) -> list[Findi
         out.append(
             Finding(
                 canonical_rule_id=cid,
-                title=cr.title if cr else (primary.get("help") or primary["rule_id"]),
+                title=cr.title
+                if cr
+                else plain_title(
+                    primary["engine"],
+                    primary["rule_id"],
+                    primary.get("help"),
+                    primary.get("message"),
+                ),
                 sc=sc,
                 kind=kind,
                 severity=severity,

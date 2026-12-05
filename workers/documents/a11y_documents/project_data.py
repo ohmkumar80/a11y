@@ -9,6 +9,7 @@ import base64
 from datetime import datetime, timedelta
 from urllib.parse import urlsplit
 
+from a11y_core.finding_titles import report_title
 from a11y_core.rules import get_registry
 from pydantic import BaseModel
 from sqlalchemy import text
@@ -356,16 +357,17 @@ async def load_project_report(db: AsyncSession, rep, *, organization: str) -> Pr
                 {"r": ids, "k": r.cluster_key},
             )
         ).first()
+        title = report_title(reg, r.rule, r.title, ex.message if ex else None)
         pic: dict = {}
         if ex and budget > 0:
-            pic = await shot_fields(db, ex.page_id, ex.url, ex.rect)
+            pic = await shot_fields(db, ex.page_id, ex.url, ex.rect, title, ex.message)
             budget -= 1 if pic else 0
         guide = reg.content.get(r.rule)
         urls = sorted(r.urls)
         issues.append(
             IssueRow(
                 rule=r.rule,
-                title=r.title,
+                title=title,
                 criteria=[
                     _crit(reg, standard_id, c) for c in (r.sc or "").split(",") if c in reg.criteria
                 ],

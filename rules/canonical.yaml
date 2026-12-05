@@ -14,7 +14,7 @@
 # rules/engine-catalog.json by tests (pinned engine versions), so engine upgrades cannot silently
 # break this file. Mappings marked `verified: fixture` were also observed to co-fire on the same
 # element in fixtures/pages/bad.html; the rest are curated from engine documentation.
-version: "2026-11-27.1"
+version: "2026-12-05.1"
 rules:
   # --- 1.1 text alternatives -------------------------------------------------------------------
   - id: image-alt
@@ -231,6 +231,18 @@ rules:
     axe: [form-field-multiple-labels]
     ibm: []
     htmlcs: []
+  - id: form-label-unique
+    title: Form fields that look alike need labels that tell them apart
+    sc: ["1.3.1"]
+    axe: []
+    ibm: [form_label_unique]
+    htmlcs: []
+  - id: form-submit-button
+    title: A form needs a submit button
+    sc: ["3.2.2"]
+    axe: []
+    ibm: [form_submit_button_exists]
+    htmlcs: ["H32*"]
   - id: error-message
     title: Input errors must be identified in text
     sc: ["3.3.1"]

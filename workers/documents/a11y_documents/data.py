@@ -9,6 +9,7 @@ import uuid
 from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
+from a11y_core.finding_titles import report_title
 from a11y_core.rules import get_registry
 from pydantic import BaseModel
 from sqlalchemy import text
@@ -156,7 +157,12 @@ def build_narrative(d: AuditReportData) -> list[str]:
 
 
 async def shot_fields(
-    db: AsyncSession, page_id: uuid.UUID, page_url: str, rect: dict | None
+    db: AsyncSession,
+    page_id: uuid.UUID,
+    page_url: str,
+    rect: dict | None,
+    title: str = "",
+    detail: str = "",
 ) -> dict:
     """The picture fields of an ``Example`` for an element on a page, or nothing when there is no saved screenshot or the element
     cannot be shown."""
@@ -174,7 +180,7 @@ async def shot_fields(
         "shot_b64": shot.b64,
         "shot_w": shot.w,
         "shot_h": shot.h,
-        "shot_alt": shots.alt(page_url),
+        "shot_alt": shots.alt(page_url, title, detail),
     }
 
 
@@ -254,17 +260,18 @@ async def load_audit_data(
                 {"i": scan_id, "k": r.cluster_key, "n": MAX_EXAMPLES},
             )
         ).all()
+        title = report_title(reg, r.rule, r.title, ex[0].message if ex else None)
         examples: list[Example] = []
         for e in ex:
             pic: dict = {}
             if budget > 0 and not any(x.shot_b64 for x in examples):  # one picture per problem
-                pic = await shot_fields(db, e.page_id, e.url, e.rect)
+                pic = await shot_fields(db, e.page_id, e.url, e.rect, title, e.message)
                 budget -= 1 if pic else 0
             examples.append(Example(page=e.url, css=e.css, html=e.html, message=e.message, **pic))
         clusters.append(
             ClusterRow(
                 rule=r.rule,
-                title=r.title,
+                title=title,
                 criteria=[
                     _crit(reg, standard_id, c) for c in (r.sc or "").split(",") if c in reg.criteria
                 ],
